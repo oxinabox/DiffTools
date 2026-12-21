@@ -45,9 +45,9 @@ Keep the spec outside this folder when it describes a real project. Work in this
 ```
 
 - `title` (required): wraps to the canvas width.
-- `unit`: the noun on the badges and column totals, default `case`. The plural adds an `s`, so pick a noun where that works.
+- `unit`: the noun on the badges and column totals, default `case`. The plural adds an `s`, so pick a noun where that works. A badge may be at most half its box wide, so keep the noun short.
 - `columns`: optional, per column (`removed`, `before`, `after`). `heading` replaces REMOVED / BEFORE / AFTER. The subtitle is "N units", then `, subtitle` if given; N is the sum of the column's counts unless `total` overrides it.
-- `order`: `{"after": "auto"}` orders the after column for fewest crossings; the default, `listed`, keeps the spec's order. The before column is always ordered for fewest crossings with each group kept together; the removed column sits level with each box's sources.
+- `order`: `{"after": "auto"}` lets the after column be reordered to cut crossings; the default, `listed`, keeps the spec's order. The before column is always reordered to cut crossings, with each group kept together; the removed column sits level with each box's sources. When there are at most 20000 possible orders, every one is tried and the result has the fewest crossings; above that a fast heuristic can leave a few more than the fewest.
 - `groups`: id to `label`, `description` and optional `colour` (`#rrggbb`; default from a palette, in order). Before boxes take their group's colour, and the groups legend sits at the bottom. With `groups` set, every before box needs a `group`; without, before boxes are all one colour and there is no legend. After boxes are green and removed boxes red.
 - `kinds`: what boxes can cover, each `key`, `name`, `emoji` and `meaning`. The kinds legend goes under the title, the marks key at the bottom. With no `kinds` there is no emoji row and no legend.
 - `boxes`: `id` (unique), `column`, `title`, `count` (positive integer) required; `group` (before boxes only), `lines` (0 to 3 detail lines; an after box's first line is bold), `marks` (kind key to `yes` or `part`; unmarked kinds show faint).

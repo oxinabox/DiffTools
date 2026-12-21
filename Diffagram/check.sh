@@ -27,8 +27,8 @@ echo '{"title": "Kryptonite refactor with a title long enough that it has to wra
 python3 build.py "$tmp/bare.json" "$tmp/bare.svg" 2>"$tmp/bare.err"
 grep -q "before box 'c' has no link" "$tmp/bare.err" || fail "no warning for the unlinked before box: $(cat "$tmp/bare.err")"
 
-python3 -B - example/spec.json "$tmp/example.svg" "$tmp/bare.json" "$tmp/bare.svg" <<'PY'
-import itertools, json, re, sys, unicodedata
+python3 -B - "$tmp" example/spec.json "$tmp/example.svg" "$tmp/bare.json" "$tmp/bare.svg" <<'PY'
+import itertools, json, random, re, subprocess, sys, unicodedata
 import xml.etree.ElementTree as ET
 import build
 SVG = "{http://www.w3.org/2000/svg}"
@@ -55,8 +55,8 @@ def extent(t):
     left = x - width / 2 if t.get("text-anchor") == "middle" else x
     return left, left + width, y - 0.8 * size, y + 0.25 * size
 
-for spec_path, svg_path in zip(sys.argv[1::2], sys.argv[2::2]):
-    spec = json.load(open(spec_path))
+def check(spec, svg_path):
+    """Checks the SVG's geometry against its spec; returns the number of crossings among the before-to-after arrows."""
     root = ET.parse(svg_path).getroot()
     canvas_width = float(root.get("width"))
     kinds = [k["key"] for k in spec.get("kinds", [])]
@@ -100,6 +100,58 @@ for spec_path, svg_path in zip(sys.argv[1::2], sys.argv[2::2]):
             left, right, _, _ = extent(t)
             expect(0 <= left and right <= canvas_width, f"{svg_path}: text {t.text!r} leaves the canvas")
         expect(not split_cluster(t.text or ""), f"{svg_path}: wrapping split an emoji sequence at {t.text!r}")
+    ends = []  # (source y, target y) of each before-to-after arrow
+    for arrow in arrows:
+        x0, y0, y1 = map(float, re.fullmatch(r"M([\d.]+),([\d.]+) C.* [\d.]+,([\d.]+)", arrow.get("d")).groups())
+        (sx, sy, sw, sh), (_, ty, _, th) = rects[arrow.get("data-from")], rects[arrow.get("data-to")]
+        expect(x0 in (sx, sx + sw) and sy < y0 < sy + sh and ty < y1 < ty + th,
+               f"{svg_path}: arrow {arrow.get('data-from')} to {arrow.get('data-to')} starts or ends outside its boxes")
+        if spec_boxes[arrow.get("data-to")]["column"] == "after":
+            ends.append((sy, ty, arrow.get("data-from"), arrow.get("data-to")))
+    return sum(1 for (s1, t1, a1, b1), (s2, t2, a2, b2) in itertools.combinations(ends, 2)
+               if a1 != a2 and b1 != b2 and (s1 - s2) * (t1 - t2) < 0)
+
+def build_and_check(spec, name):
+    path = f"{sys.argv[1]}/{name}"
+    json.dump(spec, open(f"{path}.json", "w"))
+    run = subprocess.run([sys.executable, "build.py", f"{path}.json", f"{path}.svg"], capture_output=True, text=True)
+    expect(run.returncode == 0, f"{name} did not build: {run.stderr}")
+    return check(spec, f"{path}.svg")
+
+for spec_path, svg_path in zip(sys.argv[2::2], sys.argv[3::2]):
+    check(json.load(open(spec_path)), svg_path)
+
+def box(box_id, column, **fields):
+    return {"id": box_id, "column": column, "title": box_id, "count": 1, **fields}
+
+# One short box with ten arrows: the arrow ends are squeezed to stay inside it.
+build_and_check({"title": "Fan out", "boxes": [box("b", "before")] + [box(f"a{i}", "after") for i in range(10)],
+                 "links": [["b", f"a{i}"] for i in range(10)]}, "fan")
+# Small enough to try every order, so it finds the one with no crossings.
+crossed = build_and_check({"title": "Order", "order": {"after": "auto"},
+                           "boxes": [box(f"b{i}", "before") for i in range(4)] + [box(f"a{i}", "after") for i in range(4)],
+                           "links": [["b0", "a0"], ["b0", "a3"], ["b1", "a0"], ["b3", "a1"]]}, "order")
+expect(crossed == 0, f"a small diagram that can be drawn with no crossings has {crossed}")
+
+# Seeded random specs: every one must build and keep the geometry rules.
+words = ["foo", "kryptonite", "unobtainium", "W", "a", "foo_id_bar_id_and_a_long_identifier", "⚖️", "🇫🇷", "👩‍🔬", "WWWWWWWW"]
+emoji = ["🔩", "🎨", "⚖️", "🌡️", "📦", "🇫🇷"]
+for seed in range(40):
+    rng = random.Random(seed)
+    text = lambda most: " ".join(rng.choice(words) for _ in range(rng.randint(1, most)))
+    groups = {f"g{i}": {"label": text(3), "description": text(12)} for i in range(rng.randint(0, 4))}
+    kinds = [{"key": f"k{i}", "name": text(2), "emoji": rng.choice(emoji), "meaning": text(15)} for i in range(rng.randint(0, 10))]
+    boxes = []
+    for column, most in [("before", 12), ("after", 10), ("removed", 5)]:
+        for i in range(rng.randint(1 if column == "before" else 0, most)):
+            marks = {k["key"]: rng.choice(["yes", "part"]) for k in kinds if rng.random() < 0.4}
+            boxes.append(box(f"{column}{i}", column, title=text(10), lines=[text(15) for _ in range(rng.randint(0, 3))],
+                             count=rng.randint(1, 99999), marks=marks, **({"group": rng.choice(list(groups))} if groups and column == "before" else {})))
+    targets = [b["id"] for b in boxes if b["column"] != "before"]
+    links = sorted({(b["id"], t) for b in boxes if b["column"] == "before" for t in rng.sample(targets, min(len(targets), rng.randint(0, 6)))})
+    build_and_check({"title": text(20), "unit": rng.choice(["case", "endpoint", "page"]), "groups": groups, "kinds": kinds, "boxes": boxes,
+                     "links": [list(link) for link in links], "notes": [text(40) for _ in range(rng.randint(0, 3))],
+                     "order": {"after": rng.choice(["auto", "listed"])}}, f"random{seed}")
 PY
 
 python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["links"].append(["kryptonite", s["boxes"][-1]["id"]]); json.dump(s, open(sys.argv[2], "w"))' \
@@ -121,6 +173,7 @@ breaks = {
     "id is a list": lambda s: s["boxes"][0].update(id=["kryptonite"]),
     "group is a list": lambda s: s["boxes"][0].update(group=["gears"]),
     "link end is a list": lambda s: s["links"].__setitem__(0, [["kryptonite"], "w1"]),
+    "unit is too long for a badge": lambda s: s.update(unit="unobtainium" * 40),
 }
 for name, change in breaks.items():
     spec = json.load(open(sys.argv[1]))

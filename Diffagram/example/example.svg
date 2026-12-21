@@ -40,23 +40,23 @@
 <text x="1160.0" y="237.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start" data-width="236.9">27 cases, one file per finished widget</text>
 </g>
 <line x1="1160" y1="248" x2="1540" y2="248" stroke="#1d1d1f" stroke-width="2"/>
-<path class="arrow" d="M940,341.5 C1049.5,341.5 1049.5,341.5 1159,341.5" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
-<path class="arrow" d="M940,348.5 C1049.5,348.5 1049.5,549.6 1159,549.6" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
-<path class="arrow" d="M940,465.5 C1049.5,465.5 1049.5,556.6 1159,556.6" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
-<path class="arrow" d="M940,472.5 C1049.5,472.5 1049.5,761.2 1159,761.2" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
-<path class="arrow" d="M500,469.0 C430.5,469.0 430.5,469.0 361,469.0" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
-<path class="arrow" d="M940,881.5 C1049.5,881.5 1049.5,348.5 1159,348.5" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
-<path class="arrow" d="M940,888.5 C1049.5,888.5 1049.5,972.8 1159,972.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
-<path class="arrow" d="M940,1005.5 C1049.5,1005.5 1049.5,775.2 1159,775.2" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
-<path class="arrow" d="M940,1012.5 C1049.5,1012.5 1049.5,979.8 1159,979.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
-<path class="arrow" d="M940,1133.0 C1049.5,1133.0 1049.5,986.8 1159,986.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
-<path class="arrow" d="M940,1282.5 C1049.5,1282.5 1049.5,1191.4 1159,1191.4" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
-<path class="arrow" d="M940,1275.5 C1049.5,1275.5 1049.5,563.6 1159,563.6" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
-<path class="arrow" d="M940,1403.0 C1049.5,1403.0 1049.5,1403.0 1159,1403.0" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
-<path class="arrow" d="M940,615.0 C1049.5,615.0 1049.5,768.2 1159,768.2" fill="none" stroke="#c4568e" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c4568e)"/>
-<path class="arrow" d="M500,611.5 C430.5,611.5 430.5,615.0 361,615.0" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
-<path class="arrow" d="M500,739.0 C430.5,739.0 430.5,751.5 361,751.5" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
-<path class="arrow" d="M500,618.5 C430.5,618.5 430.5,744.5 361,744.5" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" data-from="small_gears" data-to="w1" d="M940,341.5 C1049.5,341.5 1049.5,341.5 1159,341.5" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" data-from="small_gears" data-to="w2" d="M940,348.5 C1049.5,348.5 1049.5,549.6 1159,549.6" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" data-from="large_gears" data-to="w2" d="M940,465.5 C1049.5,465.5 1049.5,556.6 1159,556.6" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" data-from="large_gears" data-to="w3" d="M940,472.5 C1049.5,472.5 1049.5,761.2 1159,761.2" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" data-from="large_gears" data-to="slow_run_gone" d="M500,469.0 C430.5,469.0 430.5,469.0 361,469.0" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" data-from="spray" data-to="w1" d="M940,881.5 C1049.5,881.5 1049.5,348.5 1159,348.5" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" data-from="spray" data-to="paint_checks" d="M940,888.5 C1049.5,888.5 1049.5,972.8 1159,972.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" data-from="dry" data-to="w3" d="M940,1005.5 C1049.5,1005.5 1049.5,775.2 1159,775.2" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" data-from="dry" data-to="paint_checks" d="M940,1012.5 C1049.5,1012.5 1049.5,979.8 1159,979.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" data-from="inspect" data-to="paint_checks" d="M940,1133.0 C1049.5,1133.0 1049.5,986.8 1159,986.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" data-from="pack" data-to="w4" d="M940,1282.5 C1049.5,1282.5 1049.5,1191.4 1159,1191.4" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
+<path class="arrow" data-from="pack" data-to="w2" d="M940,1275.5 C1049.5,1275.5 1049.5,563.6 1159,563.6" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
+<path class="arrow" data-from="labels" data-to="label_smoke" d="M940,1403.0 C1049.5,1403.0 1049.5,1403.0 1159,1403.0" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
+<path class="arrow" data-from="furnace" data-to="w3" d="M940,615.0 C1049.5,615.0 1049.5,768.2 1159,768.2" fill="none" stroke="#c4568e" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c4568e)"/>
+<path class="arrow" data-from="furnace" data-to="furnace_gone" d="M500,611.5 C430.5,611.5 430.5,615.0 361,615.0" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" data-from="polish" data-to="polish_gone" d="M500,739.0 C430.5,739.0 430.5,751.5 361,751.5" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" data-from="furnace" data-to="polish_gone" d="M500,618.5 C430.5,618.5 430.5,744.5 361,744.5" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
 <g class="box" data-id="small_gears" data-column="before" data-count="6" data-x="500" data-y="293.0" data-width="440" data-height="104">
 <rect x="500" y="293.0" width="440" height="104" rx="8" fill="#e6ecf5" stroke="#4a78b5" stroke-width="1.8"/>
 <rect x="500" y="293.0" width="7" height="104" rx="3" fill="#4a78b5"/>

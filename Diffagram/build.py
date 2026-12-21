@@ -32,7 +32,9 @@ GROUP_GAP = 22  # px, extra between groups of before boxes
 REMOVED_GAP = 14  # px, least gap between removed boxes
 PAD_LEFT, PAD_RIGHT = 20, 12  # px, text inset inside a box (the left one clears the colour stripe)
 MARKS_ROW = 38  # px, height of the emoji row at the bottom of a box
-ARROW_SPREAD = 7  # px, between arrow ends that meet the same box
+ARROW_SPREAD = 7  # px, between arrow ends that meet the same box, less if they would not fit
+ARROW_INSET = 8  # px, least distance from an arrow end to its box's top or bottom
+EXHAUSTIVE_LIMIT = 20000  # orders; at most this many, every order is tried
 
 INK, GREY = "#1d1d1f", "#555"
 FONT = "Helvetica, Arial, sans-serif"
@@ -164,6 +166,9 @@ def validate(spec):
         count = box.get("count")
         if not isinstance(count, int) or isinstance(count, bool) or count < 1:
             errors.append(f"box {name!r} has count {count!r}; it must be a positive integer")
+        elif column in COLUMNS and measure(plural(spec.get("unit", "case"), count), 11.5, "bold") + 14 > COLUMN_WIDTH[column] / 2:
+            errors.append(f"box {name!r}: its badge {plural(spec.get('unit', 'case'), count)!r} is over half the box wide; "
+                          "use a shorter unit")
         lines = box.get("lines", [])
         if not isinstance(lines, list) or len(lines) > 3 or not all(isinstance(line, str) for line in lines):
             errors.append(f"box {name!r}: 'lines' must be a list of at most 3 strings")
@@ -211,7 +216,8 @@ def crossings(pairs):
 def arrange(blocks, after, removed, links, auto_after):
     """Order the before boxes, each block (group) kept together, and the after boxes if auto, for few arrow crossings.
 
-    Barycentre sweeps, then adjacent swaps while any swap helps. Ties keep the spec order, so it is deterministic.
+    Small diagrams try every order and get the fewest. Larger ones use barycentre sweeps, then adjacent swaps while any
+    swap helps, which can leave a few crossings more than the fewest. Ties keep the spec order, so it is deterministic.
     """
     to_after = [(a, b) for a, b in links if b in after]
     to_removed = [(a, b) for a, b in links if b in removed]
@@ -223,6 +229,15 @@ def arrange(blocks, after, removed, links, auto_after):
         removed_rank = {b: i for i, b in enumerate(removed_order)}
         return (crossings([(rank[a], after_rank[b]) for a, b in to_after])
                 + crossings([(rank[a], removed_rank[b]) for a, b in to_removed]))
+
+    orders = (math.factorial(len(blocks)) * math.prod(math.factorial(len(block)) for block in blocks)
+              * (math.factorial(len(after)) if auto_after else 1))
+    if orders <= EXHAUSTIVE_LIMIT:
+        every = (([list(block) for block in insides], list(after_order))
+                 for block_order in itertools.permutations(blocks)
+                 for insides in itertools.product(*map(itertools.permutations, block_order))
+                 for after_order in (itertools.permutations(after) if auto_after else [after]))
+        return min(every, key=lambda candidate: cost(*candidate))
 
     best = (cost(blocks, after), blocks, after)
     for _ in range(4):
@@ -414,13 +429,17 @@ def render(spec):
         top[r] = middle - h / 2
         previous_bottom = middle + h / 2
 
+    def arrow_end(box_id, others, other):
+        """y of one of several arrow ends spread over box_id's side, kept inside the box."""
+        k = len(others)
+        step = min(ARROW_SPREAD, (height[boxes[box_id]["column"]] - 2 * ARROW_INSET) / (k - 1)) if k > 1 else 0
+        return centre(box_id) + (others.index(other) - (k - 1) / 2) * step
+
     arrows, markers = [], {}
     for a, b in links:
         side = boxes[b]["column"]
-        outgoing = sorted((t for s, t in links if s == a and boxes[t]["column"] == side), key=centre)
-        incoming = sorted((s for s, t in links if t == b), key=centre)
-        y0 = centre(a) + (outgoing.index(b) - (len(outgoing) - 1) / 2) * ARROW_SPREAD
-        y1 = centre(b) + (incoming.index(a) - (len(incoming) - 1) / 2) * ARROW_SPREAD
+        y0 = arrow_end(a, sorted((t for s, t in links if s == a and boxes[t]["column"] == side), key=centre), b)
+        y1 = arrow_end(b, sorted((s for s, t in links if t == b), key=centre), a)
         if side == "after":
             x0, x1, stroke, style = x["before"] + COLUMN_WIDTH["before"], x["after"] - 1, colour(a), 'stroke-width="1.7" opacity=".75"'
         else:
@@ -428,7 +447,7 @@ def render(spec):
                 'stroke-width="2" opacity=".9" stroke-dasharray="6 4"'
         markers[stroke] = f"arrow-{stroke[1:]}"
         bend = (x1 - x0) / 2
-        arrows.append(f'<path class="arrow" d="M{x0},{y0:.1f} C{x0 + bend:.1f},{y0:.1f} {x1 - bend:.1f},{y1:.1f} {x1},{y1:.1f}" '
+        arrows.append(f'<path class="arrow" data-from="{escape(a)}" data-to="{escape(b)}" d="M{x0},{y0:.1f} C{x0 + bend:.1f},{y0:.1f} {x1 - bend:.1f},{y1:.1f} {x1},{y1:.1f}" '
                       f'fill="none" stroke="{stroke}" {style} marker-end="url(#{markers[stroke]})"/>')
     out += arrows
     for b in boxes:
