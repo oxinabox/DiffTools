@@ -9,15 +9,15 @@
 .book.idle{border:1.5px dashed var(--gilt)}
 .book .id{font:700 19px var(--serif);font-variant-numeric:lining-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .book code{font-size:11px;white-space:nowrap}
-.book .st{grid-column:1/3;font:600 12.5px var(--serif);letter-spacing:.04em;font-variant:small-caps;min-height:1.25em}
-.book .ttl,.book .sum{grid-column:1/3;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.book .st{-webkit-line-clamp:2;font:600 12.5px var(--serif);letter-spacing:.04em;font-variant:small-caps;min-height:1.25em}
+.book .st,.book .ttl,.book .sum{grid-column:1/3;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .book .ttl{-webkit-line-clamp:2;font-weight:700;margin:2px 0 3px}
 .book .sum{-webkit-line-clamp:4;font-size:12.5px;line-height:1.3;opacity:.92;align-self:start}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 button.book{cursor:pointer}button.book:hover{box-shadow:0 0 0 2px var(--soft),0 3px 6px #0006}
 /* The chosen book: pulled out of the shelf, ringed in ink with a brass glow, and a bookmark ribbon hangs over its right band. */
 button.book.sel{transform:translateY(-8px);box-shadow:0 0 0 3px var(--ink),0 0 0 5px var(--brass),0 0 16px 6px #f3dc9477,0 14px 12px #0009}
-button.book.sel::after{content:"";position:absolute;right:3px;top:0;width:15px;height:34px;background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
+button.book.sel::after{content:"";position:absolute;right:1px;top:0;width:12px;height:34px;background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
 /* A pending step: an empty parchment outline of a book, labelled "pending", not a control. */
 .book.pending{background:var(--paper);color:var(--ink);border:2px dashed var(--soft);box-shadow:none}
 .book.pending .id,.book.pending .st{color:var(--ink)}
