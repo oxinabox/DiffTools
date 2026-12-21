@@ -1,0 +1,33 @@
+// Changed words. Tokens are words, whitespace runs and single other characters; L[i][j] is the LCS length of x[i..] and y[j..].
+const toks=s=>s.match(/\w+|\s+|[^\w\s]/gu)??[];// u: a character outside the BMP is one token, not two halves
+const lcs=(x,y)=>{const L=Array.from({length:x.length+1},()=>new Uint16Array(y.length+1));
+ for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);return L};
+const sim=(a,b)=>{const x=toks(a),y=toks(b);return x.length>400||y.length>400?0:lcs(x,y)[0][0]/Math.max(x.length,y.length,1)};
+// [ranges of a, ranges of b]: [start, end) character ranges of the tokens outside the LCS, adjacent ones merged.
+// null when either line is over 400 tokens or they share under 30% of the longer one's tokens: a rewrite is just tinted.
+const wordDiff=(a,b)=>{const x=toks(a),y=toks(b);if(x.length>400||y.length>400)return null;
+ const L=lcs(x,y),kx=new Set(),ky=new Set();if(L[0][0]<.3*Math.max(x.length,y.length))return null;
+ for(let i=0,j=0;i<x.length&&j<y.length;)if(x[i]===y[j]){kx.add(i++);ky.add(j++)}else if(L[i+1][j]>=L[i][j+1])i++;else j++;
+ const ranges=(t,kept)=>{const out=[];let at=0;
+  t.forEach((s,i)=>{if(!kept.has(i)){if(out.at(-1)?.[1]===at)out.at(-1)[1]+=s.length;else out.push([at,at+s.length])}at+=s.length});return out};
+ return [ranges(x,kx),ranges(y,ky)]};
+// In each block of removed then added rows (moved rows left out), pair line i with line i when the runs are the same
+// length, else greedily by similarity of at least 0.5, and mark each pair's changed words on its rows (r.w).
+// shortcut: the greedy pairing compares every removed line with every added one; cap the block if huge blocks get slow.
+const markWords=f=>{for(let i=0;i<f.rows.length;){if(f.rows[i].k!=='-'){i++;continue}
+ let j=i,e;while(f.rows[j]?.k==='-')j++;for(e=j;f.rows[e]?.k==='+';)e++;
+ const del=f.rows.slice(i,j).filter(r=>!r.mv),add=f.rows.slice(j,e).filter(r=>!r.mv),used=new Set();
+ const pairs=del.length===add.length?del.map((d,x)=>[d,add[x]]):del.flatMap(d=>add.map(a=>[sim(d.t,a.t),d,a])).filter(p=>p[0]>=.5)
+  .sort((p,q)=>q[0]-p[0]).filter(([,d,a])=>!used.has(d)&&!used.has(a)&&used.add(d).add(a)).map(([,d,a])=>[d,a]);
+ for(const [d,a] of pairs){const w=wordDiff(d.t,a.t);if(w)[d.w,a.w]=w}
+ i=e}};
+// A row's code: syntax spans from build.py's runs (a class letter and a length per run; '.' is plain), and over them the
+// changed-word marks (ranges), each mark wrapping the syntax spans inside it. Runs that do not add up to the line are ignored.
+const synLines=Object.create(null);
+const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
+ return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
+const code=(t,runs,marks=[])=>{let seg=[],at=0;
+ for(const [,c,n] of (runs??'').matchAll(/([a-z.])(\d+)/g)){seg.push([at,at+ +n,c]);at+=+n}
+ if(at!==t.length)seg=[[0,t.length,'.']];
+ const paint=(a,b)=>seg.filter(([s,e])=>e>a&&s<b).map(([s,e,c])=>{const x=esc(t.slice(Math.max(s,a),Math.min(e,b)));return c==='.'?x:`<span class="t-${c}">${x}</span>`}).join('');
+ let html='';at=0;for(const [a,b] of marks){html+=paint(at,a)+`<span class="w">${paint(a,b)}</span>`;at=b}return html+paint(at,t.length)};
