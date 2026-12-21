@@ -13,15 +13,18 @@ cp example/stack.json example/notes.json "$tmp"
 python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
 
 # Stacks build.py must refuse: a duplicate id, a branch git would read as an option, and a path git quotes.
-fails() { # STACK_JSON EXPECTED_MESSAGE
+fails() { # STACK_JSON EXPECTED_MESSAGE [BUILD_OPTIONS...]
     echo "$1" >"$tmp/bad.json"
-    if python3 build.py "$tmp/bad.json" "$tmp/bad.html" 2>"$tmp/bad.err"; then echo "AntiqueSteps check failed: built $1" >&2; exit 1; fi
-    grep -qF "$2" "$tmp/bad.err" || { echo "AntiqueSteps check failed: expected '$2', got: $(cat "$tmp/bad.err")" >&2; exit 1; }
+    if python3 build.py "$tmp/bad.json" "$tmp/bad.html" "${@:3}" 2>"$tmp/bad.err"; then echo "AntiqueSteps check failed: built $1" >&2; exit 1; fi
+    grep -qF -- "$2" "$tmp/bad.err" || { echo "AntiqueSteps check failed: expected '$2', got: $(cat "$tmp/bad.err")" >&2; exit 1; }
 }
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "feeds-a1"}, {"id": "A1", "branch": "feeds-a2"}]}' "node ids must be unique"
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "-x"}]}' "node A1: branch '-x' must not start with '-'"
 # C comes first and names P as its parent, so P's branch must be refused before C uses it
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "C", "branch": "feeds-a2", "parents": ["P"]}, {"id": "P", "branch": "-x"}]}' "node P: branch '-x' must not start with '-'"
+# a node with a branch has nothing to diff against when its parent is pending; a pending node has nothing to select
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "P"}, {"id": "R", "branch": "feeds-a1", "parents": ["P"]}]}' "node R has a branch but its parents ['P'] are pending"
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "P"}, {"id": "R", "branch": "feeds-a1"}]}' "--nodes has unknown or pending ids {'P'}" --nodes P
 git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-empty -m start
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
@@ -80,6 +83,12 @@ for node in ["A1", "A2", "B1", "C1"]:
     expect(f'id="book-{node}"' in dom, f"diagram has {node}")
 expect(re.search(r'class="book [a-z]+ off" id="book-B1"', dom), "unselected B1 is greyed in the diagram")
 expect(re.search(r'id="node-B1"[^>]*hidden', dom) and not re.search(r'id="node-A1"[^>]*hidden', dom), "only selected nodes are shown")
+for node in ["D", "E"]:
+    book = re.search(rf'<g [^>]*id="book-{node}"[^>]*>', dom).group(0)
+    expect('class="book pending"' in book and "role=" not in book and "tabindex" not in book, f"pending {node} is a plain pending book: {book}")
+    expect(not re.search(rf'id="(node-{node}|c-{node}-|{node}-)', dom), f"pending {node} has no section, commits or diff rows")
+boxes = re.findall(r'<input type="checkbox" value="([^"$]+)"', dom)
+expect(boxes == ["A1", "A2", "B1", "C1"], f"only the nodes with branches have tick boxes: {boxes}")
 a1, c1 = section("A1"), section("C1")
 expect(a1.count('<details id="c-A1-') == 3, "A1 groups its three commits")
 expect(c1.count('<details id="c-C1-') == 2, "C1 groups its merge and its own commit, not A2's or B1's")

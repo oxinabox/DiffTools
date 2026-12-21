@@ -11,6 +11,10 @@
   {"id": "B1", "title": "Reactor docstring", "branch": "feeds-b1", "parents": ["A1"], "state": "in review", "tone": "warn",
    "summary": "Says what run_reactor returns."},
   {"id": "C1", "title": "Drain example", "branch": "feeds-c1", "parents": ["A2", "B1"], "state": "not started", "tone": "idle",
-   "summary": "Merges A2 and B1 and adds an example script."}
+   "summary": "Merges A2 and B1 and adds an example script."},
+  {"id": "D", "title": "Retire the old feed", "parents": ["C1"], "state": "next", "tone": "warn",
+   "summary": "A step with no branch yet: shown in the diagram, nothing to review."},
+  {"id": "E", "title": "Feed plots", "parents": ["D"], "state": "pending",
+   "summary": "Builds on D, which is also pending."}
  ]
 }
