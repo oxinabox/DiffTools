@@ -19,7 +19,7 @@ def git(repo, *args):
 
 
 def parseable(diff, where):
-    # BrightFlow's parser reads the path after the first " b/" of an unquoted header
+    # shared/diff.js parse reads the path after the first " b/" of an unquoted header
     if re.search(r'^diff --git (".*|.* b/.* b/.*)$', diff, re.M):
         raise SystemExit(f"{where}: file names git quotes, or that contain ' b/', are not supported")
     return diff
