@@ -106,9 +106,10 @@ def diff(repo, blobs, where, old_side, new_side):
                  **generated_by_attribute(repo, old_side, list(deleted))}
     files, olds, generated = {}, {}, []
     for path, (old, new) in sides.items():
-        # all zeros: no such side, so a deleted file's markers are read from its old side
-        blob = new if new.strip("0") else old
-        content = git(repo, "cat-file", "blob", blob) if blob.strip("0") and path not in binary else ""
+        # all zeros: no such side, so a deleted file's markers are read from its old side; both all zeros: no index line
+        # (a pure rename or mode change), so they are read from the new side by path
+        blob = new if new.strip("0") else old if old.strip("0") else f"{new_side}:{path}"
+        content = git(repo, "cat-file", "blob", blob) if path not in binary else ""
         if attribute[path] or attribute[path] is None and linguist.generated(path, content):
             generated.append(path)
         elif path not in binary:
