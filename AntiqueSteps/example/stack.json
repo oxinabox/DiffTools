@@ -1,0 +1,16 @@
+{
+ "title": "Feed fixtures stack",
+ "intro": "Four stacked branches that move the unobtainium feed out of the tests. A made-up example: make_repo.sh builds the repo.",
+ "repo": "repo",
+ "main": "main",
+ "nodes": [
+  {"id": "A1", "title": "Feed fixtures into src", "branch": "feeds-a1", "parents": [], "state": "verified", "tone": "ok",
+   "summary": "Moves the feed helpers from tests/helpers.py to src/fixtures.py and updates the README."},
+  {"id": "A2", "title": "Drain helper", "branch": "feeds-a2", "parents": ["A1"], "state": "changes asked", "tone": "warn",
+   "summary": "Adds drain() to the reactor."},
+  {"id": "B1", "title": "Reactor docstring", "branch": "feeds-b1", "parents": ["A1"], "state": "in review", "tone": "warn",
+   "summary": "Says what run_reactor returns."},
+  {"id": "C1", "title": "Drain example", "branch": "feeds-c1", "parents": ["A2", "B1"], "state": "not started", "tone": "idle",
+   "summary": "Merges A2 and B1 and adds an example script."}
+ ]
+}

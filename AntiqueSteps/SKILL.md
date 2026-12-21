@@ -1,0 +1,59 @@
+---
+name: antiquesteps
+description: Use when a user wants to review a stack of git branches (each branch building on another) in one page, e.g. "show me the A1..B3 stack so I can review it". Draws the stack as a diagram, groups each branch's own commits with their diffs, and publishes a commentable diff browser artifact in an antique library style, with agent notes pinned to lines.
+---
+
+# AntiqueSteps
+
+One page for a stack of branches: a diagram of the stack, a tick box per branch, and for each ticked branch its own commits and its whole diff against its parent branch.
+
+Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `chromium` only for `check.sh`. It reads `../BrightFlow/page.html` for the diff parser and move finder, so keep the two folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+
+| File | Use |
+|---|---|
+| `build.py` + `page.html` | `stack.json` (+ `notes.json`) and git into one HTML page |
+| `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json` and `notes.json` |
+| `check.sh` | builds and renders the example; run after changing `page.html` or `build.py` |
+
+## 1. Describe the stack
+
+Write `stack.json` anywhere; keep it outside this folder when it describes a real project.
+
+```json
+{"title": "Foo stack", "intro": "Plain text shown under the title.",
+ "repo": "/path/to/repo", "main": "main",
+ "nodes": [
+  {"id": "A1", "title": "Move the feed", "branch": "foo-a1", "parents": [], "state": "verified", "tone": "ok", "summary": "Plain text."},
+  {"id": "B1", "title": "Use the feed", "branch": "foo-b1", "parents": ["A1"], "state": "changes asked", "tone": "warn", "summary": "..."}]}
+```
+
+- `repo` is absolute or relative to `stack.json`. `main` is the ref that root nodes (no `parents`) build on.
+- `id`: ASCII letters, digits and hyphens. It prefixes every line's element id, so keep it stable.
+- `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
+- A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff FIRST_PARENT...BRANCH`, so a merge node diffs against its first parent.
+- Each commit's diff is against its first parent, so a merge commit shows what it brought in.
+
+Optional `notes.json`, plain text, shown as pinned notes under their lines in the node's whole diff:
+
+```json
+[{"node": "A1", "file": "src/foo.py", "line": 12, "text": "Why this line matters.", "author": "reviewer"},
+ {"node": "A1", "file": "src/foo.py", "line": 30, "old": true, "text": "A removed line: line is its old number."}]
+```
+
+`line` is the line number in the branch's version of the file; add `"old": true` for a removed line's number in the base. A note whose line is not in the diff is listed at the top of its node instead.
+
+## 2. Build
+
+```bash
+python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
+```
+
+`--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
+
+Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. It shows green with a ⇢, and the two files sit side by side with a green ribbon between them.
+
+## 3. Publish and read back
+
+- Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
+- Read comments later with `read_comments`. An anchor's element id is `NODE-all-fFILE-rROW` for the node's whole diff and `NODE-SHA12-fFILE-rROW` for one commit's diff, where `SHA12` is the commit hash's first 12 characters.
+- After new commits, rebuild and republish the same artifact. Diffs that did not change keep their line ids, so comments stay anchored.
