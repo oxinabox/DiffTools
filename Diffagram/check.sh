@@ -27,15 +27,27 @@ echo '{"title": "Kryptonite refactor with a title long enough that it has to wra
 python3 build.py "$tmp/bare.json" "$tmp/bare.svg" 2>"$tmp/bare.err"
 grep -q "before box 'c' has no link" "$tmp/bare.err" || fail "no warning for the unlinked before box: $(cat "$tmp/bare.err")"
 
-python3 - example/spec.json "$tmp/example.svg" "$tmp/bare.json" "$tmp/bare.svg" <<'PY'
-import itertools, json, re, sys
+python3 -B - example/spec.json "$tmp/example.svg" "$tmp/bare.json" "$tmp/bare.svg" <<'PY'
+import itertools, json, re, sys, unicodedata
 import xml.etree.ElementTree as ET
+import build
 SVG = "{http://www.w3.org/2000/svg}"
-SPLIT_CLUSTER = re.compile("^[\u200d\ufe00-\ufe0f\U0001f3fb-\U0001f3ff\u20e3]|\u200d$")  # a cut inside an emoji sequence
 
 def expect(ok, message):
     if not ok:
         sys.exit(f"Diffagram check failed: {message}")
+
+def split_cluster(line):
+    """Whether a wrapped line starts or ends inside a character cluster: a mark, modifier or joiner cut off, or half a flag."""
+    regional_runs = re.findall("[\U0001f1e6-\U0001f1ff]+", line)
+    return bool(line) and (unicodedata.category(line[0]) in ("Mn", "Mc", "Me") or line[0] == "\u200d" or line.endswith("\u200d")
+                           or "\ufe00" <= line[0] <= "\ufe0f" or "\U0001f3fb" <= line[0] <= "\U0001f3ff"
+                           or any(len(run) % 2 for run in regional_runs))
+
+# Long words are cut between whole clusters: variation selectors, joined emoji, flags, skin tones, and Mn, Mc and Me marks.
+for word in ["⚖️" * 30, "👩‍🔬" * 20, "🇫🇷" * 30, "👍🏽" * 30, "का" * 40, "e\u0301" * 60, "a\u20dd" * 60]:
+    lines = build.wrap(word, 12, "normal", 107)
+    expect("".join(lines) == word and len(lines) > 1 and not any(map(split_cluster, lines)), f"wrapping {word[:4]!r}... gave {lines}")
 
 def extent(t):
     """Left, right, top, bottom of a text, from build.py's estimated width."""
@@ -87,7 +99,7 @@ for spec_path, svg_path in zip(sys.argv[1::2], sys.argv[2::2]):
         if t.get("data-width"):
             left, right, _, _ = extent(t)
             expect(0 <= left and right <= canvas_width, f"{svg_path}: text {t.text!r} leaves the canvas")
-        expect(not SPLIT_CLUSTER.search(t.text or ""), f"{svg_path}: wrapping split an emoji sequence at {t.text!r}")
+        expect(not split_cluster(t.text or ""), f"{svg_path}: wrapping split an emoji sequence at {t.text!r}")
 PY
 
 python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["links"].append(["kryptonite", s["boxes"][-1]["id"]]); json.dump(s, open(sys.argv[2], "w"))' \

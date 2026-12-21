@@ -53,14 +53,17 @@ def measure(s, size, weight="normal"):
 
 
 def can_cut(word, n):
-    """Whether word can be cut before word[n] without splitting a character from its modifiers or an emoji sequence.
-
-    shortcut: a flag (two regional indicators) can still be split; use the grapheme rules of Unicode UAX 29 if that matters.
-    """
+    """Whether word can be cut before word[n] without splitting a character from its marks and modifiers, an emoji
+    joined with U+200D, or a flag (a pair of regional indicators)."""
     c = word[n]
-    return not (word[n - 1] == ZERO_WIDTH_JOINER or c == ZERO_WIDTH_JOINER or unicodedata.combining(c)
+    regional = sum(1 for _ in itertools.takewhile(is_regional_indicator, reversed(word[:n])))
+    return not (word[n - 1] == ZERO_WIDTH_JOINER or c == ZERO_WIDTH_JOINER or unicodedata.category(c) in ("Mn", "Mc", "Me")
                 or "\ufe00" <= c <= "\ufe0f" or "\U0001f3fb" <= c <= "\U0001f3ff" or "\U000e0020" <= c <= "\U000e007f"
-                or c == "\u20e3")
+                or (is_regional_indicator(c) and regional % 2 == 1))
+
+
+def is_regional_indicator(c):
+    return "\U0001f1e6" <= c <= "\U0001f1ff"
 
 
 def wrap(s, size, weight, width):

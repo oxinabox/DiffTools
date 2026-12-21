@@ -54,7 +54,7 @@ Keep the spec outside this folder when it describes a real project. Work in this
 - `links`: `[before_id, after_id]` (an arrow in the source's group colour) or `[before_id, removed_id]` (red, dashed, to the left). A before box may have many links, and any box many incoming.
 - `notes`: strings for the "Reading the diagram" block at the bottom.
 
-Long titles and lines wrap inside their box, a word too long for a line is cut, and each column's boxes are as tall as its tallest. Unknown fields, ids, groups, kinds, columns or mark values, a link from a non-before box, duplicate ids and bad counts stop the build with every error listed and no SVG written.
+Long titles and lines wrap inside their box, a word too long for a line is cut (never inside an emoji, a flag or a letter with its marks), and each column's boxes are as tall as its tallest. A field of the wrong JSON type, unknown fields, ids, groups, kinds, columns or mark values, a link from a non-before box, duplicate ids and bad counts or totals stop the build with every error listed and no SVG written.
 
 ## 3. Build
 
