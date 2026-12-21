@@ -82,17 +82,20 @@ def generated_by_attribute(repo, source, paths):
 
 def diff(repo, blobs, where, old_side, new_side):
     """`git diff OLD_SIDE NEW_SIDE`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once,
-    and of its old side, and the generated files, which are in neither and whose lines are cut when they are deleted.
-    The new side's .gitattributes decide what is generated, or the old side's for a deleted file."""
+    and {path: [old path, blob id]} of its old side (the paths differ on a rename or copy), and the generated files,
+    which are in neither and whose lines are cut when they are deleted. The new side's .gitattributes decide what is
+    generated, or the old side's for a deleted file."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
-    sides, binary, deleted, path = {}, set(), set(), None  # binary also holds submodules: neither has text lines
+    sides, binary, deleted, sources, path = {}, set(), set(), {}, None  # binary also holds submodules: neither has text lines
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path = line.split(" b/", 1)[1]
             sides[path] = ("0", "0")
         elif line.startswith("index ") and path:
             sides[path] = tuple(line.split()[1].split(".."))
+        elif line.startswith(("rename from ", "copy from ")) and path:
+            sources[path] = line.split(" from ", 1)[1]  # the old side's path, whose lexer its rows need
         elif line.startswith("deleted file mode ") and path:
             deleted.add(path)  # from the header: a pure rename or mode change has no index line, so all-zero ids
         if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
@@ -111,7 +114,7 @@ def diff(repo, blobs, where, old_side, new_side):
                 files[path] = new
                 blobs.setdefault(new, content)
             if old.strip("0"):
-                olds[path] = old
+                olds[path] = [sources.get(path, path), old]
     # a deleted generated file keeps only its header lines: the page shows its name, and none of its lines
     text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
                    and section.split("\n", 1)[0].split(" b/", 1)[1] in deleted.intersection(generated) else section
@@ -241,7 +244,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     else:
         built = [n for n in stack["nodes"] if not n["pending"]]
         for d in built + [c for n in built for c in n["commits"]]:
-            for path, blob in [*d["files"].items(), *d["olds"].items()]:
+            for path, blob in [*d["files"].items(), *d["olds"].values()]:
                 # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
                 if blob not in data["syntax"].setdefault(path, {}):
                     data["syntax"][path][blob] = highlight(path, blobs[blob] if blob in blobs else git(repo, "cat-file", "blob", blob))
