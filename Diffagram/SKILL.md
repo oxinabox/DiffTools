@@ -3,7 +3,7 @@ name: diffagram
 description: Use when a user wants a picture of what a refactor did to a set of things (tests, docs, features, modules, API calls), e.g. "draw what happened to the old tests" or "show which old endpoints went where". Draws three columns, REMOVED | BEFORE | AFTER, with grouped, coloured boxes, arrows from each old thing to where it went, emoji marks for what each box covers, and counts.
 ---
 
-# DiffAGram
+# Diffagram
 
 A JSON spec of a refactor in, one SVG (and a PNG) out: removed things on the left, the old things in the middle, the new things on the right, arrows from each old box to where it went.
 
@@ -68,7 +68,7 @@ python3 build.py spec.json out.svg [--png out.png]
 
 ## Self-check
 
-`./check.sh` (from any directory) builds the example and a bare spec, and checks the SVG parses, matches the spec, has no overlapping boxes or text outside its box, totals its columns right, builds the same twice, matches the committed `example/example.svg`, and that a bad spec fails. With Chromium it also checks the PNG size and that no text is wider in the browser than `build.py` estimated. It ends with `DiffAGram check ok`. After changing `build.py`, rebuild `example/example.svg`.
+`./check.sh` (from any directory) builds the example and a bare spec, and checks the SVG parses, matches the spec, has no overlapping boxes or text outside its box, totals its columns right, builds the same twice, matches the committed `example/example.svg`, and that a bad spec fails. With Chromium it also checks the PNG size and that no text is wider in the browser than `build.py` estimated. It ends with `Diffagram check ok`. After changing `build.py`, rebuild `example/example.svg`.
 
 ## Pitfalls
 

@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-fail() { echo "DiffAGram check failed: $*" >&2; exit 1; }
+fail() { echo "Diffagram check failed: $*" >&2; exit 1; }
 
 python3 build.py example/spec.json "$tmp/example.svg"
 python3 build.py example/spec.json "$tmp/again.svg"
@@ -33,7 +33,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 def expect(ok, message):
     if not ok:
-        sys.exit(f"DiffAGram check failed: {message}")
+        sys.exit(f"Diffagram check failed: {message}")
 
 def extent(t):
     """Left, right, top, bottom of a text, from build.py's estimated width."""
@@ -100,7 +100,7 @@ import re, struct, sys
 width, height = map(int, re.search(r'<svg [^>]*width="(\d+)" height="(\d+)"', open(sys.argv[1]).read()).groups())
 png = struct.unpack(">II", open(sys.argv[2], "rb").read()[16:24])
 if png != (2 * width, 2 * height):
-    sys.exit(f"DiffAGram check failed: PNG is {png}, expected twice the SVG's {width} x {height}")
+    sys.exit(f"Diffagram check failed: PNG is {png}, expected twice the SVG's {width} x {height}")
 PY
     for name in example bare; do
         { echo '<!doctype html><body style="margin:0">'; cat "$tmp/$name.svg"
@@ -111,6 +111,6 @@ PY
         grep -q 'data-wide="\[\]"' "$tmp/$name.dom" || fail "in $name, text wider in Chromium than estimated: $(grep -o 'data-wide="[^"]*"' "$tmp/$name.dom")"
     done
 else
-    echo "DiffAGram check: PNG and browser text widths skipped (no ${CHROMIUM:-chromium})"
+    echo "Diffagram check: PNG and browser text widths skipped (no ${CHROMIUM:-chromium})"
 fi
-echo "DiffAGram check ok"
+echo "Diffagram check ok"
