@@ -30,6 +30,7 @@ Write `stack.json` anywhere; keep it outside this folder when it describes a rea
 - `repo` is absolute or relative to `stack.json`. `main` is the ref that root nodes (no `parents`) build on.
 - `id`: ASCII letters, digits and hyphens, unique. It prefixes every line's element id, so keep it stable.
 - `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
+- A node with no `branch` is a pending step: drawn in the diagram as an outlined "pending" book, with no tick box, commits or diff. Its parents may be pending; a node with a branch may not have a pending parent.
 - `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
 - A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff PARENT...BRANCH`; a node with several parents diffs against the tree `git merge-tree --write-tree` makes from their branches (conflict markers included), so it shows only what the node adds. Needs git 2.42+.
 - Each commit's diff is against its first parent, so a merge commit shows what it brought in.

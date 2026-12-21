@@ -20,6 +20,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - The page has an old-library look: wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment.
 - Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch (or the merge of their parents); the selection survives republishing.
 - Clicking a node's book in the diagram, or pressing Space or Enter on it, toggles its tick box.
+- A node with no branch yet is a pending step: it shows in the diagram as an outlined book, with no code to review.
 - Clicking a `@@` hunk header shows the unchanged lines git left out above it, read from the file text embedded in the page.
 - Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It reuses BrightFlow's diff parser and move finder.
 - Files that code moves between are ordered greedily, heaviest pairs side by side, to keep the move arrows short.

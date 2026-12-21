@@ -87,14 +87,22 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         raise SystemExit("node ids must be unique")
     # every node is checked before any git call, as a node's bases come from its parents' branches
     for n in stack["nodes"]:
+        n["pending"] = "branch" not in n  # a step with no branch yet: drawn, nothing to review
         if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
             raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
-        if n["branch"].startswith("-"):
+        if n.get("branch", "").startswith("-"):
             raise SystemExit(f"node {n['id']}: branch {n['branch']!r} must not start with '-'")
         if unknown := set(n.get("parents", [])) - nodes.keys():
             raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
+        if not n["pending"] and (pending := [p for p in n.get("parents", []) if "branch" not in nodes[p]]):
+            raise SystemExit(f"node {n['id']} has a branch but its parents {pending} are pending, so it has nothing to diff against")
+    real = [n["id"] for n in stack["nodes"] if not n["pending"]]
+    if unknown := set(selected or []) - set(real):
+        raise SystemExit(f"--nodes has unknown or pending ids {unknown}")
     blobs = {}
     for n in stack["nodes"]:
+        if n["pending"]:
+            continue
         # a node with several parents (a merge) diffs against the merge of their branches
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
         n["base"] = " + ".join(bases)
@@ -102,14 +110,12 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         span = [merged_tree(repo, bases), n["branch"]] if len(bases) > 1 else [f"{bases[0]}...{n['branch']}"]
         n["diff"], n["files"] = diff(repo, blobs, f"node {n['id']}", *span)
         n["commits"] = commits(repo, blobs, n["id"], n["branch"], bases)
-    if unknown := set(selected or []) - nodes.keys():
-        raise SystemExit(f"--nodes has unknown ids {unknown}")
     data = {
         "title": stack.get("title", "Branch stack"),
         "intro": stack.get("intro", ""),
         "main": stack["main"],
         "nodes": stack["nodes"],
-        "selected": selected or list(nodes),
+        "selected": selected or real,
         "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
         "blobs": blobs,
     }
