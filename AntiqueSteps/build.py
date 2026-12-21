@@ -10,10 +10,18 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import linguist
+
+try:
+    import pygments.lexers
+    import pygments.util
+    from pygments.token import Token
+except ImportError:
+    pygments = None
 
 HERE = Path(__file__).parent
 
@@ -66,8 +74,8 @@ def generated_by_attribute(repo, source, paths):
 
 
 def diff(repo, blobs, where, source, *span):
-    """`git diff SPAN`, its generated files, and {path: blob id} of each other changed file's new side,
-    whose text goes into `blobs` once. `source` is the commit whose .gitattributes apply."""
+    """`git diff SPAN`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once, and of its
+    old side, and the generated files, which are in neither. `source` is the commit whose .gitattributes apply."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", *span), where)
     sides, binary, path = {}, set(), None  # binary also holds submodules: neither has text lines
@@ -80,17 +88,53 @@ def diff(repo, blobs, where, source, *span):
         if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
             binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
     attribute = generated_by_attribute(repo, source, list(sides))
-    files, generated = {}, []
+    files, olds, generated = {}, {}, []
     for path, (old, new) in sides.items():
         # all zeros: no such side, so a deleted file's markers are read from its old side
         blob = new if new.strip("0") else old
         content = git(repo, "cat-file", "blob", blob) if blob.strip("0") and path not in binary else ""
         if attribute[path] or attribute[path] is None and linguist.generated(path, content):
             generated.append(path)
-        elif new.strip("0") and path not in binary:
-            files[path] = new
-            blobs.setdefault(new, content)
-    return text, files, generated
+        elif path not in binary:
+            if new.strip("0"):
+                files[path] = new
+                blobs.setdefault(new, content)
+            if old.strip("0"):
+                olds[path] = old
+    return text, files, olds, generated
+
+
+# Pygments token types, most specific first, and the page's class letter for each; other tokens are plain.
+SYNTAX = [(Token.Comment, "c"), (Token.Literal.String, "s"), (Token.Literal.Number, "n"), (Token.Keyword.Constant, "n"),
+          (Token.Name.Constant, "n"), (Token.Keyword.Type, "b"), (Token.Keyword, "k"), (Token.Name.Builtin, "b"),
+          (Token.Name.Class, "b"), (Token.Name.Attribute, "b"), (Token.Name.Tag, "k"), (Token.Name.Function, "f"),
+          (Token.Name.Decorator, "f")] if pygments else []
+
+
+def highlight(path, text):
+    """The file's syntax classes, a line per line: runs of a class letter ('.' for plain) and a length in UTF-16 units,
+    as the page counts. The whole file is lexed, so strings and comments over several lines are right. '' when the
+    language is unknown."""
+    try:
+        lexer = (pygments.lexers.JuliaLexer if path.endswith(".dyad") else pygments.lexers.get_lexer_for_filename(path).__class__)(
+            stripnl=False, ensurenl=False)
+    except pygments.util.ClassNotFound:
+        return ""
+    if isinstance(lexer, pygments.lexers.TextLexer):
+        return ""
+    lines, runs = [], []
+    for token, value in lexer.get_tokens(text):
+        letter = next((letter for kind, letter in SYNTAX if token in kind), ".")
+        for i, part in enumerate(value.split("\n")):
+            if i:
+                lines.append("".join(f"{letter}{n}" for letter, n in runs))
+                runs = []
+            n = len(part.encode("utf-16-le")) // 2
+            if n and runs and runs[-1][0] == letter:
+                runs[-1][1] += n
+            elif n:
+                runs.append([letter, n])
+    return "\n".join(lines + ["".join(f"{letter}{n}" for letter, n in runs)])
 
 
 def merged_tree(repo, branches):
@@ -116,8 +160,8 @@ def commits(repo, blobs, node_id, branch, bases):
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        text, files, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", sha, f"{sha}^1", sha)
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "generated": generated})
+        text, files, olds, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", sha, f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated})
     return found
 
 
@@ -165,7 +209,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["base"] = " + ".join(bases)
         n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
         span = [merged_tree(repo, bases), n["branch"]] if len(bases) > 1 else [f"{bases[0]}...{n['branch']}"]
-        n["diff"], n["files"], n["generated"] = diff(repo, blobs, f"node {n['id']}", n["tip"], *span)
+        n["diff"], n["files"], n["olds"], n["generated"] = diff(repo, blobs, f"node {n['id']}", n["tip"], *span)
         n["commits"] = commits(repo, blobs, n["id"], n["branch"], bases)
     data = {
         "title": stack.get("title", "Branch stack"),
@@ -175,7 +219,16 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         "selected": selected or real,
         "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
         "blobs": blobs,
+        "syntax": {},
     }
+    if pygments is None:
+        print("build.py: Pygments is not installed, so the page has no syntax highlighting (pip install pygments)", file=sys.stderr)
+    else:
+        built = [n for n in stack["nodes"] if not n["pending"]]
+        for d in built + [c for n in built for c in n["commits"]]:
+            for path, blob in [*d["files"].items(), *d["olds"].items()]:
+                if blob not in data["syntax"]:
+                    data["syntax"][blob] = highlight(path, blobs[blob] if blob in blobs else git(repo, "cat-file", "blob", blob))
     page = (HERE / "page.html").read_text()
     page = page.replace("<!--TITLE-->", html.escape(data["title"]))
     page = page.replace("/*BRIGHTFLOW*/", brightflow_diff_js())
