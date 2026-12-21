@@ -31,7 +31,7 @@ Write `stack.json` anywhere; keep it outside this folder when it describes a rea
 - `id`: ASCII letters, digits and hyphens, unique. It prefixes every line's element id, so keep it stable.
 - `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
 - `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
-- A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff FIRST_PARENT...BRANCH`, so a merge node diffs against its first parent.
+- A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff PARENT...BRANCH`; a node with several parents diffs against the tree `git merge-tree --write-tree` makes from their branches (conflict markers included), so it shows only what the node adds. Needs git 2.42+.
 - Each commit's diff is against its first parent, so a merge commit shows what it brought in.
 
 Optional `notes.json`, plain text, shown as pinned notes under their lines in the node's whole diff:
