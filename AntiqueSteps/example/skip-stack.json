@@ -4,9 +4,10 @@
   "repo": "repo",
   "main": "main",
   "nodes": [
-    {"id": "P", "title": "Kryptonite feed", "state": "pending"},
+    {"id": "P", "title": "Kryptonite feed, with a title long enough that it has to wrap onto a second line and then be cut", "state": "pending",
+     "summary": "A summary far longer than a book can hold: it goes on about the kryptonite feed, the unobtainium it replaces, who must sign it off, what the tests do meanwhile, and why the old helper stays until the very last step of this stack."},
     {"id": "Q", "title": "Unobtainium feed", "parents": ["P"], "state": "pending"},
-    {"id": "R", "title": "Mixed feed", "parents": ["Q"], "state": "pending"},
+    {"id": "R", "title": "Mixed feed", "parents": ["Q"], "state": "waiting on the unobtainium supplier's sign-off, then a second review"},
     {"id": "S", "title": "Feed report", "parents": ["P", "R"], "state": "pending"}
   ]
 }
