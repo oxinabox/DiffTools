@@ -33,6 +33,25 @@ def parseable(diff, where):
     return diff
 
 
+def diff(repo, blobs, where, *span):
+    """`git diff SPAN`, and {path: blob id} of each changed file's new side, whose text goes into `blobs` once."""
+    text = parseable(git(repo, "diff", "--no-color", "--full-index", *span), where)
+    files, path = {}, None
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            path = line.split(" b/", 1)[1]
+        elif line.startswith("index ") and path:
+            new = line.split()[1].split("..")[1]
+            if new.strip("0"):  # all zeros: the file was deleted
+                files[path] = new
+        elif line.startswith("Binary files "):
+            files.pop(path, None)
+    for blob in files.values():
+        if blob not in blobs:
+            blobs[blob] = git(repo, "cat-file", "blob", blob)
+    return text, files
+
+
 def merged_tree(repo, branches):
     """The tree a merge of `branches` would have, conflict markers included; merged two at a time."""
     tree = branches[0]
@@ -45,14 +64,14 @@ def merged_tree(repo, branches):
     return tree
 
 
-def commits(repo, node_id, branch, bases):
+def commits(repo, blobs, node_id, branch, bases):
     log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
     found = []
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        diff = parseable(git(repo, "diff", "--no-color", f"{sha}^1", sha), f"node {node_id} commit {sha[:9]}")
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": diff})
+        text, files = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files})
     return found
 
 
@@ -66,6 +85,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     nodes = {n["id"]: n for n in stack["nodes"]}
     if len(nodes) < len(stack["nodes"]):
         raise SystemExit("node ids must be unique")
+    blobs = {}
     for n in stack["nodes"]:
         if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
             raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
@@ -78,8 +98,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["base"] = " + ".join(bases)
         n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
         span = [merged_tree(repo, bases), n["branch"]] if len(bases) > 1 else [f"{bases[0]}...{n['branch']}"]
-        n["diff"] = parseable(git(repo, "diff", "--no-color", *span), f"node {n['id']}")
-        n["commits"] = commits(repo, n["id"], n["branch"], bases)
+        n["diff"], n["files"] = diff(repo, blobs, f"node {n['id']}", *span)
+        n["commits"] = commits(repo, blobs, n["id"], n["branch"], bases)
     if unknown := set(selected or []) - nodes.keys():
         raise SystemExit(f"--nodes has unknown ids {unknown}")
     data = {
@@ -89,11 +109,12 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         "nodes": stack["nodes"],
         "selected": selected or list(nodes),
         "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
+        "blobs": blobs,
     }
     page = (HERE / "page.html").read_text()
     page = page.replace("<!--TITLE-->", html.escape(data["title"]))
     page = page.replace("/*BRIGHTFLOW*/", brightflow_diff_js())
-    # escaping < keeps any diff text from closing the script element
+    # escaping < keeps any diff or file text from closing the script element
     page = page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
     Path(out_path).write_text(page)
 

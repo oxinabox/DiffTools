@@ -34,7 +34,28 @@ click("A1"); log.push(st("A1")); click("A1"); log.push(st("A1"));
 key("A2", " "); log.push(st("A2")); key("A2", "Enter"); log.push(st("A2"));
 const bg = s => getComputedStyle(document.querySelector("#A1-all " + s)).backgroundColor;
 const colours = { movedFrom: bg(".row.m.d"), removed: bg(".row.d:not(.m)"), movedTo: bg(".row.m.a"), added: bg(".row.a:not(.m)") };
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours }); document.body.append(pre);
+// Hidden lines: A2's catalogue.py (f0) hides new lines 10-22 above its second hunk header (r10), and 30-31 below.
+const $ = id => document.getElementById(id);
+const head = $("A2-all-f0-r10").querySelector("pre.gap"), gap = $("A2-all-f0-g10");
+const own = () => [...document.querySelectorAll("#A2-all .row")].filter(r => !r.closest(".gaprows")).map(r => r.id);
+const shown = () => ({ hidden: gap.hidden, visible: $("A2-all").innerText.includes("entry_12"), expanded: head.getAttribute("aria-expanded"), focus: document.activeElement === head });
+const press = k => { head.focus(); head.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); return shown() };
+const reveal = { label: head.textContent, load: shown() }, ownBefore = own();
+head.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+reveal.opened = shown();
+reveal.rows = [...gap.querySelectorAll(".row")].map(r => [...[...r.children].slice(0, 4).map(c => c.textContent), r.id]);
+reveal.ownSame = JSON.stringify(own()) === JSON.stringify(ownBefore) && ownBefore.length > 0;
+head.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+reveal.closed = shown();
+reveal.enter = press("Enter"); reveal.space = press(" ");
+reveal.below = { hidden: $("A2-all-f0-g30").hidden, note: $("A2-all-f0-g30").textContent.includes("opens the lines hidden") };
+// A1's lib/alpha.py (f1) hides lines above the code that moves; showing them moves the code, so the ribbon must follow.
+const ribbonOnRow = () => { const box = $("A1-all").getBoundingClientRect(), y = $("A1-all-f1-r0").closest(".file").querySelector(".row.m.d").getBoundingClientRect().top - box.top;
+  return { y, onRow: [...document.querySelectorAll("#A1-all path.ribbon")].some(p => Math.abs(+p.getAttribute("d").split(" ")[1].split("C")[0] - y) < 1) } };
+reveal.ribbonBefore = ribbonOnRow();
+$("A1-all-f1-r0").querySelector("pre.gap").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+reveal.ribbonAfter = ribbonOnRow();
+const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --window-size=1400,1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$1" 2>/dev/null; }
@@ -73,6 +94,16 @@ ticked = {"box": True, "hidden": False, "off": False, "aria": "true"}
 log = probe["log"]
 expect([{k: s[k] for k in ticked} for s in log] == [unticked, ticked, unticked, ticked], f"clicking a book, then Space and Enter on it, toggles its node: {log}")
 expect(log[2]["focus"] == log[3]["focus"] == "book-A2", "a book keeps focus when toggled")
+r = probe["reveal"]
+expect(r["label"].endswith("· 13 hidden lines above") and r["load"]["hidden"] and not r["load"]["visible"] and r["load"]["expanded"] == "false", f"hidden lines are hidden at load: {r['load']}")
+entry = lambda old: 'banner = "</script><b>not markup</b>"' if old == 15 else f'entry_{old:02d} = "item {old:02d}"'
+expected = [[str(new - 1), str(new), "", entry(new - 1), f"A2-all-f0-x{new}"] for new in range(10, 23)]
+expect(r["opened"]["visible"] and r["opened"]["expanded"] == "true" and r["rows"] == expected, f"a click shows new lines 10-22 as old 9-21, in order: {r['opened']} {r['rows']}")
+expect(r["ownSame"], "the diff's own row ids do not change when hidden lines show")
+expect(not r["closed"]["visible"] and r["closed"]["hidden"], "a second click hides them")
+expect(r["enter"]["visible"] and r["enter"]["focus"] and not r["space"]["visible"] and r["space"]["focus"], f"Enter and Space toggle, keeping focus: {r['enter']} {r['space']}")
+expect(not r["below"]["hidden"] and r["below"]["note"], "lines below the last hunk with a note in them show at load, with the note")
+expect(r["ribbonBefore"]["onRow"] and r["ribbonAfter"]["onRow"] and r["ribbonAfter"]["y"] > r["ribbonBefore"]["y"], f"the ribbon follows its rows when lines above them show: {r['ribbonBefore']} {r['ribbonAfter']}")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")

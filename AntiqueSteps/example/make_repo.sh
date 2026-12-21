@@ -17,9 +17,12 @@ printf '%s\n' 'KRYPTONITE_CONCENTRATION = 7.0' '' '' 'def unobtainium_feed(rate)
     '        "kryptonite": KRYPTONITE_CONCENTRATION,' '    }' '' '' 'def assert_reactor_ran(amounts):' '    assert amounts["unobtainium"] > 0' >tests/helpers.py
 printf '%s\n' '# Reactor' 'Run with run_reactor(unobtainium_feed(5.0)).' 'The feed helper lives in tests/helpers.py.' 'Ask on the mailing list for help.' >README.md
 mkdir lib
-printf '%s\n' 'ALPHA = 1' 'def kryptonite_glow(level):' '    glow = level * 2.5' '    if glow > 10.0:' '        glow = 10.0' '    return glow' '' '' \
+printf '%s\n' '# Alpha helpers.' '#' '# Each takes a level from 0 to 10.' '#' '# Nothing here is real.' '' '' '' 'ALPHA = 1' 'def kryptonite_glow(level):' '    glow = level * 2.5' '    if glow > 10.0:' '        glow = 10.0' '    return glow' '' '' \
     'def unobtainium_hum(level):' '    hum = level / 4.0' '    return hum' >lib/alpha.py
 printf '%s\n' 'BETA = 2' 'def adamantium_ring(width):' '    ring = width * 3.0' '    return ring' '' '' 'def mithril_shine(width):' '    return width + 1.0' >lib/beta.py
+# 30 entries; A2's edits to lines 5 and 25 leave unchanged lines above, between and below its two hunks.
+for i in $(seq -w 1 30); do echo "entry_$i = \"item $i\""; done >catalogue.py
+sed -i '15s#.*#banner = "</script><b>not markup</b>"#' catalogue.py
 commit "Start the reactor"
 
 git checkout -qb feeds-a1
@@ -30,13 +33,15 @@ head -n 8 tests/helpers.py >src/fixtures.py
 commit "Move the feed fixtures into src"
 # In git's file order alpha and beta sit above eta and zeta, so alpha -> zeta and beta -> eta cross.
 mkdir pkg
-tail -n +2 lib/alpha.py >pkg/zeta.py && head -n 1 lib/alpha.py >lib/new && mv lib/new lib/alpha.py
+tail -n +10 lib/alpha.py >pkg/zeta.py && head -n 9 lib/alpha.py >lib/new && mv lib/new lib/alpha.py
 tail -n +2 lib/beta.py >pkg/eta.py && head -n 1 lib/beta.py >lib/new && mv lib/new lib/beta.py
 commit "Move the glow and ring helpers into pkg"
 
 git checkout -qb feeds-a2
 printf '%s\n' '' '' 'def drain(amounts):' '    return {k: 0.0 for k in amounts}' >>src/reactor.py
 commit "Add a drain helper"
+sed -i -e '5s#.*#entry_05 = "item five"\nentry_05b = "item five b"#' -e '25s#.*#entry_25 = "item twenty-five"#' catalogue.py
+commit "Rename two catalogue entries"
 
 git checkout -q feeds-a1 && git checkout -qb feeds-b1
 sed -i '1a\    """Amounts in mmol after `stop` hours."""' src/reactor.py
