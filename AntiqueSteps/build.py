@@ -26,7 +26,7 @@ def modules(paths, closing):
     for path, text in zip(paths, texts):
         if re.search(closing, text):
             raise SystemExit(f"{path} holds {re.search(closing, text).group(0)!r}, which would end its element early")
-    return "".join(texts)
+    return "\n".join(texts)  # a newline between files, so a last-line comment cannot swallow the next file
 
 
 def assemble(data, css=CSS, js=JS):
