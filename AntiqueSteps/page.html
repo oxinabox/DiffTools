@@ -49,7 +49,9 @@ body>header p{max-width:70ch;color:var(--on-wood-soft)}
 .book .band{fill:url(#brass)}
 .book text,.base text{fill:var(--gilt);text-anchor:middle}
 .t1{font:700 19px 'Cormorant Garamond',serif;font-variant-numeric:lining-nums}.t2{font:12px 'IBM Plex Mono',monospace}.t3{font:600 13px 'Crimson Pro',serif;letter-spacing:.04em}
-.book.off{opacity:.38;filter:grayscale(1)}
+.book.off>:not(.ring){opacity:.38;filter:grayscale(1)}
+.book{cursor:pointer}.book:focus-visible{outline:none}
+.ring{fill:none;stroke:none;stroke-width:3}.book:hover .ring{stroke:var(--soft)}.book:focus-visible .ring{stroke:var(--ink)}
 .plank{fill:url(#plank)}
 .base rect{fill:url(#brass);stroke:var(--brass-lo)}.base text{fill:#2b1d0e}
 .edge{stroke:var(--soft);stroke-width:2;fill:none}.arrow{fill:var(--soft)}
@@ -115,7 +117,7 @@ footer{padding:10px 0 40px;font-size:16px;color:var(--on-wood-soft)}
 <main class="wrap">
 <section class="shelf" aria-labelledby="h-stack">
 <h2 id="h-stack">The stack</h2>
-<div class="paper scroll" style="margin-top:12px"><svg id="diagram" role="img"></svg></div>
+<div class="paper scroll" style="margin-top:12px"><svg id="diagram" role="group"></svg></div>
 <ul id="catalogue" aria-label="Branches to review"></ul>
 </section>
 <p id="none" class="paper" style="padding:14px 18px" hidden>No branches are ticked. Tick one in the catalogue above to read its commits and diff.</p>
@@ -183,7 +185,8 @@ dg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" marker
 <linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8703a"/><stop offset="1" stop-color="#3a2210"/></linearGradient></defs>`+
  D.nodes.flatMap(n=>n.parents?.length?n.parents.map(p=>edge(p,n.id)):[edge('',n.id)]).join('')+
  `<g class="base"><rect x="0" y="${pos[''].y+H/2-22}" width="${BW}" height="44" rx="4"/><text class="t3" x="${BW/2}" y="${pos[''].y+H/2-4}">base</text><text class="t2" x="${BW/2}" y="${pos[''].y+H/2+13}">${esc(D.main)}</text></g>`+
- D.nodes.map(n=>{const {x,y}=pos[n.id],c=x+W/2;return `<g class="book ${tone(n)}" id="book-${n.id}"><title>${esc(n.title||n.branch)}</title><rect class="plank" x="${x-6}" y="${y+H}" width="${W+12}" height="7" rx="1"/>
+ D.nodes.map(n=>{const {x,y}=pos[n.id],c=x+W/2;return `<g class="book ${tone(n)}" id="book-${n.id}" tabindex="0" role="checkbox" aria-checked="false" aria-label="${n.id} ${esc(n.title||n.branch)}"><title>${esc(n.title||n.branch)}</title>
+<rect class="ring" x="${x-8}" y="${y-6}" width="${W+16}" height="${H+19}" rx="7"/><rect class="plank" x="${x-6}" y="${y+H}" width="${W+12}" height="7" rx="1"/>
 <rect class="cover" x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="url(#sheen)"/><rect class="band" x="${x+10}" y="${y}" width="5" height="${H}"/><rect class="band" x="${x+W-15}" y="${y}" width="5" height="${H}"/>
 <text class="t1" x="${c}" y="${y+23}">${esc(n.id)}</text><text class="t2" x="${c}" y="${y+40}">${short(n.tip)}</text><text class="t3" x="${c}" y="${y+57}">${esc(n.state||'')}</text></g>`}).join('');
 
@@ -205,9 +208,13 @@ document.fonts?.ready.then(draw);
 // Selection lives in the checkboxes; it and the open commits survive a republish through the viewer's hot snapshot.
 const boxes=[...document.querySelectorAll('#catalogue input')];
 const apply=()=>{const sel=new Set(boxes.filter(b=>b.checked).map(b=>b.value));
- for(const n of D.nodes){document.getElementById('node-'+n.id).hidden=!sel.has(n.id);document.getElementById('book-'+n.id).classList.toggle('off',!sel.has(n.id))}
+ for(const n of D.nodes){const bk=document.getElementById('book-'+n.id);document.getElementById('node-'+n.id).hidden=!sel.has(n.id);bk.classList.toggle('off',!sel.has(n.id));bk.setAttribute('aria-checked',sel.has(n.id))}
  document.getElementById('none').hidden=sel.size>0;draw()};
 document.getElementById('catalogue').addEventListener('change',apply);
+// A book in the diagram is a second tick box for its node.
+const toggle=g=>{const b=boxes.find(b=>'book-'+b.value===g.id);b.checked=!b.checked;apply()};
+dg.addEventListener('click',e=>{const g=e.target.closest('.book');if(g)toggle(g)});
+dg.addEventListener('keydown',e=>{const g=e.target.closest('.book');if(g&&(e.key===' '||e.key==='Enter')){e.preventDefault();toggle(g)}});
 const start=s=>{const sel=new Set(s.sel??D.selected);boxes.forEach(b=>b.checked=sel.has(b.value));
  (s.open??[]).forEach(id=>{const e=document.getElementById(id);if(e)e.open=true});apply()};
 const hot=window.claude?.hot;

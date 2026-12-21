@@ -50,6 +50,8 @@ python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
 
 `--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
 
+Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself.
+
 Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. It shows green with a ⇢, and the two files sit side by side with a green ribbon between them.
 
 ## 3. Publish and read back
