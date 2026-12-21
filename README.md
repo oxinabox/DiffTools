@@ -25,3 +25,15 @@ Diffagram draws what a refactor did to a set of things (tests, docs, features, m
 - A row of emoji at the bottom of each box marks which kinds of thing it covers, fully or in part; badges and column headings give counts.
 
 Agents start from [`Diffagram/SKILL.md`](Diffagram/SKILL.md). Run `Diffagram/check.sh` to check it works. Example: [`Diffagram/example/example.svg`](Diffagram/example/example.svg).
+
+## AntiqueSteps
+
+AntiqueSteps lets people and agents review a stack of git branches, where each branch builds on another.
+
+- A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the template).
+- The page has an old-library look: wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment.
+- Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch; the selection survives republishing.
+- Removed lines are red, added lines green, and moved code green with a ⇢ and a green ribbon. It reuses BrightFlow's diff parser and move finder.
+- Agent notes from a `notes.json` are pinned under their lines. Published as a Claude artifact, every line has a **+** to comment on it, and agents can read those comments back later.
+
+Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
