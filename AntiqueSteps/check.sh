@@ -14,8 +14,18 @@ cp example/stack.json example/notes.json "$tmp"
 # The repo asks for an external diff and a textconv driver on every file; the build must run neither.
 printf '#!/bin/sh\ntouch "%s/driver-ran"\ncat "$1" 2>/dev/null\nexit 0\n' "$tmp" >"$tmp/driver.sh" && chmod +x "$tmp/driver.sh"
 git -C "$tmp/repo" config diff.external "$tmp/driver.sh" && git -C "$tmp/repo" config diff.conv.textconv "$tmp/driver.sh"
-echo '* diff=conv' >"$tmp/repo/.git/info/attributes"
-GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
+# Attributes outside the commits must not count: this clone's info/attributes marks every file generated, and the
+# global config's attributes file marks every .py file generated; only the committed .gitattributes may decide.
+printf '* diff=conv\n* linguist-generated\n' >"$tmp/repo/.git/info/attributes"
+echo '*.py linguist-generated' >"$tmp/global-attributes" && printf '[core]\n\tattributesFile = %s\n' "$tmp/global-attributes" >"$tmp/global-config"
+GIT_CONFIG_GLOBAL="$tmp/global-config" GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
+python3 - "$tmp/index.html" <<'PY'
+import json, re, sys
+data = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))
+got = {n["id"]: n["generated"] for n in data["nodes"] if not n["pending"]}
+assert got == {"A1": [], "A2": [], "B1": ["gen/zz.go", "pixi.lock", "tables.gen.txt"], "C1": []}, \
+    f"AntiqueSteps check failed: only the committed .gitattributes and Linguist's rules decide what is generated: {got}"
+PY
 [ ! -e "$tmp/driver-ran" ] || { echo "AntiqueSteps check failed: the build ran the repo's external diff or textconv driver" >&2; exit 1; }
 
 # Submodules: S1 adds one and then moves it on a commit, S2 removes it. Their ids are commits in another repo, not blobs,

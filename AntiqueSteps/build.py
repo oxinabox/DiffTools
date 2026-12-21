@@ -7,8 +7,10 @@ Commits and diffs come from git; the diff parser and move finder are BrightFlow'
 import argparse
 import html
 import json
+import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import linguist
@@ -39,8 +41,15 @@ def generated_by_attribute(repo, source, paths):
     """{path: True, False or None (unspecified)} from the linguist-generated attribute in .gitattributes at `source`."""
     if not paths:
         return {}
-    run = subprocess.run(["git", "-C", repo, "check-attr", f"--source={source}", "-z", "--stdin", "linguist-generated"],
-                         input="\0".join(paths), capture_output=True, text=True)
+    # Only the committed .gitattributes count: asked from an empty repo that borrows this one's objects, so this clone's
+    # info/attributes and its config's core.attributesFile are not read; -c and GIT_ATTR_NOSYSTEM drop the global and
+    # system attribute files.
+    objects = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects").strip()
+    with tempfile.TemporaryDirectory() as empty:
+        subprocess.run(["git", "init", "-q", "--bare", "--template=", empty], check=True)
+        run = subprocess.run(["git", "-C", empty, "-c", "core.attributesFile=/dev/null", "check-attr", f"--source={source}", "-z", "--stdin",
+                              "linguist-generated"], input="\0".join(paths), capture_output=True, text=True,
+                             env={**os.environ, "GIT_ATTR_NOSYSTEM": "1", "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects})
     if run.returncode:
         raise SystemExit(f"git check-attr --source failed (needs git 2.40+): {run.stderr.strip()}")
     out = run.stdout.split("\0")
