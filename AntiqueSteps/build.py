@@ -26,32 +26,47 @@ def brightflow_diff_js():
     return page[start:end]
 
 
-def commits(repo, branch, bases):
+def parseable(diff, where):
+    # BrightFlow's parser reads the path after the first " b/" of an unquoted header
+    if re.search(r'^diff --git (".*|.* b/.* b/.*)$', diff, re.M):
+        raise SystemExit(f"{where}: file names git quotes, or that contain ' b/', are not supported")
+    return diff
+
+
+def commits(repo, node_id, branch, bases):
     log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
     found = []
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": git(repo, "diff", "--no-color", f"{sha}^1", sha)})
+        diff = parseable(git(repo, "diff", "--no-color", f"{sha}^1", sha), f"node {node_id} commit {sha[:9]}")
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": diff})
     return found
 
 
 def build(stack_path, out_path, notes_path=None, selected=None):
     stack_path = Path(stack_path)
     stack = json.loads(stack_path.read_text())
+    # values starting with "-" would reach git as options
+    if stack["repo"].startswith("-") or stack["main"].startswith("-"):
+        raise SystemExit("repo and main must not start with '-'")
     repo = str(stack_path.parent / stack["repo"])
     nodes = {n["id"]: n for n in stack["nodes"]}
+    if len(nodes) < len(stack["nodes"]):
+        raise SystemExit("node ids must be unique")
     for n in stack["nodes"]:
         if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
             raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
+        if n["branch"].startswith("-"):
+            raise SystemExit(f"node {n['id']}: branch {n['branch']!r} must not start with '-'")
         if unknown := set(n.get("parents", [])) - nodes.keys():
             raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
         # a node with several parents (a merge) diffs against its first parent
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
         n["base"] = bases[0]
         n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
-        n["diff"] = git(repo, "diff", "--no-color", f"{bases[0]}...{n['branch']}")
-        n["commits"] = commits(repo, n["branch"], bases)
+        n["diff"] = parseable(git(repo, "diff", "--no-color", f"{bases[0]}...{n['branch']}"), f"node {n['id']}")
+        n["commits"] = commits(repo, n["id"], n["branch"], bases)
     if unknown := set(selected or []) - nodes.keys():
         raise SystemExit(f"--nodes has unknown ids {unknown}")
     data = {
