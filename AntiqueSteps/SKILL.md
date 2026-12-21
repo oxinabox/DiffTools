@@ -11,9 +11,9 @@ Everything is in this folder; paths below are relative to it. Needs `git` and `p
 
 | File | Use |
 |---|---|
-| `build.py` + `page.html` | `stack.json` (+ `notes.json`) and git into one HTML page |
+| `build.py` + `page.html` + `css/` | `stack.json` (+ `notes.json`) and git into one HTML page |
 | `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json` and `notes.json` |
-| `check.sh` | builds and renders the example; run after changing `page.html` or `build.py` |
+| `check.sh` | builds and renders the example; run after changing `page.html`, `css/` or `build.py` |
 
 ## 1. Describe the stack
 

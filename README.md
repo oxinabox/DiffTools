@@ -16,7 +16,7 @@ Agents start from [`BrightFlow/SKILL.md`](BrightFlow/SKILL.md). Run `BrightFlow/
 
 AntiqueSteps lets people and agents review a stack of git branches, where each branch builds on another.
 
-- A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the template).
+- A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the skeleton; `css/` holds its styles).
 - The page is one self-contained HTML file with local fonts only, so it makes no network requests.
 - The page has an old-library look: wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment.
 - Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch (or the merge of their parents); the selection survives republishing.
