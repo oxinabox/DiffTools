@@ -1,0 +1,120 @@
+"""Everything AntiqueSteps reads from git: diffs, blobs, generated-file attributes, merge trees, commits."""
+
+import os
+import re
+import subprocess
+import tempfile
+
+import linguist
+
+
+def git(repo, *args):
+    run = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if run.returncode:
+        raise SystemExit(f"git {' '.join(args)} failed in {repo}: {run.stderr.strip()}")
+    return run.stdout
+
+
+def parseable(diff, where):
+    # BrightFlow's parser reads the path after the first " b/" of an unquoted header
+    if re.search(r'^diff --git (".*|.* b/.* b/.*)$', diff, re.M):
+        raise SystemExit(f"{where}: file names git quotes, or that contain ' b/', are not supported")
+    return diff
+
+
+def generated_by_attribute(repo, source, paths):
+    """{path: True, False or None (unspecified)} from the linguist-generated attribute in .gitattributes at `source`."""
+    if not paths:
+        return {}
+    # Only the committed .gitattributes count: asked from an empty repo that borrows this one's objects, so this clone's
+    # info/attributes and its config's core.attributesFile are not read; -c and GIT_ATTR_NOSYSTEM drop the global and
+    # system attribute files.
+    objects = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects").strip()
+    object_format = git(repo, "rev-parse", "--show-object-format").strip()  # sha1 or sha256: the empty repo must match
+    # A partial clone may lack the .gitattributes blobs, which the empty repo cannot fetch and would read as no attributes:
+    # read them here, so git fetches them or fails.
+    for entry in git(repo, "ls-tree", "-r", "-z", source).split("\0"):
+        if entry.endswith("\t.gitattributes") or entry.endswith("/.gitattributes"):
+            git(repo, "cat-file", "blob", entry.split()[2])
+    with tempfile.TemporaryDirectory() as empty:
+        subprocess.run(["git", "init", "-q", "--bare", "--template=", f"--object-format={object_format}", empty], check=True)
+        run = subprocess.run(["git", "-C", empty, "-c", "core.attributesFile=/dev/null", "check-attr", f"--source={source}", "-z", "--stdin",
+                              "linguist-generated"], input="\0".join(paths), capture_output=True, text=True,
+                             env={**os.environ, "GIT_ATTR_NOSYSTEM": "1", "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects})
+    if run.returncode:
+        raise SystemExit(f"git check-attr --source failed (needs git 2.40+): {run.stderr.strip()}")
+    out = run.stdout.split("\0")
+    return {path: {"set": True, "true": True, "unset": False, "false": False}.get(value) for path, value in zip(out[0::3], out[2::3])}
+
+
+def diff(repo, blobs, where, old_side, new_side):
+    """`git diff OLD_SIDE NEW_SIDE`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once,
+    and {path: [old path, blob id]} of its old side (the paths differ on a rename or copy), and the generated files,
+    which are in neither and whose lines are cut when they are deleted. The new side's .gitattributes decide what is
+    generated, or the old side's for a deleted file."""
+    # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
+    text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
+    sides, binary, deleted, sources, path = {}, set(), set(), {}, None  # binary also holds submodules: neither has text lines
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            path = line.split(" b/", 1)[1]
+            sides[path] = ("0", "0")
+        elif line.startswith("index ") and path:
+            sides[path] = tuple(line.split()[1].split(".."))
+        elif line.startswith(("rename from ", "copy from ")) and path:
+            sources[path] = line.split(" from ", 1)[1]  # the old side's path, whose lexer its rows need
+        elif line.startswith("deleted file mode ") and path:
+            deleted.add(path)  # from the header: a pure rename or mode change has no index line, so all-zero ids
+        elif line.startswith("new file mode ") and path:
+            deleted.discard(path)  # a type change (symlink to file) is a deleted section then a new one for one path
+        if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
+            binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
+    attribute = {**generated_by_attribute(repo, new_side, [path for path in sides if path not in deleted]),
+                 **generated_by_attribute(repo, old_side, list(deleted))}
+    files, olds, generated = {}, {}, []
+    for path, (old, new) in sides.items():
+        # all zeros: no such side, so a deleted file's markers are read from its old side; both all zeros: no index line
+        # (a pure rename or mode change), so they are read from the new side by path
+        blob = new if new.strip("0") else old if old.strip("0") else f"{new_side}:{path}"
+        content = git(repo, "cat-file", "blob", blob) if path not in binary else ""
+        if attribute[path] or attribute[path] is None and linguist.generated(path, content):
+            generated.append(path)
+        elif path not in binary:
+            if new.strip("0"):
+                files[path] = new
+                blobs.setdefault(new, content)
+            if old.strip("0"):
+                olds[path] = [sources.get(path, path), old]
+    # a deleted generated file keeps only its header lines: the page shows its name, and none of its lines
+    text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
+                   and section.split("\n", 1)[0].split(" b/", 1)[1] in deleted.intersection(generated) else section
+                   for section in re.split(r"(?m)^(?=diff --git )", text))
+    return text, files, olds, generated
+
+
+def merged_tree(repo, branches):
+    """The tree a merge of `branches` would have, conflict markers included; merged two at a time."""
+    merged = branches[0]
+    for i, branch in enumerate(branches[1:], 1):
+        base = git(repo, "merge-base", branch, *branches[:i]).strip()
+        run = subprocess.run(["git", "-C", repo, "merge-tree", "--write-tree", f"--merge-base={base}", merged, branch], capture_output=True, text=True)
+        tree = run.stdout.split("\n", 1)[0]
+        # 1 means conflicts, with the tree still written; anything else, or no tree, is a failure
+        if run.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", tree):
+            raise SystemExit(f"git merge-tree --write-tree failed for {branches} (needs git 2.42+): {run.stderr.strip()}")
+        # merge-tree takes commits, not trees, so a third parent merges into a commit holding the first two's tree
+        if i + 1 < len(branches):
+            merged = git(repo, "-c", "user.name=AntiqueSteps", "-c", "user.email=antiquesteps@invalid", "commit-tree", "--no-gpg-sign", tree,
+                         *[a for b in branches[:i + 1] for a in ("-p", b)], "-m", "AntiqueSteps merge").strip()
+    return tree
+
+
+def commits(repo, blobs, node_id, branch, bases):
+    log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
+    found = []
+    for line in log.splitlines():
+        sha, subject, date = line.split("\x1f")
+        # first parent, so a merge commit shows what it brought into this branch
+        text, files, olds, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated})
+    return found
