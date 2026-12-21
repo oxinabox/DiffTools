@@ -4,6 +4,8 @@
 # Needs git, python3 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
+# fixture commits must not depend on the machine's git config
+export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 example/make_repo.sh "$tmp/repo" >/dev/null
@@ -14,14 +16,16 @@ python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" -
 fails() { # STACK_JSON EXPECTED_MESSAGE
     echo "$1" >"$tmp/bad.json"
     if python3 build.py "$tmp/bad.json" "$tmp/bad.html" 2>"$tmp/bad.err"; then echo "AntiqueSteps check failed: built $1" >&2; exit 1; fi
-    grep -q "$2" "$tmp/bad.err" || { echo "AntiqueSteps check failed: expected '$2', got: $(cat "$tmp/bad.err")" >&2; exit 1; }
+    grep -qF "$2" "$tmp/bad.err" || { echo "AntiqueSteps check failed: expected '$2', got: $(cat "$tmp/bad.err")" >&2; exit 1; }
 }
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "feeds-a1"}, {"id": "A1", "branch": "feeds-a2"}]}' "unique"
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "-x"}]}' "must not start with '-'"
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "feeds-a1"}, {"id": "A1", "branch": "feeds-a2"}]}' "node ids must be unique"
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "-x"}]}' "node A1: branch '-x' must not start with '-'"
+# C comes first and names P as its parent, so P's branch must be refused before C uses it
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "C", "branch": "feeds-a2", "parents": ["P"]}, {"id": "P", "branch": "-x"}]}' "node P: branch '-x' must not start with '-'"
 git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-empty -m start
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
-git -C "$tmp/quoted" -c user.name=Ada -c user.email=ada@example.com commit -qm tab
-fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "not supported"
+git -C "$tmp/quoted" commit -qm tab
+fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
 # Clicks and keys on the diagram's books, run after the page script; it logs each node's state into #probe.
 cat >"$tmp/probe.js" <<'JS'
 const st = id => { const bk = document.getElementById("book-" + id);
