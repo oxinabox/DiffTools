@@ -83,7 +83,8 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .file{background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
 .file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
 .file h4 em{font:600 13px 'Crimson Pro',serif;font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
-.code{overflow-x:auto}
+/* One grid track as wide as the widest row (or the box), so every row's tint reaches the edge when the box scrolls. */
+.code{overflow-x:auto;display:grid}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
 .row{display:grid;grid-template-columns:3.2em 3.2em 2.4em minmax(max-content,1fr) 44px;align-items:center;font:13.5px/1.6 'IBM Plex Mono',monospace}
 .row pre{margin:0;white-space:pre;padding-right:12px}
 .row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
@@ -94,7 +95,7 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .row.m .s::after{content:"⇢"}
 .row.h{background:var(--paper);color:var(--soft);font-style:italic}
 .row pre.gap{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.row pre.gap:hover,.row pre.gap:focus-visible{color:var(--ink)}
-.row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px 'Crimson Pro',serif;cursor:pointer;opacity:0;justify-self:center}
+.row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px 'Crimson Pro',serif;cursor:pointer;opacity:0;justify-self:center;position:sticky;right:5px}
 .row:hover button,.row button:focus-visible{opacity:1}
 @media(hover:none){.row button{opacity:.85}}
 .tag{font:600 14px 'Crimson Pro',serif;background:var(--leather);color:var(--gilt);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
