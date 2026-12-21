@@ -1,3 +1,6 @@
+const dg=document.getElementById('diagram'),review=document.getElementById('review');
+document.getElementById('title').textContent=D.title;document.getElementById('intro').textContent=D.intro;
+document.getElementById('catalogue').innerHTML=catalogueHtml();review.innerHTML=reviewHtml();diagram(dg);
 // Selection lives in the checkboxes; it and the open commits survive a republish through the viewer's hot snapshot.
 const boxes=[...document.querySelectorAll('#catalogue input')];
 const apply=()=>{const sel=new Set(boxes.filter(b=>b.checked).map(b=>b.value));
@@ -16,7 +19,6 @@ hot?.ready?hot.ready(start):start(hot?.data??{});
 
 // A hunk header (or the row after the last hunk) shows or hides the unchanged lines git left out there.
 const reveal=g=>{const w=document.getElementById(g.getAttribute('aria-controls'));w.hidden=!w.hidden;g.setAttribute('aria-expanded',!w.hidden);draw()};
-const review=document.getElementById('review');
 review.addEventListener('click',e=>{const g=e.target.closest('pre.gap');if(g)reveal(g)});
 // A generated file's diff stays folded until asked for.
 review.addEventListener('click',e=>{const b=e.target.closest('.show-gen');if(!b)return;const c=document.getElementById(b.getAttribute('aria-controls'));
@@ -24,7 +26,7 @@ review.addEventListener('click',e=>{const b=e.target.closest('.show-gen');if(!b)
 review.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target.matches('pre.gap')){e.preventDefault();reveal(e.target)}});
 
 const cm=window.claude?.use?.('comments');
-document.getElementById('review').addEventListener('click',async e=>{
+review.addEventListener('click',async e=>{
  const b=e.target.closest('.row button');if(!b)return;
  const c=await cm;
  if(!c){document.getElementById('tip').textContent='Commenting isn\'t available in this view. Use the Comment button at the top of the page instead.';return}

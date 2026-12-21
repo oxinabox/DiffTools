@@ -1,0 +1,39 @@
+const test = require("node:test"), assert = require("node:assert/strict");
+const { load } = require("./load.js");
+const { hunkGaps, fileOrder } = load(["hunkGaps", "fileOrder"], "AntiqueSteps/js/files.js");
+
+const h = t => ({ k: "h", t }), ctx = { k: " ", t: "x" };
+
+test("hunkGaps: lines between hunks and after the last one, with old = new + off", () => {
+  // the first hunk adds a line (old 1-8 is new 1-9), so new 10-22 are old 9-21 above the second hunk, and 26-31 below it
+  const rows = [h("@@ -1,8 +1,9 @@"), ctx, ctx, h("@@ -22,3 +23,3 @@ fn"), ctx];
+  assert.deepEqual(hunkGaps(rows, 31), [{ before: 3, a: 10, b: 22, off: -1 }, { before: 5, a: 26, b: 31, off: -1 }]);
+});
+
+test("hunkGaps: a zero-length side starts after its line, not on it", () => {
+  // old file of 14 lines, diffed with no context: 3 lines inserted at the top (-0,0 +1,3), old 5-6 deleted after new 7
+  // (-5,2 +7,0), old 10-11 changed (-10,2 +11,2); the new file has 15 lines
+  const rows = [h("@@ -0,0 +1,3 @@"), ctx, ctx, ctx, h("@@ -5,2 +7,0 @@"), h("@@ -10,2 +11,2 @@"), ctx, ctx];
+  assert.deepEqual(hunkGaps(rows, 15), [
+    { before: 4, a: 4, b: 7, off: -3 },    // new 4-7 are old 1-4
+    { before: 5, a: 8, b: 10, off: -1 },   // new 8-10 are old 7-9: the two deleted lines are gone
+    { before: 8, a: 13, b: 15, off: -1 }]);
+});
+
+test("hunkGaps: nothing hidden, nothing returned", () => {
+  assert.deepEqual(hunkGaps([h("@@ -1,2 +1,2 @@"), ctx, ctx], 2), []);
+  assert.deepEqual(hunkGaps([], 0), []);
+});
+
+test("hunkGaps: a file with no hunks (a pure rename) has all its lines hidden below", () => {
+  assert.deepEqual(hunkGaps([], 3), [{ before: 0, a: 1, b: 3, off: 0 }]);
+});
+
+test("fileOrder: files that code moves between sit together, heaviest pair first; the others keep git's order above", () => {
+  const mv = (from, to, len) => ({ from: [from, 0], to: [to, 0], len });
+  assert.deepEqual(fileOrder(4, [], false), [0, 1, 2, 3]);
+  assert.deepEqual(fileOrder(5, [mv(0, 4, 3), mv(1, 3, 9)], false), [2, 1, 3, 0, 4]);
+  // a file with a placed partner goes next to it
+  assert.deepEqual(fileOrder(5, [mv(0, 4, 9), mv(4, 2, 3)], false), [1, 3, 0, 4, 2]);
+  assert.deepEqual(fileOrder(5, [mv(0, 4, 9)], true), [0, 1, 2, 3, 4]);
+});

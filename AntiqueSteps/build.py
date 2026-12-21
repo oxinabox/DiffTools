@@ -33,8 +33,8 @@ except ImportError:
 HERE = Path(__file__).parent
 # Explicit lists, never a glob: the order is the cascade for CSS, and what may use what at load time for JS.
 CSS = [HERE / "css" / name for name in ("base.css", "diagram.css", "review.css")]
-JS = [HERE / "js" / "store.js", HERE.parent / "shared" / "diff.js"] + [HERE / "js" / name for name in (
-    "rowfmt.js", "line.js", "render.js", "diagram.js", "ribbons.js", "ui.js")]
+JS = [HERE.parent / "shared" / "diff.js"] + [HERE / "js" / name for name in (
+    "line.js", "files.js", "stack.js", "store.js", "render.js", "diagram.js", "ribbons.js", "ui.js")]
 
 
 def modules(paths, closing):
