@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Build an AntiqueSteps page: `build.py stack.json out.html [--notes notes.json] [--nodes A1,B2]`.
+
+Commits and diffs come from git; the diff parser and move finder are BrightFlow's, lifted from its page.
+"""
+
+import argparse
+import html
+import json
+import re
+import subprocess
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout
+
+
+def brightflow_diff_js():
+    page = (HERE.parent / "BrightFlow" / "page.html").read_text()
+    start, end = page.find("const parse="), page.find("const cls=")
+    if start < 0 or end < start:
+        raise SystemExit("BrightFlow/page.html no longer has `const parse=` ... `const cls=`")
+    return page[start:end]
+
+
+def commits(repo, branch, bases):
+    log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
+    found = []
+    for line in log.splitlines():
+        sha, subject, date = line.split("\x1f")
+        # first parent, so a merge commit shows what it brought into this branch
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": git(repo, "diff", "--no-color", f"{sha}^1", sha)})
+    return found
+
+
+def build(stack_path, out_path, notes_path=None, selected=None):
+    stack_path = Path(stack_path)
+    stack = json.loads(stack_path.read_text())
+    repo = str(stack_path.parent / stack["repo"])
+    nodes = {n["id"]: n for n in stack["nodes"]}
+    for n in stack["nodes"]:
+        if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
+            raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
+        if unknown := set(n.get("parents", [])) - nodes.keys():
+            raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
+        # a node with several parents (a merge) diffs against its first parent
+        bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
+        n["base"] = bases[0]
+        n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
+        n["diff"] = git(repo, "diff", "--no-color", f"{bases[0]}...{n['branch']}")
+        n["commits"] = commits(repo, n["branch"], bases)
+    if unknown := set(selected or []) - nodes.keys():
+        raise SystemExit(f"--nodes has unknown ids {unknown}")
+    data = {
+        "title": stack.get("title", "Branch stack"),
+        "intro": stack.get("intro", ""),
+        "main": stack["main"],
+        "nodes": stack["nodes"],
+        "selected": selected or list(nodes),
+        "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
+    }
+    page = (HERE / "page.html").read_text()
+    page = page.replace("<!--TITLE-->", html.escape(data["title"]))
+    page = page.replace("/*BRIGHTFLOW*/", brightflow_diff_js())
+    # escaping < keeps any diff text from closing the script element
+    page = page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
+    Path(out_path).write_text(page)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("stack")
+    ap.add_argument("out")
+    ap.add_argument("--notes")
+    ap.add_argument("--nodes", help="comma-separated node ids selected at load; default all")
+    a = ap.parse_args()
+    build(a.stack, a.out, a.notes, a.nodes and a.nodes.split(","))

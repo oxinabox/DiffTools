@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title><!--TITLE--></title>
+<meta name="claude:search" content="A code review page for a stack of git branches, styled as an antique wood-panelled library. A diagram shows each branch as a leather-bound book with its short hash and state; tick the branches to review and read their commits and diffs on parchment, with removed lines in red and added or moved lines in green. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Crimson+Pro:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Light is a daylight reading room, dark a lamplit library at night; both stay wood and parchment. */
+:root{color-scheme:light dark;
+--wood1:light-dark(#7a4d27,#2b170b);--wood2:light-dark(#8e5c30,#3a2010);--seam:light-dark(#4a2c12,#120904);
+--grain:light-dark(#00000014,#00000040);--grain2:light-dark(#ffffff0d,#ffffff08);--lamp:light-dark(#fff3d04d,#ffb44a38);
+--on-wood:light-dark(#fff6e2,#f3e2bd);--on-wood-soft:light-dark(#f1dfbd,#cdb68c);
+--paper:light-dark(#f7eed6,#2a2219);--paper2:light-dark(#fbf5e4,#231c14);--edge:light-dark(#d9c497,#4a3c29);
+--ink:light-dark(#2b1d0e,#f1e6cc);--soft:light-dark(#6e5636,#b8a37d);
+--brass:#c9a24a;--brass-hi:#f3dc94;--brass-lo:#7d5a1d;--gilt:#f1d48a;
+--leather:#4a3220;--ok:#2e5a38;--warn:#7c2a22;--idle:#5a4634;
+--add:light-dark(#d4ebc0,#23401d);--del:light-dark(#f4cfc4,#4e231d);--mov:light-dark(#b9e2c6,#164632);--movln:light-dark(#2a7a46,#5fcf86);
+--ribbon:light-dark(#8e1f2b,#b2343f);--focus:#ffd257}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{color:var(--on-wood);font:18px/1.55 'Crimson Pro',Georgia,serif;font-variant-numeric:lining-nums;overflow-x:clip;
+ background:radial-gradient(ellipse 80% 45% at 50% 0,var(--lamp),transparent 70%) fixed,
+ repeating-linear-gradient(90deg,var(--seam) 0 3px,transparent 3px 260px),
+ repeating-linear-gradient(91deg,var(--grain) 0 1px,transparent 1px 9px,var(--grain2) 9px 11px,transparent 11px 23px),
+ repeating-linear-gradient(89.3deg,transparent 0 37px,var(--grain) 37px 40px,transparent 40px 71px),
+ linear-gradient(90deg,var(--wood1),var(--wood2) 50%,var(--wood1))}
+h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,5vw,56px)}
+h2{font-size:30px}
+h3{font-size:23px;margin:22px 0 8px}
+code,pre,.mono{font-family:'IBM Plex Mono',monospace}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 6px #1a0e07}
+.wrap{max-width:1640px;margin:0 auto;padding:0 max(4vw,14px)}
+body>header{padding:clamp(26px,4vw,52px) 0 18px}
+.eyebrow{font:600 14px 'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-hi)}
+body>header p{max-width:70ch;color:var(--on-wood-soft)}
+/* A shelf: content resting on a plank. */
+.shelf{margin:18px 0 44px}
+.shelf::after{content:"";display:block;height:16px;margin:10px -10px 0;border-radius:2px;background:repeating-linear-gradient(92deg,#0000 0 13px,#00000022 13px 15px),linear-gradient(#a8703a,#6f4521 55%,#3a2210);box-shadow:0 10px 14px #0008}
+.paper{background:radial-gradient(ellipse at 50% 40%,var(--paper2),var(--paper));color:var(--ink);border:1px solid var(--edge);border-radius:4px;box-shadow:inset 0 0 40px #8a6a3022,0 6px 16px #0006}
+.scroll{overflow-x:auto;padding:14px}
+#diagram{display:block;margin:0 auto}
+.book .cover{fill:var(--idle);stroke:#0007;stroke-width:1}.book.ok .cover{fill:var(--ok)}.book.warn .cover{fill:var(--warn)}
+.book.idle .cover{stroke:var(--gilt);stroke-dasharray:5 4;stroke-width:1.5}
+.book .band{fill:url(#brass)}
+.book text,.base text{fill:var(--gilt);text-anchor:middle}
+.t1{font:700 19px 'Cormorant Garamond',serif;font-variant-numeric:lining-nums}.t2{font:12px 'IBM Plex Mono',monospace}.t3{font:600 13px 'Crimson Pro',serif;letter-spacing:.04em}
+.book.off{opacity:.38;filter:grayscale(1)}
+.plank{fill:url(#plank)}
+.base rect{fill:url(#brass);stroke:var(--brass-lo)}.base text{fill:#2b1d0e}
+.edge{stroke:var(--soft);stroke-width:2;fill:none}.arrow{fill:var(--soft)}
+#catalogue{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+#catalogue li{padding:12px 16px;border-left:12px solid var(--leather)}
+#catalogue li.ok{border-left-color:var(--ok)}#catalogue li.warn{border-left-color:var(--warn)}
+#catalogue label{display:flex;gap:10px;align-items:baseline;cursor:pointer;font-weight:600}
+#catalogue input{accent-color:var(--brass);width:20px;height:20px;flex:none;align-self:center}
+#catalogue p{margin:6px 0 0}
+.meta{color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+.state{display:inline-block;border:1px solid currentColor;border-radius:3px;padding:0 7px;font-size:14px;font-variant:small-caps;letter-spacing:.05em}
+section.node{margin:0 0 34px;padding:0 0 18px;border:2px solid var(--brass-lo);box-shadow:0 0 0 6px var(--leather),0 0 0 8px var(--brass),0 18px 30px #0009}
+section.node>header{background:linear-gradient(var(--leather),#2e1e12);color:var(--gilt);padding:14px 20px;margin:0 0 6px}
+section.node>header p{color:#e8d5a6;margin:4px 0 0}
+.node-body{padding:0 20px}
+.spine{display:inline-block;background:linear-gradient(90deg,var(--brass-lo),var(--brass-hi) 45%,var(--brass) 60%,var(--brass-lo));color:#2b1d0e;border-radius:3px;padding:0 10px;margin-right:10px;font-family:'IBM Plex Mono',monospace;font-size:22px}
+.commits{list-style:none;padding:0;margin:0}
+.commits details{border-top:1px solid var(--edge)}
+.commits summary::before{content:"▸";color:var(--soft)}.commits details[open] summary::before{content:"▾"}
+.commits summary{list-style:none;cursor:pointer;padding:6px 4px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.commits summary code{color:var(--soft)}
+.commits time{color:var(--soft);font-size:15px;margin-left:auto}
+.diffset{position:relative;margin:10px 0}
+.diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
+.small{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-bottom:20px}
+.small .file{flex:1 1 520px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:110px;align-items:start}
+@media(max-width:900px){.pair{grid-template-columns:minmax(0,1fr);row-gap:20px}.diffset{padding-left:44px}}
+.file{background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
+.file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.file h4 em{font:600 13px 'Crimson Pro',serif;font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
+.code{overflow-x:auto}
+.row{display:grid;grid-template-columns:3.2em 3.2em 2.4em minmax(max-content,1fr) 44px;align-items:center;font:13.5px/1.6 'IBM Plex Mono',monospace}
+.row pre{margin:0;white-space:pre;padding-right:12px}
+.row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
+.row .s{font-weight:600;text-align:center;white-space:nowrap}
+.row.a{background:var(--add)}.row.d{background:var(--del)}
+.row.m{background:var(--mov);box-shadow:inset 4px 0 0 var(--movln)}
+.row.m .s::after{content:"⇢";color:var(--movln)}
+.row.h{background:var(--paper);color:var(--soft);font-style:italic}
+.row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px 'Crimson Pro',serif;cursor:pointer;opacity:0;justify-self:center}
+.row:hover button,.row button:focus-visible{opacity:1}
+@media(hover:none){.row button{opacity:.85}}
+.tag{font:600 14px 'Crimson Pro',serif;background:var(--movln);color:light-dark(#fff,#0c2414);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
+.ribbon{fill:var(--movln);opacity:.35}.ribbon-arrow{fill:none;stroke:var(--movln);stroke-width:6;stroke-linecap:round}.ribbon-head{fill:var(--movln)}
+/* A margin note: parchment slip pinned with brass, marked with a bookmark ribbon. */
+.note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px 8px 30px;background:var(--paper);border:1px solid var(--edge);box-shadow:2px 3px 6px #0004;font:16px/1.45 'Crimson Pro',serif;transform:rotate(-.3deg)}
+.note::before{content:"";position:absolute;left:8px;top:-4px;width:12px;height:calc(100% + 12px);background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
+.note::after{content:"";position:absolute;right:10px;top:-6px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--brass-hi),var(--brass) 50%,var(--brass-lo))}
+.loose{margin:10px 0}.loose .note{margin-left:0}
+.empty{color:var(--soft);font-style:italic}
+footer{padding:10px 0 40px;font-size:16px;color:var(--on-wood-soft)}
+#tip{font-weight:600;color:var(--on-wood)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="eyebrow">AntiqueSteps · branch stack review</div>
+<h1 id="title"></h1>
+<p id="intro"></p>
+</div></header>
+<main class="wrap">
+<section class="shelf" aria-labelledby="h-stack">
+<h2 id="h-stack">The stack</h2>
+<div class="paper scroll" style="margin-top:12px"><svg id="diagram" role="img"></svg></div>
+<ul id="catalogue" aria-label="Branches to review"></ul>
+</section>
+<p id="none" class="paper" style="padding:14px 18px" hidden>No branches are ticked. Tick one in the catalogue above to read its commits and diff.</p>
+<div id="review"></div>
+</main>
+<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch (the first parent, for a merge), from where they meet. Red lines were removed, green lines added; green lines with a ⇢ and a band on the left moved unchanged, and the green ribbon runs from where they were to where they go.</div></footer>
+<!--DATA-->
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent),byId=Object.fromEntries(D.nodes.map(n=>[n.id,n]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tone=n=>['ok','warn','idle'].includes(n.tone)?n.tone:'idle';
+document.getElementById('title').textContent=D.title;document.getElementById('intro').textContent=D.intro;
+
+// BrightFlow's diff parser and move finder, inserted by build.py: parse(text) -> files, findMoves(files) -> moves.
+/*BRIGHTFLOW*/
+
+const cls={'+':'a','-':'d',' ':'',h:'h'},sign={'+':'+','-':'−',' ':'',h:''};
+const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.text)}</aside>`;
+const sets=[];
+// One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
+const diffset=(id,text,notes=[])=>{
+ const files=parse(text),moves=findMoves(files);
+ if(!files.length)return '<p class="empty">No file changes.</p>';
+ const row=(f,fi,r,ri)=>{
+  const out=moves.find(m=>m.from[0]===fi&&m.from[1]===ri),inn=moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
+  const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
+  return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
+  `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${id}-f${fi}-r${ri}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
+ const file=(f,fi)=>`<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${f.rows.map((r,ri)=>row(f,fi,r,ri)).join('')}</div></div>`;
+ const src=new Set(moves.map(m=>m.from[0])),dst=new Set(moves.map(m=>m.to[0]).filter(i=>!src.has(i))),all=[...files.keys()];
+ const pick=s=>all.filter(i=>s.has(i)).map(i=>file(files[i],i)).join('');
+ moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
+ if(moves.length)sets.push({id,moves});
+ return `<div class="diffset" id="${id}"><svg aria-hidden="true"></svg><div class="small">${all.filter(i=>!src.has(i)&&!dst.has(i)).map(i=>file(files[i],i)).join('')}</div>${src.size?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}</div>`};
+
+const short=s=>s.slice(0,9);
+document.getElementById('catalogue').innerHTML=D.nodes.map(n=>`<li class="paper ${tone(n)}"><label><input type="checkbox" value="${n.id}"><span><span class="mono">${n.id}</span> ${esc(n.title||n.branch)}</span></label>
+<div class="meta"><span class="state">${esc(n.state||'')}</span> <code>${esc(n.branch)}</code> <code>${short(n.tip)}</code> · ${n.commits.length} commit${n.commits.length===1?'':'s'}</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`).join('');
+
+document.getElementById('review').innerHTML=D.nodes.map(n=>{
+ const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes),loose=notes.filter(x=>!x.shown);
+ return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
+<p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)} · ${esc(n.state||'')}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
+<div class="node-body">${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="c-${n.id}-${c.sha.slice(0,12)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`}).join('');
+
+// Stack diagram: a column per depth, the base ref first; each branch a leather-bound book on a shelf.
+const W=150,H=66,GX=60,GY=34,depth={};
+// shortcut: an edge that skips a column runs straight through it; route around books if stacks get that shape.
+const d=n=>depth[n.id]??=n.parents?.length?Math.max(...n.parents.map(p=>d(byId[p])))+1:1;
+D.nodes.forEach(d);
+const cols=[[null]];D.nodes.forEach(n=>(cols[depth[n.id]]??=[]).push(n));
+const BW=Math.max(W,D.main.length*7.4+24),rows=Math.max(...cols.map(c=>c.length)),pos={};
+cols.forEach((c,ci)=>c.forEach((n,ri)=>pos[n?n.id:'']={x:ci?BW+GX+(ci-1)*(W+GX):0,y:GY/2+((rows-c.length)/2+ri)*(H+GY)}));
+const w=BW+(cols.length-1)*(W+GX),h=rows*(H+GY);
+const edge=(a,b)=>{const p=pos[a],q=pos[b],x1=p.x+(a?W:BW),y1=p.y+H/2,y2=q.y+H/2,xm=q.x-GX/2;return `<path class="edge" d="M${x1} ${y1}H${xm}V${y2}H${q.x-2}" marker-end="url(#ah)"/>`};
+const dg=document.getElementById('diagram');
+dg.setAttribute('viewBox',`0 0 ${w} ${h}`);dg.setAttribute('width',w);dg.setAttribute('height',h);
+dg.setAttribute('aria-label',D.nodes.map(n=>`${n.id} (${n.state||'no state'}) ${n.parents?.length?'builds on '+n.parents.join(' and '):'starts from '+D.main}`).join('; '));
+dg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
+<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d5a1d"/><stop offset=".45" stop-color="#f3dc94"/><stop offset=".6" stop-color="#c9a24a"/><stop offset="1" stop-color="#7d5a1d"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+<linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8703a"/><stop offset="1" stop-color="#3a2210"/></linearGradient></defs>`+
+ D.nodes.flatMap(n=>n.parents?.length?n.parents.map(p=>edge(p,n.id)):[edge('',n.id)]).join('')+
+ `<g class="base"><rect x="0" y="${pos[''].y+H/2-22}" width="${BW}" height="44" rx="4"/><text class="t3" x="${BW/2}" y="${pos[''].y+H/2-4}">base</text><text class="t2" x="${BW/2}" y="${pos[''].y+H/2+13}">${esc(D.main)}</text></g>`+
+ D.nodes.map(n=>{const {x,y}=pos[n.id],c=x+W/2;return `<g class="book ${tone(n)}" id="book-${n.id}"><title>${esc(n.title||n.branch)}</title><rect class="plank" x="${x-6}" y="${y+H}" width="${W+12}" height="7" rx="1"/>
+<rect class="cover" x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="url(#sheen)"/><rect class="band" x="${x+10}" y="${y}" width="5" height="${H}"/><rect class="band" x="${x+W-15}" y="${y}" width="5" height="${H}"/>
+<text class="t1" x="${c}" y="${y+23}">${esc(n.id)}</text><text class="t2" x="${c}" y="${y+40}">${short(n.tip)}</text><text class="t3" x="${c}" y="${y+57}">${esc(n.state||'')}</text></g>`}).join('');
+
+// Moved-code ribbons, drawn over each visible diff that has moves.
+const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(id);if(!el.offsetParent)continue;
+ const svg=el.querySelector('svg'),box=el.getBoundingClientRect(),hh=el.scrollHeight;
+ svg.setAttribute('height',hh);svg.setAttribute('viewBox',`0 0 ${box.width} ${hh}`);
+ const r=i=>document.getElementById(i).getBoundingClientRect(),fr=i=>document.getElementById(i).closest('.file').getBoundingClientRect(),t=y=>y-box.top;
+ svg.innerHTML=`<defs><marker id="mv-${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ribbon-head" d="M0 0L10 5L0 10z"/></marker></defs>`+
+ moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),fa=fr(m.ids[0]),fb=fr(m.ids[2]),ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom);
+  if(fb.left>fa.right-4){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
+   return `<path class="ribbon" d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z"/>`+
+    `<path class="ribbon-arrow" d="M${x1+6} ${(ya+yA)/2}C${c} ${(ya+yA)/2} ${c} ${(yb+yB)/2} ${x2-10} ${(yb+yB)/2}" marker-end="url(#mv-${id})"/>`}
+  const x=8+i*16,xa=fa.left-box.left,ym=(ya+yA)/2;
+  return `<path class="ribbon-arrow" d="M${xa} ${ym}C${x} ${ym} ${x} ${ym} ${x} ${(ym+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" marker-end="url(#mv-${id})"/>`}).join('')}};
+new ResizeObserver(draw).observe(document.getElementById('review'));
+document.fonts?.ready.then(draw);
+
+// Selection lives in the checkboxes; it and the open commits survive a republish through the viewer's hot snapshot.
+const boxes=[...document.querySelectorAll('#catalogue input')];
+const apply=()=>{const sel=new Set(boxes.filter(b=>b.checked).map(b=>b.value));
+ for(const n of D.nodes){document.getElementById('node-'+n.id).hidden=!sel.has(n.id);document.getElementById('book-'+n.id).classList.toggle('off',!sel.has(n.id))}
+ document.getElementById('none').hidden=sel.size>0;draw()};
+document.getElementById('catalogue').addEventListener('change',apply);
+const start=s=>{const sel=new Set(s.sel??D.selected);boxes.forEach(b=>b.checked=sel.has(b.value));
+ (s.open??[]).forEach(id=>{const e=document.getElementById(id);if(e)e.open=true});apply()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({sel:boxes.filter(b=>b.checked).map(b=>b.value),open:[...document.querySelectorAll('details[open]')].map(e=>e.id)}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+
+const cm=window.claude?.use?.('comments');
+document.getElementById('review').addEventListener('click',async e=>{
+ const b=e.target.closest('.row button');if(!b)return;
+ const c=await cm;
+ if(!c){document.getElementById('tip').textContent='Commenting isn\'t available in this view. Use the Comment button at the top of the page instead.';return}
+ try{await c.openComposer({element:b.closest('.row')})}catch{document.getElementById('tip').textContent='Couldn\'t open the comment box. Try the Comment button at the top of the page.'}
+});
+}
+</script>
+</body>
+</html>
