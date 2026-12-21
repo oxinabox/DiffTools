@@ -17,7 +17,7 @@ Everything is in this folder; paths below are relative to it. Needs `git` and `p
 | `variant.sh` | `new` / `diff` / `drop` a proposal's worktree |
 | `build.py` + `page.html` | `proposals.json` and diffs into one HTML page |
 | `example/` | made-up `proposals.json` (two proposals, one with a move) and `review.json` (one reviewed change) |
-| `check.sh` | builds the example; run after changing `page.html` or `build.py` |
+| `check.sh` | builds the example; run after changing `page.html`, `build.py` or `../shared/diff.js` |
 
 ## 1. Get the proposals
 
