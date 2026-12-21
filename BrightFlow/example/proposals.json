@@ -1,0 +1,18 @@
+{
+ "page": {"title": "Report script fixes", "heading": "Two ways to fix the report script",
+  "intro": "<code>scripts/report.jl</code> includes a test helper. Pick a fix, follow the ribbon, and click <b>+</b> on any line to comment. (Made-up example.)"},
+ "proposals": [
+  {"id": "simple", "name": "Snip", "role": "Favours simplicity", "col": "#ff5d5d", "face": "smile",
+   "title": "Delete the script",
+   "says": ["Nothing else uses it, so deleting it adds no code."],
+   "risks": ["The unobtainium report is gone."],
+   "notes": [["scripts/report.jl", "include(joinpath", "The include that breaks the rule."]],
+   "diff": "simple.diff"},
+  {"id": "move", "name": "Archie", "role": "Long-term structure", "col": "#b388ff", "face": "grin",
+   "title": "Move the fixtures into the package",
+   "says": ["<code>run_reactor</code> and <code>unobtainium_feed</code> move to <code>src/fixtures.jl</code>; only the <code>@test</code> helper stays in <code>test/</code>."],
+   "risks": ["Test fixtures now load with the package."],
+   "notes": [["src/Foo.jl", "include(\"fixtures.jl\")", "The moved fixtures join the package here."]],
+   "diff": "move.diff"}
+ ]
+}

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><!--TITLE--></title>
+<meta name="claude:search" content="A playful diff browser comparing several proposed code changes, each presented by a cartoon blob character. Pick a proposal tab to read its full code diff in floating file boxes, with the proposer's notes as speech bubbles and purple ribbons showing where blocks of code move between files, and click any line to leave a comment. Bright sky blue, sunshine yellow and tomato red, like a picture book or a code review tool for kids.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#4cc9f0,#0e2340);--sun:light-dark(#ffd23f,#2a2410);--tom:#ff5d5d;
+--card:light-dark(#fff,#16304f);--ink:light-dark(#14213d,#f3f6ff);--soft:light-dark(#5a6788,#a9b8d6);
+--add:light-dark(#d8f8d2,#1d4a2c);--del:light-dark(#ffe0e0,#552328);--mov:light-dark(#ece0ff,#3a2a5c);--arrow:light-dark(#8a4dff,#c3a2ff);
+--note:light-dark(#fff6c7,#3a3410);--line:light-dark(#14213d,#0a1626)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header p{max-width:62ch;font-size:17px;margin:.6em 0 0}
+#kids{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:24px}
+#kids button{font:inherit;color:var(--ink);background:var(--card);border:4px solid var(--line);border-radius:28px;padding:14px 12px 12px;cursor:pointer;text-align:center;box-shadow:0 7px 0 var(--line);transition:transform .15s}
+#kids button:hover{transform:translateY(-3px)}
+#kids button[aria-selected=true]{background:#ffd23f;color:#14213d}
+#kids button:focus-visible,.row button:focus-visible{outline:4px solid var(--tom);outline-offset:3px}
+#kids svg{width:min(120px,100%);height:auto;display:block;margin:0 auto 6px}
+#kids b{font-family:Fredoka,sans-serif;font-size:21px;display:block}
+#kids small{font-size:14px}
+main{background:var(--sun);border-top:6px solid var(--line)}
+.sum{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-bottom:22px}
+@media(max-width:760px){.sum{grid-template-columns:minmax(0,1fr)}#kids{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.box{background:var(--card);border:4px solid var(--line);border-radius:24px;padding:18px 20px}
+.box h2{font-size:30px;margin-bottom:6px}
+.box ul{margin:.4em 0 0;padding-left:1.2em}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.stats span{background:var(--bg);color:var(--ink);border:3px solid var(--line);border-radius:99px;padding:2px 14px;font-weight:700}
+.stats .mv{background:var(--mov)}
+#panes{max-width:1640px}
+section{position:relative}
+section>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
+.small{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start;margin-bottom:34px}
+.small .file{flex:1 1 460px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:110px;align-items:start}
+@media(max-width:900px){.pair{grid-template-columns:minmax(0,1fr);row-gap:22px}section{padding-left:44px}}
+.file{background:var(--card);border:4px solid var(--line);border-radius:24px;overflow:hidden;box-shadow:0 8px 0 var(--line)}
+.file h3{font:600 15px 'JetBrains Mono',monospace;padding:12px 18px;background:var(--bg);color:var(--ink);border-bottom:4px solid var(--line);overflow-wrap:anywhere}
+.file h3 em{font:700 13px Nunito,sans-serif;font-style:normal;background:var(--tom);color:#fff;border-radius:99px;padding:1px 10px;margin-left:8px;white-space:nowrap}
+.code{overflow-x:auto}
+.row{display:grid;grid-template-columns:3em 3em 1.4em minmax(max-content,1fr) 44px;align-items:center;font:13.5px/1.6 'JetBrains Mono',monospace}
+.row pre{margin:0;white-space:pre;padding-right:12px}
+.row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
+.row .s{font-weight:700;text-align:center}
+.row.a{background:var(--add)}.row.d{background:var(--del)}.row.m{background:var(--mov)}
+.row.h{background:var(--bg);color:var(--soft);font-style:italic}
+.row button{width:36px;height:30px;border:3px solid var(--line);border-radius:12px;background:#ffd23f;color:#14213d;font:700 16px Fredoka,sans-serif;cursor:pointer;opacity:0;justify-self:center}
+.row:hover button,.row button:focus-visible{opacity:1}
+@media(hover:none){.row button{opacity:.8}}
+.tag{font:700 13px Nunito,sans-serif;background:var(--arrow);color:#fff;border-radius:99px;padding:2px 12px;margin:6px 0 6px 7em;display:inline-block}
+.note{display:flex;gap:10px;align-items:flex-start;margin:6px 14px 10px 7em;font:15px/1.45 Nunito,sans-serif;max-width:70ch}
+.note div{background:var(--note);border:3px solid var(--line);border-radius:18px 18px 18px 4px;padding:8px 14px}
+.note svg{flex:none;width:34px;height:34px}
+footer{padding:20px max(5vw,16px) 40px;font-size:14px}
+#tip{font-weight:700}
+@media(prefers-reduced-motion:reduce){#kids button{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1 id="heading"></h1>
+<p id="intro"></p>
+<div id="kids" role="tablist" aria-label="Proposals"></div>
+</div></header>
+<main class="band"><div class="wrap" id="panes"></div></main>
+<footer class="band"><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each diff is the real <code>git diff</code> of the fix built on a scratch copy of the branch, not run or tested. Purple lines moved unchanged; the arrow points from where they were to where they go.</div></footer>
+<!--DATA-->
+<script>
+{
+const blob=(c,mood)=>`<svg viewBox="0 0 120 100" aria-hidden="true"><ellipse cx="60" cy="94" rx="40" ry="5" fill="#000" opacity=".18"/><path d="M18 70C10 34 34 10 60 10s52 22 42 60c-4 18-22 24-42 24S22 88 18 70z" fill="${c}" stroke="#14213d" stroke-width="4"/><path d="M30 30c6-10 16-14 26-14" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".6"/><circle cx="46" cy="48" r="9" fill="#fff" stroke="#14213d" stroke-width="3"/><circle cx="74" cy="48" r="9" fill="#fff" stroke="#14213d" stroke-width="3"/><circle cx="48" cy="50" r="4" fill="#14213d"/><circle cx="76" cy="50" r="4" fill="#14213d"/>${mood}</svg>`;
+const smile='<path d="M48 66q12 10 24 0" stroke="#14213d" stroke-width="4" fill="none" stroke-linecap="round"/>';
+const ooh='<ellipse cx="60" cy="68" rx="6" ry="7" fill="#14213d"/>';
+const wink='<path d="M40 46h14" stroke="#14213d" stroke-width="4" stroke-linecap="round"/><path d="M50 66q10 8 20 0" stroke="#14213d" stroke-width="4" fill="none" stroke-linecap="round"/>';
+const grin='<path d="M44 64h32q-4 14-16 14t-16-14z" fill="#14213d"/><rect x="34" y="20" width="52" height="8" rx="3" fill="#14213d"/><rect x="44" y="6" width="32" height="18" rx="4" fill="#14213d"/>';
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// notes: [file path, text the line contains, note]; the note shows after the first such line.
+// Filled in by build.py: {page:{title,heading,intro}, proposals:[...]}. says/risks are trusted HTML, notes are text.
+const C=JSON.parse(document.getElementById('config').textContent),P=C.proposals;
+const faces={smile,ooh,wink,grin};P.forEach(p=>p.face=faces[p.face]||smile);
+document.getElementById('heading').textContent=C.page.heading;document.getElementById('intro').innerHTML=C.page.intro;
+
+const parse=t=>{const files=[];let f,o=0,n=0;
+ for(const l of t.split('\n')){
+  if(l.startsWith('diff --git')){f={path:l.split(' b/')[1],tag:'edit',rows:[]};files.push(f);continue}
+  if(!f||/^(index |--- |\+\+\+ )/.test(l))continue;
+  if(l.startsWith('new file')){f.tag='new';continue}
+  if(l.startsWith('deleted file')){f.tag='deleted';continue}
+  const h=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
+  if(h){o=+h[1];n=+h[2];f.rows.push({k:'h',t:l});continue}
+  const k=l[0],t=l.slice(1);
+  if(k==='+')f.rows.push({k,t,n:n++});else if(k==='-')f.rows.push({k,t,o:o++});else if(k===' ')f.rows.push({k,t,o:o++,n:n++});
+ }return files};
+
+// A run of deleted lines is a move when nearly all of them are added, in order, in another file.
+const findMoves=files=>{const moves=[];
+ files.forEach((f,fi)=>{let s=null;
+  const end=i=>{if(s===null)return;const run=f.rows.slice(s,i);s=null;if(run.length<5)return;
+   for(const [gi,g] of files.entries()){if(gi===fi)continue;
+    const plus=g.rows.map(r=>r.k==='+'?r.t:null);const first=run.find(r=>r.t.trim().length>8);
+    const at=plus.indexOf(first?.t);if(at<0)continue;
+    let j=plus.indexOf(run[0].t,Math.max(0,at-run.indexOf(first)));if(j<0)j=at-run.indexOf(first);
+    const same=run.filter((r,x)=>plus[j+x]===r.t).length;
+    if(same/run.length<.9)continue;
+    run.forEach((r,x)=>{r.mv=1;if(plus[j+x]===r.t)g.rows[j+x].mv=1});
+    moves.push({from:[fi,f.rows.indexOf(run[0])],to:[gi,j],len:run.length,dest:g.path});return}};
+  f.rows.forEach((r,i)=>{if(r.k==='-'){if(s===null)s=i}else end(i)});end(f.rows.length)});
+ return moves};
+
+const cls={'+':'a','-':'d',' ':'',h:'h'};
+const sign={'+':'+','-':'−',' ':'',h:''};
+document.getElementById('kids').innerHTML=P.map(p=>`<button role="tab" id="tab-${p.id}" aria-controls="${p.id}">${blob(p.col,p.face)}<b>${p.name}</b><small>${p.role}</small></button>`).join('');
+document.getElementById('panes').innerHTML=P.map(p=>{
+ const files=parse(document.getElementById('diff-'+p.id).textContent);
+ p.moves=findMoves(files);
+ const add=files.reduce((s,f)=>s+f.rows.filter(r=>r.k==='+'&&!r.mv).length,0),del=files.reduce((s,f)=>s+f.rows.filter(r=>r.k==='-'&&!r.mv).length,0);
+ const moved=p.moves.reduce((s,m)=>s+m.len,0);
+ const stats=[`${files.length} file${files.length>1?'s':''}`,`+${add} added`,`−${del} removed`];
+ return `<section id="${p.id}" role="tabpanel" aria-labelledby="tab-${p.id}" hidden><svg aria-hidden="true"></svg>
+<div class="sum"><div class="box"><h2>${p.title}</h2><ul>${p.says.map(s=>`<li>${s}</li>`).join('')}</ul><div class="stats">${stats.map(s=>`<span>${s}</span>`).join('')}${moved?`<span class="mv">${moved} moved</span>`:''}</div></div>
+<div class="box"><h3>Watch out</h3><ul>${p.risks.map(s=>`<li>${s}</li>`).join('')}</ul></div></div>
+${(()=>{const fileHtml=(f,fi)=>{const used=new Set();return `<div class="file"><h3>${esc(f.path)}<em>${f.tag}</em></h3><div class="code">${f.rows.map((r,ri)=>{
+  const m=p.moves.find(m=>m.from[0]===fi&&m.from[1]===ri),m2=p.moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
+  const nt=p.notes.find((x,xi)=>!used.has(xi)&&x[0]===f.path&&r.k!=='h'&&r.t.includes(x[1])&&used.add(xi));
+  return (m?`<span class="tag">${m.len} lines move to ${esc(m.dest)}</span>`:'')+(m2?`<span class="tag">${m2.len} lines arrive from ${esc(files[m2.from[0]].path)}</span>`:'')+
+  `<div class="row ${r.mv?'m':cls[r.k]}" id="${p.id}-f${fi}-r${ri}"${m?` data-from="${p.moves.indexOf(m)}"`:''}${m2?` data-to="${p.moves.indexOf(m2)}"`:''}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+
+  (nt?`<div class="note">${blob(p.col,p.face)}<div><b>${p.name}:</b> ${esc(nt[2])}</div></div>`:'')}).join('')}</div></div>`};
+  const src=new Set(p.moves.map(m=>m.from[0])),dst=new Set(p.moves.map(m=>m.to[0])),h=[...files.keys()];
+  const pick=s=>h.filter(i=>s.has(i)).map(i=>fileHtml(files[i],i)).join('');
+  return `<div class="small">${h.filter(i=>!src.has(i)&&!dst.has(i)).map(i=>fileHtml(files[i],i)).join('')}</div>${src.size?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}`})()}
+</section>`}).join('');
+for(const p of P)p.moves.forEach(m=>{const id=([f,r])=>`${p.id}-f${f}-r${r}`;m.ids=[id(m.from),id([m.from[0],m.from[1]+m.len-1]),id(m.to),id([m.to[0],m.to[1]+m.len-1])]});
+
+// A ribbon per moved block, from its old lines to its new ones, with an arrow along its middle.
+const draw=()=>{const sec=document.querySelector('section:not([hidden])');if(!sec)return;
+ const p=P.find(p=>p.id===sec.id),svg=sec.querySelector('svg'),box=sec.getBoundingClientRect(),h=sec.scrollHeight;
+ svg.setAttribute('height',h);svg.setAttribute('viewBox',`0 0 ${box.width} ${h}`);
+ const col=getComputedStyle(document.documentElement).getPropertyValue('--arrow').trim()||'#8a4dff';
+ const r=id=>document.getElementById(id).getBoundingClientRect(),fr=id=>document.getElementById(id).closest('.file').getBoundingClientRect();
+ svg.innerHTML=`<defs><marker id="hd-${sec.id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker></defs>`+
+ p.moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),fa=fr(m.ids[0]),fb=fr(m.ids[2]);
+  const t=y=>y-box.top,ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom);
+  if(fb.left>fa.right-4){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
+   return `<path d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z" fill="${col}" opacity=".35"/>`+
+    `<path d="M${x1+6} ${(ya+yA)/2}C${c} ${(ya+yA)/2} ${c} ${(yb+yB)/2} ${x2-10} ${(yb+yB)/2}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}
+  const x=8+i*16,xa=fa.left-box.left;
+  return `<path d="M${xa} ${(ya+yA)/2}C${x} ${(ya+yA)/2} ${x} ${(ya+yA)/2} ${x} ${((ya+yA)/2+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}).join('');};
+const ro=new ResizeObserver(draw);ro.observe(document.getElementById('panes'));
+
+const show=()=>{const id=P.some(p=>p.id===location.hash.slice(1))?location.hash.slice(1):P[0].id;
+ for(const p of P){document.getElementById(p.id).hidden=p.id!==id;document.getElementById('tab-'+p.id).setAttribute('aria-selected',p.id===id)}draw()};
+document.getElementById('kids').addEventListener('click',e=>{const b=e.target.closest('button');if(b)location.hash=b.id.slice(4)});
+addEventListener('hashchange',show);show();
+document.fonts?.ready.then(draw);
+
+const cm=window.claude?.use?.('comments');
+document.getElementById('panes').addEventListener('click',async e=>{
+ const b=e.target.closest('.row button');if(!b)return;
+ const c=await cm;
+ if(!c){document.getElementById('tip').textContent='Commenting isn\'t available in this view. Use the Comment button at the top of the page instead.';return}
+ try{await c.openComposer({element:b.closest('.row')})}catch{document.getElementById('tip').textContent='Couldn\'t open the comment box. Try the Comment button at the top of the page.'}
+});
+}
+</script>
+</body>
+</html>

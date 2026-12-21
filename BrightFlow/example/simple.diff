@@ -1,0 +1,13 @@
+diff --git a/scripts/report.jl b/scripts/report.jl
+deleted file mode 100644
+index 55fe6ee..0000000
+--- a/scripts/report.jl
++++ /dev/null
+@@ -1,7 +0,0 @@
+-# Prints how much unobtainium a run uses.
+-using Foo
+-
+-include(joinpath(@__DIR__, "..", "test", "helpers.jl"))
+-
+-amounts = run_reactor(unobtainium_feed(5.0))
+-println("unobtainium: ", amounts["unobtainium"])

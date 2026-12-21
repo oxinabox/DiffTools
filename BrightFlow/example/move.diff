@@ -1,0 +1,64 @@
+diff --git a/scripts/report.jl b/scripts/report.jl
+index 55fe6ee..4e71305 100644
+--- a/scripts/report.jl
++++ b/scripts/report.jl
+@@ -1,7 +1,7 @@
+ # Prints how much unobtainium a run uses.
+ using Foo
+ 
+-include(joinpath(@__DIR__, "..", "test", "helpers.jl"))
++using Foo: run_reactor, unobtainium_feed
+ 
+ amounts = run_reactor(unobtainium_feed(5.0))
+ println("unobtainium: ", amounts["unobtainium"])
+diff --git a/src/Foo.jl b/src/Foo.jl
+index 1c3873d..c047ce5 100644
+--- a/src/Foo.jl
++++ b/src/Foo.jl
+@@ -1,5 +1,6 @@
+ module Foo
+ 
+ include("reactor.jl")
++include("fixtures.jl")
+ 
+ end
+diff --git a/src/fixtures.jl b/src/fixtures.jl
+new file mode 100644
+index 0000000..c783056
+--- /dev/null
++++ b/src/fixtures.jl
+@@ -0,0 +1,12 @@
++"""The kryptonite concentration of the base medium, in mmol/L."""
++const KRYPTONITE_CONCENTRATION = 7.0
++
++function unobtainium_feed(rate)
++    return Dict("unobtainium" => rate, "kryptonite" => KRYPTONITE_CONCENTRATION)
++end
++
++function run_reactor(feed; stop=3.0)
++    amounts = Dict(k => v * stop for (k, v) in feed)
++    return amounts
++end
++
+diff --git a/test/helpers.jl b/test/helpers.jl
+index 3567fa6..b984aef 100644
+--- a/test/helpers.jl
++++ b/test/helpers.jl
+@@ -1,17 +1,4 @@
+ using Test
+ 
+-"""The kryptonite concentration of the base medium, in mmol/L."""
+-const KRYPTONITE_CONCENTRATION = 7.0
+-
+-function unobtainium_feed(rate)
+-    return Dict("unobtainium" => rate, "kryptonite" => KRYPTONITE_CONCENTRATION)
+-end
+-
+-function run_reactor(feed; stop=3.0)
+-    amounts = Dict(k => v * stop for (k, v) in feed)
+-    return amounts
+-end
+-
+-function test_reactor_ran(amounts)
+     @test amounts["unobtainium"] > 0
+ end
