@@ -1,0 +1,11 @@
+{
+  "title": "A stack whose node ids are names JavaScript objects already have",
+  "intro": "toString, constructor and hasOwnProperty are valid ids; the diagram must still give each a column. All steps are pending, so no repo is read.",
+  "repo": "repo",
+  "main": "main",
+  "nodes": [
+    {"id": "toString", "title": "Kryptonite feed", "state": "pending"},
+    {"id": "constructor", "title": "Unobtainium feed", "parents": ["toString"], "state": "pending"},
+    {"id": "hasOwnProperty", "title": "Feed report", "parents": ["constructor"], "state": "pending"}
+  ]
+}

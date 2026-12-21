@@ -139,7 +139,8 @@ footer{padding:10px 0 40px;font-size:16px;color:var(--on-wood-soft)}
 <!--DATA-->
 <script>
 {
-const D=JSON.parse(document.getElementById('data').textContent),byId=Object.fromEntries(D.nodes.map(n=>[n.id,n]));
+const D=JSON.parse(document.getElementById('data').textContent),byId=Object.assign(Object.create(null),Object.fromEntries(D.nodes.map(n=>[n.id,n])));
+// Tables keyed by node id have no prototype, so ids like toString or constructor are plain keys.
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tone=n=>['ok','warn','idle'].includes(n.tone)?n.tone:'idle';
 document.getElementById('title').textContent=D.title;document.getElementById('intro').textContent=D.intro;
@@ -237,11 +238,11 @@ document.getElementById('review').innerHTML=R.map(n=>{
 <h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`}).join('');
 
 // Stack diagram: a column per depth, the base ref first; each branch a leather-bound book on a shelf.
-const W=150,H=66,GX=60,GY=34,depth={};
+const W=150,H=66,GX=60,GY=34,depth=Object.create(null);
 const d=n=>depth[n.id]??=n.parents?.length?Math.max(...n.parents.map(p=>d(byId[p])))+1:1;
 D.nodes.forEach(d);
 const cols=[[null]];D.nodes.forEach(n=>(cols[depth[n.id]]??=[]).push(n));
-const BW=Math.max(W,D.main.length*7.4+24),rows=Math.max(...cols.map(c=>c.length)),pos={};
+const BW=Math.max(W,D.main.length*7.4+24),rows=Math.max(...cols.map(c=>c.length)),pos=Object.create(null);
 cols.forEach((c,ci)=>c.forEach((n,ri)=>pos[n?n.id:'']={x:ci?BW+GX+(ci-1)*(W+GX):0,y:GY/2+((rows-c.length)/2+ri)*(H+GY)}));
 // An edge that skips a column runs along a lane below the rows, so it never crosses a book.
 const lane=rows*(H+GY)+4,skips=D.nodes.some(n=>n.parents?.some(p=>depth[n.id]-depth[p]>1));
