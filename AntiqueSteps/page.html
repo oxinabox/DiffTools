@@ -34,7 +34,8 @@ h2{font-size:30px}
 h3{font-size:23px;margin:22px 0 8px}
 code,pre,.mono{font-family:'IBM Plex Mono',monospace}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 6px #1a0e07}
-.wrap{max-width:1640px;margin:0 auto;padding:0 max(4vw,14px)}
+/* Wide enough for 120-character lines at 1366px; margins stay at most 24px. */
+.wrap{max-width:2200px;margin:0 auto;padding:0 clamp(8px,1.5vw,24px)}
 body>header{padding:clamp(26px,4vw,52px) 0 18px}
 .eyebrow{font:600 14px 'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-hi)}
 body>header p{max-width:70ch;color:var(--on-wood-soft)}
@@ -43,7 +44,7 @@ body>header p{max-width:70ch;color:var(--on-wood-soft)}
 .shelf::after{content:"";display:block;height:16px;margin:10px -10px 0;border-radius:2px;background:repeating-linear-gradient(92deg,#0000 0 13px,#00000022 13px 15px),linear-gradient(#a8703a,#6f4521 55%,#3a2210);box-shadow:0 10px 14px #0008}
 .paper{background:radial-gradient(ellipse at 50% 40%,var(--paper2),var(--paper));color:var(--ink);border:1px solid var(--edge);border-radius:4px;box-shadow:inset 0 0 40px #8a6a3022,0 6px 16px #0006}
 .scroll{overflow-x:auto;padding:14px}
-#diagram{display:block;margin:0 auto;max-width:100%;min-width:640px;height:auto}
+#diagram{display:block;width:100%;min-width:640px;height:auto}
 .book .cover{fill:var(--idle);stroke:#0007;stroke-width:1}.book.ok .cover{fill:var(--ok)}.book.warn .cover{fill:var(--warn)}
 .book.idle .cover{stroke:var(--gilt);stroke-dasharray:5 4;stroke-width:1.5}
 .book .band{fill:url(#brass)}
@@ -70,7 +71,7 @@ body>header p{max-width:70ch;color:var(--on-wood-soft)}
 section.node{margin:0 0 34px;padding:0 0 18px;border:2px solid var(--brass-lo);box-shadow:0 0 0 6px var(--leather),0 0 0 8px var(--brass),0 18px 30px #0009}
 section.node>header{background:linear-gradient(var(--leather),#2e1e12);color:var(--gilt);padding:14px 20px;margin:0 0 6px}
 section.node>header p{color:#e8d5a6;margin:4px 0 0}
-.node-body{padding:0 20px}
+.node-body{padding:0 12px}
 .spine{display:inline-block;background:linear-gradient(90deg,var(--brass-lo),var(--brass-hi) 45%,var(--brass) 60%,var(--brass-lo));color:#2b1d0e;border-radius:3px;padding:0 10px;margin-right:10px;font-family:'IBM Plex Mono',monospace;font-size:22px}
 .commits{list-style:none;padding:0;margin:0}
 .commits details{border-top:1px solid var(--edge)}
@@ -78,18 +79,15 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .commits summary{list-style:none;cursor:pointer;padding:6px 4px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
 .commits summary code{color:var(--soft)}
 .commits time{color:var(--soft);font-size:15px;margin-left:auto}
-.diffset{position:relative;margin:10px 0}
+.diffset{position:relative;margin:10px 0}.diffset.moves{padding-left:44px}
 .diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
-.small{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-bottom:20px}
-.small .file{flex:1 1 520px}
-.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:110px;align-items:start}
-@media(max-width:900px){.pair{grid-template-columns:minmax(0,1fr);row-gap:20px}.diffset{padding-left:44px}}
+.files{display:grid;gap:16px}
 .file{background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
 .file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
 .file h4 em{font:600 13px 'Crimson Pro',serif;font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
 /* One grid track as wide as the widest row (or the box), so every row's tint reaches the edge when the box scrolls. */
 .code{overflow-x:auto;display:grid}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
-.row{display:grid;grid-template-columns:3.2em 3.2em 2.4em minmax(max-content,1fr) 44px;align-items:center;font:13.5px/1.6 'IBM Plex Mono',monospace}
+.row{display:grid;grid-template-columns:3em 3em 2.2em minmax(max-content,1fr) 40px;align-items:center;font:13px/1.6 'IBM Plex Mono',monospace}
 .row pre{margin:0;white-space:pre;padding-right:12px}
 .row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
 .row .s{font-weight:600;text-align:center;white-space:nowrap}
@@ -173,16 +171,17 @@ const diffset=(id,text,notes=[],blobs={})=>{
   const below=gap(end+1,lines?.length??0);
   if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
   return `<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${html}</div></div>`};
- // Greedy, to keep arrows short: rank file pairs by lines moved between them, and list each column's files in the
- // order of their highest-ranked pair, so the heaviest pairs sit side by side at the top. Unmoved files keep git's order above.
+ // Greedy, to keep arrows short: rank file pairs by lines moved between them; going down the ranking, a pair's files are
+ // placed next to each other, or the unplaced one next to its placed partner. Unmoved files keep git's order above.
  const weight={};moves.forEach(m=>{const k=m.from[0]+' '+m.to[0];weight[k]=(weight[k]||0)+m.len});
- const pairs=Object.keys(weight).sort((a,b)=>weight[b]-weight[a]).map(k=>k.split(' ').map(Number));
- const column=c=>{const o=[...new Set(pairs.map(p=>p[c]))];return ORIGINAL_ORDER?o.sort((a,b)=>a-b):o};
- const src=column(0),dst=column(1).filter(i=>!src.includes(i)),all=[...files.keys()];
- const pick=s=>s.map(i=>file(files[i],i)).join('');
+ const linked=[];
+ for(const [s,d] of Object.keys(weight).sort((a,b)=>weight[b]-weight[a]).map(k=>k.split(' ').map(Number))){
+  const si=linked.indexOf(s),di=linked.indexOf(d);
+  if(si<0&&di<0)linked.push(s,d);else if(di<0)linked.splice(si+1,0,d);else if(si<0)linked.splice(di,0,s)}
+ const order=ORIGINAL_ORDER?[...files.keys()]:[...files.keys()].filter(i=>!linked.includes(i)).concat(linked);
  moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
  if(moves.length)sets.push({id,moves});
- return `<div class="diffset" id="${id}"><svg aria-hidden="true"></svg><div class="small">${pick(all.filter(i=>!src.includes(i)&&!dst.includes(i)))}</div>${src.length?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}</div>`};
+ return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${order.map(i=>file(files[i],i)).join('')}</div></div>`};
 
 const short=s=>s.slice(0,9);
 // Pending steps have no branch yet: a book in the diagram and a line in the catalogue, nothing to review.
@@ -224,21 +223,22 @@ dg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" marker
 <rect class="cover" x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="url(#sheen)"/><rect class="band" x="${x+10}" y="${y}" width="5" height="${H}"/><rect class="band" x="${x+W-15}" y="${y}" width="5" height="${H}"/>
 <text class="t1" x="${c}" y="${y+23}">${esc(n.id)}</text><text class="t2" x="${c}" y="${y+40}">${n.pending?'pending':short(n.tip)}</text><text class="t3" x="${c}" y="${y+57}">${esc(n.state||'')}</text></g>`}).join('');
 
-// Moved-code ribbons, drawn over each visible diff that has moves.
+// Moved-code ribbons, drawn over each visible diff that has moves: a band through the left gutter from the moved-from
+// rows (red) to the moved-to rows (green), with an arrow along it.
 const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(id);if(!el.offsetParent)continue;
  const svg=el.querySelector('svg'),box=el.getBoundingClientRect(),hh=el.scrollHeight;
  svg.setAttribute('height',hh);svg.setAttribute('viewBox',`0 0 ${box.width} ${hh}`);
- const r=i=>document.getElementById(i).getBoundingClientRect(),fr=i=>document.getElementById(i).closest('.file').getBoundingClientRect(),t=y=>y-box.top;
+ const r=i=>document.getElementById(i).getBoundingClientRect(),t=y=>y-box.top;
  let total=0;// vertical length of all arrows, for check.sh
- svg.innerHTML=`<defs><marker id="mv-${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ribbon-head" d="M0 0L10 5L0 10z"/></marker>
-<linearGradient id="rg-${id}"><stop offset="0" style="stop-color:var(--del)"/><stop offset="1" style="stop-color:var(--add)"/></linearGradient></defs>`+
- moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),fa=fr(m.ids[0]),fb=fr(m.ids[2]),ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom);
-  total+=Math.abs((ya+yA)/2-(yb+yB)/2);
-  if(fb.left>fa.right-4){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
-   return `<path class="ribbon" fill="url(#rg-${id})" d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z"/>`+
-    `<path class="ribbon-arrow" d="M${x1+6} ${(ya+yA)/2}C${c} ${(ya+yA)/2} ${c} ${(yb+yB)/2} ${x2-10} ${(yb+yB)/2}" marker-end="url(#mv-${id})"/>`}
-  const x=8+i*16,xa=fa.left-box.left,ym=(ya+yA)/2;
-  return `<path class="ribbon-arrow" d="M${xa} ${ym}C${x} ${ym} ${x} ${ym} ${x} ${(ym+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" marker-end="url(#mv-${id})"/>`}).join('');
+ svg.innerHTML=`<defs><marker id="mv-${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ribbon-head" d="M0 0L10 5L0 10z"/></marker></defs>`+
+ moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom),ym=(ya+yA)/2,yn=(yb+yB)/2;
+  const xa=document.getElementById(m.ids[0]).closest('.file').getBoundingClientRect().left-box.left,gx=4+Math.min(i,4)*6,gi=gx+12,gm=gx+6;
+  total+=Math.abs(ym-yn);
+  // both outlines start at the first moved-from row, and the outer one joins the far ends of the two blocks
+  const band=ya<yb?`M${xa} ${ya}C${gx} ${ya} ${gx} ${yB} ${xa} ${yB}L${xa} ${yb}C${gi} ${yb} ${gi} ${yA} ${xa} ${yA}z`
+   :`M${xa} ${ya}L${xa} ${yA}C${gx} ${yA} ${gx} ${yb} ${xa} ${yb}L${xa} ${yB}C${gi} ${yB} ${gi} ${ya} ${xa} ${ya}z`;
+  return `<linearGradient id="rg-${id}-${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${ym}" x2="0" y2="${yn}"><stop offset="0" style="stop-color:var(--del)"/><stop offset="1" style="stop-color:var(--add)"/></linearGradient>`+
+   `<path class="ribbon" fill="url(#rg-${id}-${i})" d="${band}"/><path class="ribbon-arrow" d="M${xa} ${ym}C${gm} ${ym} ${gm} ${yn} ${xa-6} ${yn}" marker-end="url(#mv-${id})"/>`}).join('');
  el.dataset.arrows=Math.round(total)}};
 new ResizeObserver(draw).observe(document.getElementById('review'));
 document.fonts?.ready.then(draw);

@@ -37,7 +37,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - A node with no branch yet is a pending step: it shows in the diagram as an outlined book, with no code to review.
 - Clicking a `@@` hunk header shows the unchanged lines git left out above it, read from the file text embedded in the page.
 - Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It reuses BrightFlow's diff parser and move finder.
-- Files that code moves between are ordered greedily, heaviest pairs side by side, to keep the move arrows short.
+- File boxes are full width in one column, so 120-character lines fit at 1366px; files that code moves between are placed next to each other, heaviest pairs first, to keep the move ribbons short.
 - Agent notes from a `notes.json` are pinned under their lines. Published as a Claude artifact, every line has a **+** to comment on it, and agents can read those comments back later.
 
 Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
