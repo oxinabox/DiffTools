@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title><!--TITLE--></title>
-<meta name="claude:search" content="A code review page for a stack of git branches, styled as an antique wood-panelled library. A diagram shows each branch as a leather-bound book with its short hash and state; tick the branches to review and read their commits and diffs on parchment, with removed lines in red and added or moved lines in green. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
+<meta name="claude:search" content="A code review page for a stack of git branches, styled as an antique wood-panelled library. A diagram shows each branch as a leather-bound book with its short hash and state; tick the branches to review and read their commits and diffs on parchment, with removed lines in red and added lines in green, and moved code joined by a red-to-green ribbon. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Crimson+Pro:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
 --ink:light-dark(#2b1d0e,#f1e6cc);--soft:light-dark(#6e5636,#b8a37d);
 --brass:#c9a24a;--brass-hi:#f3dc94;--brass-lo:#7d5a1d;--gilt:#f1d48a;
 --leather:#4a3220;--ok:#2e5a38;--warn:#7c2a22;--idle:#5a4634;
---add:light-dark(#d4ebc0,#23401d);--del:light-dark(#f4cfc4,#4e231d);--mov:light-dark(#b9e2c6,#164632);--movln:light-dark(#2a7a46,#5fcf86);
+--add:light-dark(#d4ebc0,#23401d);--del:light-dark(#f4cfc4,#4e231d);
 --ribbon:light-dark(#8e1f2b,#b2343f);--focus:#ffd257}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -89,14 +89,15 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
 .row .s{font-weight:600;text-align:center;white-space:nowrap}
 .row.a{background:var(--add)}.row.d{background:var(--del)}
-.row.m{background:var(--mov);box-shadow:inset 4px 0 0 var(--movln)}
-.row.m .s::after{content:"⇢";color:var(--movln)}
+/* Moved lines keep the removed/added colours; the ⇢ and the left band mark them as moved. */
+.row.m{box-shadow:inset 4px 0 0 var(--soft)}
+.row.m .s::after{content:"⇢"}
 .row.h{background:var(--paper);color:var(--soft);font-style:italic}
 .row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px 'Crimson Pro',serif;cursor:pointer;opacity:0;justify-self:center}
 .row:hover button,.row button:focus-visible{opacity:1}
 @media(hover:none){.row button{opacity:.85}}
-.tag{font:600 14px 'Crimson Pro',serif;background:var(--movln);color:light-dark(#fff,#0c2414);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
-.ribbon{fill:var(--movln);opacity:.35}.ribbon-arrow{fill:none;stroke:var(--movln);stroke-width:6;stroke-linecap:round}.ribbon-head{fill:var(--movln)}
+.tag{font:600 14px 'Crimson Pro',serif;background:var(--leather);color:var(--gilt);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
+.ribbon-arrow{fill:none;stroke:var(--soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--soft)}
 /* A margin note: parchment slip pinned with brass, marked with a bookmark ribbon. */
 .note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px 8px 30px;background:var(--paper);border:1px solid var(--edge);box-shadow:2px 3px 6px #0004;font:16px/1.45 'Crimson Pro',serif;transform:rotate(-.3deg)}
 .note::before{content:"";position:absolute;left:8px;top:-4px;width:12px;height:calc(100% + 12px);background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
@@ -123,7 +124,7 @@ footer{padding:10px 0 40px;font-size:16px;color:var(--on-wood-soft)}
 <p id="none" class="paper" style="padding:14px 18px" hidden>No branches are ticked. Tick one in the catalogue above to read its commits and diff.</p>
 <div id="review"></div>
 </main>
-<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch (the first parent, for a merge), from where they meet. Red lines were removed, green lines added; green lines with a ⇢ and a band on the left moved unchanged, and the green ribbon runs from where they were to where they go.</div></footer>
+<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch (the first parent, for a merge), from where they meet. Red lines were removed, green lines added. Lines with a ⇢ and a band on the left moved unchanged, and a ribbon runs from where they were (red) to where they go (green).</div></footer>
 <!--DATA-->
 <script>
 {
@@ -138,6 +139,8 @@ document.getElementById('title').textContent=D.title;document.getElementById('in
 const cls={'+':'a','-':'d',' ':'',h:'h'},sign={'+':'+','-':'−',' ':'',h:''};
 const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.text)}</aside>`;
 const sets=[];
+// ?order=original keeps git's file order in moved-code columns; check.sh uses it to measure what the greedy order saves.
+const ORIGINAL_ORDER=new URLSearchParams(location.search).get('order')==='original';
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 const diffset=(id,text,notes=[])=>{
  const files=parse(text),moves=findMoves(files);
@@ -148,11 +151,16 @@ const diffset=(id,text,notes=[])=>{
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
   `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${id}-f${fi}-r${ri}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
  const file=(f,fi)=>`<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${f.rows.map((r,ri)=>row(f,fi,r,ri)).join('')}</div></div>`;
- const src=new Set(moves.map(m=>m.from[0])),dst=new Set(moves.map(m=>m.to[0]).filter(i=>!src.has(i))),all=[...files.keys()];
- const pick=s=>all.filter(i=>s.has(i)).map(i=>file(files[i],i)).join('');
+ // Greedy, to keep arrows short: rank file pairs by lines moved between them, and list each column's files in the
+ // order of their highest-ranked pair, so the heaviest pairs sit side by side at the top. Unmoved files keep git's order above.
+ const weight={};moves.forEach(m=>{const k=m.from[0]+' '+m.to[0];weight[k]=(weight[k]||0)+m.len});
+ const pairs=Object.keys(weight).sort((a,b)=>weight[b]-weight[a]).map(k=>k.split(' ').map(Number));
+ const column=c=>{const o=[...new Set(pairs.map(p=>p[c]))];return ORIGINAL_ORDER?o.sort((a,b)=>a-b):o};
+ const src=column(0),dst=column(1).filter(i=>!src.includes(i)),all=[...files.keys()];
+ const pick=s=>s.map(i=>file(files[i],i)).join('');
  moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
  if(moves.length)sets.push({id,moves});
- return `<div class="diffset" id="${id}"><svg aria-hidden="true"></svg><div class="small">${all.filter(i=>!src.has(i)&&!dst.has(i)).map(i=>file(files[i],i)).join('')}</div>${src.size?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}</div>`};
+ return `<div class="diffset" id="${id}"><svg aria-hidden="true"></svg><div class="small">${pick(all.filter(i=>!src.includes(i)&&!dst.includes(i)))}</div>${src.length?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}</div>`};
 
 const short=s=>s.slice(0,9);
 document.getElementById('catalogue').innerHTML=D.nodes.map(n=>`<li class="paper ${tone(n)}"><label><input type="checkbox" value="${n.id}"><span><span class="mono">${n.id}</span> ${esc(n.title||n.branch)}</span></label>
@@ -195,13 +203,17 @@ const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(i
  const svg=el.querySelector('svg'),box=el.getBoundingClientRect(),hh=el.scrollHeight;
  svg.setAttribute('height',hh);svg.setAttribute('viewBox',`0 0 ${box.width} ${hh}`);
  const r=i=>document.getElementById(i).getBoundingClientRect(),fr=i=>document.getElementById(i).closest('.file').getBoundingClientRect(),t=y=>y-box.top;
- svg.innerHTML=`<defs><marker id="mv-${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ribbon-head" d="M0 0L10 5L0 10z"/></marker></defs>`+
+ let total=0;// vertical length of all arrows, for check.sh
+ svg.innerHTML=`<defs><marker id="mv-${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ribbon-head" d="M0 0L10 5L0 10z"/></marker>
+<linearGradient id="rg-${id}"><stop offset="0" style="stop-color:var(--del)"/><stop offset="1" style="stop-color:var(--add)"/></linearGradient></defs>`+
  moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),fa=fr(m.ids[0]),fb=fr(m.ids[2]),ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom);
+  total+=Math.abs((ya+yA)/2-(yb+yB)/2);
   if(fb.left>fa.right-4){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
-   return `<path class="ribbon" d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z"/>`+
+   return `<path class="ribbon" fill="url(#rg-${id})" d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z"/>`+
     `<path class="ribbon-arrow" d="M${x1+6} ${(ya+yA)/2}C${c} ${(ya+yA)/2} ${c} ${(yb+yB)/2} ${x2-10} ${(yb+yB)/2}" marker-end="url(#mv-${id})"/>`}
   const x=8+i*16,xa=fa.left-box.left,ym=(ya+yA)/2;
-  return `<path class="ribbon-arrow" d="M${xa} ${ym}C${x} ${ym} ${x} ${ym} ${x} ${(ym+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" marker-end="url(#mv-${id})"/>`}).join('')}};
+  return `<path class="ribbon-arrow" d="M${xa} ${ym}C${x} ${ym} ${x} ${ym} ${x} ${(ym+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" marker-end="url(#mv-${id})"/>`}).join('');
+ el.dataset.arrows=Math.round(total)}};
 new ResizeObserver(draw).observe(document.getElementById('review'));
 document.fonts?.ready.then(draw);
 
