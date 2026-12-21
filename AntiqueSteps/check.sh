@@ -48,6 +48,9 @@ fails '{"repo": "repo", "main": "main", "nodes": [{"id": "C", "branch": "feeds-a
 # a node with a branch has nothing to diff against when its parent is pending; a pending node has nothing to select
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "P"}, {"id": "R", "branch": "feeds-a1", "parents": ["P"]}]}' "node R has a branch but its parents ['P'] are pending"
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "P"}, {"id": "R", "branch": "feeds-a1"}]}' "--nodes has unknown or pending ids {'P'}" --nodes P
+# a node that is its own ancestor, through another node or directly
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A", "branch": "feeds-a1", "parents": ["B"]}, {"id": "B", "branch": "feeds-a2", "parents": ["A"]}]}' "parents form a cycle: A -> B -> A"
+fails '{"repo": "repo", "main": "main", "nodes": [{"id": "C", "parents": ["S"]}, {"id": "S", "parents": ["S"]}]}' "parents form a cycle: S -> S"
 git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-empty -m start
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab

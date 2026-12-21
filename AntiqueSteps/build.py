@@ -119,6 +119,17 @@ def build(stack_path, out_path, notes_path=None, selected=None):
             raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
         if not n["pending"] and (pending := [p for p in n.get("parents", []) if "branch" not in nodes[p]]):
             raise SystemExit(f"node {n['id']} has a branch but its parents {pending} are pending, so it has nothing to diff against")
+    # a node that is its own ancestor has no column in the diagram
+    done = set()
+    def walk(node_id, path):
+        if node_id in path:
+            raise SystemExit(f"parents form a cycle: {' -> '.join(path[path.index(node_id):] + [node_id])}")
+        if node_id not in done:
+            for p in nodes[node_id].get("parents", []):
+                walk(p, path + [node_id])
+            done.add(node_id)
+    for n in stack["nodes"]:
+        walk(n["id"], [])
     real = [n["id"] for n in stack["nodes"] if not n["pending"]]
     if unknown := set(selected or []) - set(real):
         raise SystemExit(f"--nodes has unknown or pending ids {unknown}")
