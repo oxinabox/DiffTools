@@ -18,9 +18,11 @@ const findMoves=files=>{const moves=[];
     const plus=g.rows.map(r=>r.k==='+'?r.t:null);const first=run.find(r=>r.t.trim().length>8);
     const at=plus.indexOf(first?.t);if(at<0)continue;
     let j=plus.indexOf(run[0].t,Math.max(0,at-run.indexOf(first)));if(j<0)j=at-run.indexOf(first);
-    const same=run.filter((r,x)=>plus[j+x]===r.t).length;
+    const hit=run.map((r,x)=>plus[j+x]===r.t),same=hit.filter(Boolean).length;
     if(same/run.length<.9)continue;
-    run.forEach((r,x)=>{r.mv=1;if(plus[j+x]===r.t)g.rows[j+x].mv=1});
-    moves.push({from:[fi,f.rows.indexOf(run[0])],to:[gi,j],len:run.length,dest:g.path});return}};
+    // the move is the matched span: j can be -1 and j+run.length past g's last row when the run's ends are not in g
+    const lo=hit.indexOf(true),span=run.slice(lo,hit.lastIndexOf(true)+1);j+=lo;
+    span.forEach((r,x)=>{r.mv=1;if(plus[j+x]===r.t)g.rows[j+x].mv=1});
+    moves.push({from:[fi,f.rows.indexOf(span[0])],to:[gi,j],len:span.length,dest:g.path});return}};
   f.rows.forEach((r,i)=>{if(r.k==='-'){if(s===null)s=i}else end(i)});end(f.rows.length)});
  return moves};
