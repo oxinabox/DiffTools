@@ -150,9 +150,12 @@ render 900 "" >"$tmp/narrow.html"
 # A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
 "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/skip.html" 2>/dev/null >"$tmp/skip-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/index.html" "$tmp/skip-dom.html" <<'PY'
+# Node ids that are also names on every JavaScript object (toString, constructor, hasOwnProperty).
+python3 build.py example/proto-stack.json "$tmp/proto.html"
+"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/proto.html" 2>/dev/null >"$tmp/proto-dom.html"
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/index.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" <<'PY'
 import html, json, re, sys
-dom, original, wide, narrow, built, skip = (open(p).read() for p in sys.argv[1:7])
+dom, original, wide, narrow, built, skip, proto = (open(p).read() for p in sys.argv[1:8])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
 def expect(ok, what):
@@ -274,7 +277,10 @@ def crossings(d):
         bad += [path for (x1, y1), (x2, y2) in zip(pts, pts[1:]) for bx, by, bw, bh in boxes
                 if max(x1, x2) > bx and min(x1, x2) < bx + bw and max(y1, y2) > by and min(y1, y2) < by + bh]
     return len(boxes), bad
-for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5)]:
+covers = re.findall(r'<rect class="cover" x="([^"$]*)" y="([^"$]*)"', proto)
+expect(len(covers) == 3 and len({x for x, _ in covers}) == 3 and all(re.fullmatch(r"[\d.]+", v) for c in covers for v in c),
+       f"ids toString, constructor and hasOwnProperty each get a book in its own column: {covers}")
+for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5), ("proto-stack.json", proto, 4)]:
     count, bad = crossings(d)
     expect(count == books and not bad, f"in {name}, no edge crosses one of its {count} books or the base: {bad}")
 # Code text (--ink) on every row tint, light and dark, has at least 4.5:1 contrast (WCAG), read from the CSS tokens.
