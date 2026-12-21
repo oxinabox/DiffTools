@@ -56,9 +56,9 @@ Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick
 
 The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open.
 
-Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and the two files sit side by side with a red-to-green ribbon between them.
+Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and a red-to-green ribbon runs through a gutter on the left from the old lines to the new ones.
 
-Files that code moves between are ordered greedily to keep arrows short: the file pairs with the most moved lines sit side by side at the top. Files with no moves keep git's order above them.
+Every file box is full width, in one column, so 120-character lines fit at 1366px wide. Files that code moves between are ordered greedily to keep the ribbons short: going down the file pairs by moved lines, each pair's files are placed next to each other. Files with no moves keep git's order above them.
 
 ## 3. Publish and read back
 

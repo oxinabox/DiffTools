@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Self-check: builds the example stack in a temp dir, renders it in headless Chromium, and checks the nodes,
-# commit groups, red/green rows, the move ribbons and their greedy file order, and click-to-toggle on the diagram.
+# commit groups, red/green rows, the move ribbons and their greedy file order, click-to-toggle on the diagram,
+# hidden lines, pending steps, and that 120-character lines fit at 1366px and 1920px wide.
 # Needs git, python3 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -58,27 +59,52 @@ reveal.enter = press("Enter"); reveal.space = press(" ");
 reveal.below = { hidden: $("A2-all-f0-g30").hidden, note: $("A2-all-f0-g30").textContent.includes("opens the lines hidden") };
 // A1's lib/alpha.py (f1) hides lines above the code that moves; showing them moves the code, so the ribbon must follow.
 const ribbonOnRow = () => { const box = $("A1-all").getBoundingClientRect(), y = $("A1-all-f1-r0").closest(".file").querySelector(".row.m.d").getBoundingClientRect().top - box.top;
-  return { y, onRow: [...document.querySelectorAll("#A1-all path.ribbon")].some(p => Math.abs(+p.getAttribute("d").split(" ")[1].split("C")[0] - y) < 1) } };
+  return { y, onRow: [...document.querySelectorAll("#A1-all path.ribbon")].some(p => Math.abs(+p.getAttribute("d").match(/^M[\d.]+ ([\d.]+)/)[1] - y) < 1) } };
 reveal.ribbonBefore = ribbonOnRow();
 $("A1-all-f1-r0").querySelector("pre.gap").dispatchEvent(new MouseEvent("click", { bubbles: true }));
 reveal.ribbonAfter = ribbonOnRow();
-// Every shown row spans its file box's full scrollable width, so tints reach the edge when a long line scrolls.
-const widths = [...document.querySelectorAll("#A1-all .code, #A2-all .code")].map(c => ({ path: c.previousElementSibling.firstChild.textContent,
-  scrolls: c.scrollWidth > c.clientWidth, full: [...c.querySelectorAll(".row")].filter(r => r.offsetParent).every(r => r.offsetWidth === c.scrollWidth) }));
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, widths }); document.body.append(pre);
+// Layout, with every commit diff and every hidden line shown: does each box fit its lines, do rows span the box's
+// scrollable width, and are the line numbers and the start of the code in view at scrollLeft 0?
+document.querySelectorAll("details").forEach(d => d.open = true);
+document.querySelectorAll('pre.gap[aria-expanded="false"]').forEach(g => g.click());
+const vw = document.documentElement.clientWidth, node = $("node-A1").getBoundingClientRect();
+const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent).map(c => {
+  const rows = [...c.querySelectorAll(".row")].filter(r => r.offsetParent), box = c.getBoundingClientRect(), first = rows[0];
+  const n = first.querySelector(".n").getBoundingClientRect(), s = first.querySelector(".s").getBoundingClientRect(), code = first.querySelector("pre").getBoundingClientRect();
+  return { id: first.id, scrolls: c.scrollWidth > c.clientWidth, full: rows.every(r => r.offsetWidth === c.scrollWidth),
+           gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right, longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)) } });
+const layout = { vw, margins: [node.left, vw - node.right], boxes };
+const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, layout }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
-render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --window-size=1400,1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$1" 2>/dev/null; }
-render "" >"$tmp/dom.html"
-render "?order=original" >"$tmp/original.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" <<'PY'
+render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null; }
+render 1366 "" >"$tmp/dom.html"
+render 1366 "?order=original" >"$tmp/original.html"
+render 1920 "" >"$tmp/wide.html"
+render 900 "" >"$tmp/narrow.html"
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" <<'PY'
 import html, json, re, sys
-dom, original = (open(p).read() for p in sys.argv[1:3])
+dom, original, wide, narrow = (open(p).read() for p in sys.argv[1:5])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
 def expect(ok, what):
     if not ok:
         sys.exit(f"AntiqueSteps check failed: {what}")
+def probe_of(d):
+    return json.loads(html.unescape(re.search(r'<pre id="probe">(.*?)</pre>', d).group(1)))
+# 120-character lines fit at 1366 and 1920 in every diff view; narrower, boxes scroll and rows still span them.
+for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
+    L = probe_of(d)["layout"]
+    bad = lambda key: [b["id"] for b in L["boxes"] if not b[key]]
+    expect(L["boxes"] and not bad("full"), f"at {name}px every row spans its file box's scrollable width: {bad('full')}")
+    expect(not bad("gutter"), f"at {name}px line numbers and the start of the code are in view: {bad('gutter')}")
+    if name != "900":
+        expect(not [b for b in L["boxes"] if b["scrolls"]], f"at {name}px no file box scrolls: {[b['id'] for b in L['boxes'] if b['scrolls']]}")
+        expect(max(b["longest"] for b in L["boxes"]) == 120, "the example has 120-character lines")
+    else:
+        expect([b for b in L["boxes"] if b["scrolls"]], "at 900px the 120-character lines scroll")
+L = probe_of(dom)["layout"]
+expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
     expect(f'id="book-{node}"' in dom, f"diagram has {node}")
 expect(re.search(r'class="book [a-z]+ off" id="book-B1"', dom), "unselected B1 is greyed in the diagram")
@@ -97,12 +123,12 @@ expect("Amounts in mmol" in whole("B1") and "Amounts in mmol" not in whole("C1")
        "C1's whole diff is against the merge of A2 and B1, so it leaves out B1's change")
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
-expect(len(re.findall(r'class="ribbon" fill="url\(#rg-A1-all\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
+expect(len(re.findall(r'class="ribbon" fill="url\(#rg-A1-all-\d\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
 expect('style="stop-color:var(--del)"' in a1 and 'style="stop-color:var(--add)"' in a1, "ribbons run from the removed red to the added green")
 expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")
-probe = json.loads(html.unescape(re.search(r'<pre id="probe">(.*?)</pre>', dom).group(1)))
+probe = probe_of(dom)
 c = probe["colours"]
 expect(c["movedFrom"] == c["removed"] != c["movedTo"] == c["added"], f"moved lines use the removed and added colours: {c}")
 unticked = {"box": False, "hidden": True, "off": True, "aria": "false"}
@@ -112,7 +138,9 @@ expect([{k: s[k] for k in ticked} for s in log] == [unticked, ticked, unticked, 
 expect(log[2]["focus"] == log[3]["focus"] == "book-A2", "a book keeps focus when toggled")
 r = probe["reveal"]
 expect(r["label"].endswith("· 13 hidden lines above") and r["load"]["hidden"] and not r["load"]["visible"] and r["load"]["expanded"] == "false", f"hidden lines are hidden at load: {r['load']}")
-entry = lambda old: 'banner = "</script><b>not markup</b>"' if old == 15 else f'entry_{old:02d} = "item {old:02d}"'
+entry = lambda old: {15: 'banner = "</script><b>not markup</b>"',
+                     12: 'entry_12 = "item 12, a line of exactly one hundred and twenty characters, the widest a line may be in this codebase!!!!"'
+                     }.get(old, f'entry_{old:02d} = "item {old:02d}"')
 expected = [[str(new - 1), str(new), "", entry(new - 1), f"A2-all-f0-x{new}"] for new in range(10, 23)]
 expect(r["opened"]["visible"] and r["opened"]["expanded"] == "true" and r["rows"] == expected, f"a click shows new lines 10-22 as old 9-21, in order: {r['opened']} {r['rows']}")
 expect(r["ownSame"], "the diff's own row ids do not change when hidden lines show")
@@ -120,10 +148,6 @@ expect(not r["closed"]["visible"] and r["closed"]["hidden"], "a second click hid
 expect(r["enter"]["visible"] and r["enter"]["focus"] and not r["space"]["visible"] and r["space"]["focus"], f"Enter and Space toggle, keeping focus: {r['enter']} {r['space']}")
 expect(not r["below"]["hidden"] and r["below"]["note"], "lines below the last hunk with a note in them show at load, with the note")
 expect(r["ribbonBefore"]["onRow"] and r["ribbonAfter"]["onRow"] and r["ribbonAfter"]["y"] > r["ribbonBefore"]["y"], f"the ribbon follows its rows when lines above them show: {r['ribbonBefore']} {r['ribbonAfter']}")
-w = probe["widths"]
-scrolling = {x["path"] for x in w if x["scrolls"]}
-expect({"lib/alpha.py", "pkg/zeta.py", "catalogue.py"} <= scrolling, f"long lines scroll in the paired and single layouts: {scrolling}")
-expect(all(x["full"] for x in w), f"every row spans its file box's scrollable width: {[x['path'] for x in w if not x['full']]}")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
