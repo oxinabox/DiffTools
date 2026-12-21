@@ -93,6 +93,7 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .row.m{box-shadow:inset 4px 0 0 var(--soft)}
 .row.m .s::after{content:"⇢"}
 .row.h{background:var(--paper);color:var(--soft);font-style:italic}
+.row pre.gap{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.row pre.gap:hover,.row pre.gap:focus-visible{color:var(--ink)}
 .row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px 'Crimson Pro',serif;cursor:pointer;opacity:0;justify-self:center}
 .row:hover button,.row button:focus-visible{opacity:1}
 @media(hover:none){.row button{opacity:.85}}
@@ -142,15 +143,31 @@ const sets=[];
 // ?order=original keeps git's file order in moved-code columns; check.sh uses it to measure what the greedy order saves.
 const ORIGINAL_ORDER=new URLSearchParams(location.search).get('order')==='original';
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
-const diffset=(id,text,notes=[])=>{
+// blobs: {path: blob id} of the files' new sides; their text in D.blobs fills in the lines git left out.
+const diffset=(id,text,notes=[],blobs={})=>{
  const files=parse(text),moves=findMoves(files);
  if(!files.length)return '<p class="empty">No file changes.</p>';
- const row=(f,fi,r,ri)=>{
+ // g: hidden lines this row toggles, shown `where` (above or below) it
+ const row=(f,fi,r,rid,ri,g,where)=>{
   const out=moves.find(m=>m.from[0]===fi&&m.from[1]===ri),inn=moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
-  `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${id}-f${fi}-r${ri}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
- const file=(f,fi)=>`<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${f.rows.map((r,ri)=>row(f,fi,r,ri)).join('')}</div></div>`;
+  `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${esc(r.t)}</pre>`)+
+  `<button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
+ // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
+ const file=(f,fi)=>{const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let end=0,off=0,html='';
+  // New lines a..b as context rows (old = new + off), hidden unless a note sits in them.
+  const gap=(a,b)=>{if(!lines||a>b)return null;const rows=Array.from({length:b-a+1},(_,i)=>row(f,fi,{k:' ',t:lines[a+i-1],o:a+i+off,n:a+i},`${p}-x${a+i}`)).join('');
+   const g={id:`${p}-g${a}`,n:b-a+1,open:rows.includes('class="note"')};g.html=`<div class="gaprows" id="${g.id}"${g.open?'':' hidden'}>${rows}</div>`;return g};
+  f.rows.forEach((r,ri)=>{let g=null;
+   if(r.k==='h'){// a zero-length side starts after its line, not on it
+    const h=r.t.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/),ol=+(h[2]??1),nl=+(h[4]??1),os=+h[1]+!ol,ns=+h[3]+!nl;
+    off=os-ns;g=gap(end+1,ns-1);end=ns+nl-1;off+=ol-nl}
+   html+=(g?g.html:'')+row(f,fi,r,`${p}-r${ri}`,ri,g,'above')});
+  const below=gap(end+1,lines?.length??0);
+  if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
+  return `<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${html}</div></div>`};
  // Greedy, to keep arrows short: rank file pairs by lines moved between them, and list each column's files in the
  // order of their highest-ranked pair, so the heaviest pairs sit side by side at the top. Unmoved files keep git's order above.
  const weight={};moves.forEach(m=>{const k=m.from[0]+' '+m.to[0];weight[k]=(weight[k]||0)+m.len});
@@ -167,11 +184,11 @@ document.getElementById('catalogue').innerHTML=D.nodes.map(n=>`<li class="paper 
 <div class="meta"><span class="state">${esc(n.state||'')}</span> <code>${esc(n.branch)}</code> <code>${short(n.tip)}</code> · ${n.commits.length} commit${n.commits.length===1?'':'s'}</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`).join('');
 
 document.getElementById('review').innerHTML=D.nodes.map(n=>{
- const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes),loose=notes.filter(x=>!x.shown);
+ const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)} · ${esc(n.state||'')}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
 <div class="node-body">${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
-<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="c-${n.id}-${c.sha.slice(0,12)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="c-${n.id}-${c.sha.slice(0,12)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
 <h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`}).join('');
 
 // Stack diagram: a column per depth, the base ref first; each branch a leather-bound book on a shelf.
@@ -232,6 +249,12 @@ const start=s=>{const sel=new Set(s.sel??D.selected);boxes.forEach(b=>b.checked=
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({sel:boxes.filter(b=>b.checked).map(b=>b.value),open:[...document.querySelectorAll('details[open]')].map(e=>e.id)}));
 hot?.ready?hot.ready(start):start(hot?.data??{});
+
+// A hunk header (or the row after the last hunk) shows or hides the unchanged lines git left out there.
+const reveal=g=>{const w=document.getElementById(g.getAttribute('aria-controls'));w.hidden=!w.hidden;g.setAttribute('aria-expanded',!w.hidden);draw()};
+const review=document.getElementById('review');
+review.addEventListener('click',e=>{const g=e.target.closest('pre.gap');if(g)reveal(g)});
+review.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target.matches('pre.gap')){e.preventDefault();reveal(e.target)}});
 
 const cm=window.claude?.use?.('comments');
 document.getElementById('review').addEventListener('click',async e=>{
