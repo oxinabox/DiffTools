@@ -6,6 +6,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keys-"));
 const chrome = spawn(process.env.CHROMIUM || "chromium", ["--headless", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
 // Chromium's helper processes keep writing into the profile after the main one exits: kill the whole group, then remove the profile (best effort).
 const done = code => { try { process.kill(-chrome.pid); } catch {} setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} process.exit(code); }, 300); };
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => done(130));  // chromium is detached, so Ctrl-C would not reach it
 setTimeout(() => { console.error("AntiqueSteps check failed: keys.js timed out"); done(1); }, 60000);
 
 let buffered = "";
@@ -20,14 +21,15 @@ chrome.stderr.on("data", async chunk => {
 async function run(url) {
   const ws = new WebSocket(url), pending = new Map(); let next = 0;
   await new Promise(r => ws.addEventListener("open", r));
-  ws.addEventListener("message", ({ data }) => { const m = JSON.parse(data); pending.get(m.id)?.(m); });
+  let loaded; const onLoad = new Promise(r => loaded = r);
+  ws.addEventListener("message", ({ data }) => { const m = JSON.parse(data); pending.get(m.id)?.(m); if (m.method === "Page.loadEventFired") loaded(); });
   const send = (method, params = {}, sessionId) => new Promise(r => { const id = ++next; pending.set(id, r); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   const { result: { targetId } } = await send("Target.createTarget", { url: "about:blank" });
   const { result: { sessionId } } = await send("Target.attachToTarget", { targetId, flatten: true });
   const cmd = (method, params) => send(method, params, sessionId);
   await cmd("Page.enable");
   await cmd("Page.navigate", { url: "file://" + path.resolve(process.argv[2]) });
-  await new Promise(r => setTimeout(r, 1500));
+  await onLoad;  // the page script is inline, so it has run by the load event
   const read = async () => (await cmd("Runtime.evaluate", { expression: `JSON.stringify({ focus: document.activeElement.id, pressed: [...document.querySelectorAll('#diagram [aria-pressed=true]')].map(b => b.id), sections: [...document.querySelectorAll('section.node')].map(s => s.id) })`, returnByValue: true })).result.result.value;
   const key = async (k, code, vk, text) => { for (const type of ["keyDown", "keyUp"]) await cmd("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" && text ? { text } : {}) }); return JSON.parse(await read()); };
   const tab = () => key("Tab", "Tab", 9), space = () => key(" ", "Space", 32, " "), enter = () => key("Enter", "Enter", 13, "\r");
