@@ -55,6 +55,9 @@ expect(re.search(r'id="node-B1"[^>]*hidden', dom) and not re.search(r'id="node-A
 a1, c1 = section("A1"), section("C1")
 expect(a1.count('<details id="c-A1-') == 3, "A1 groups its three commits")
 expect(c1.count('<details id="c-C1-') == 2, "C1 groups its merge and its own commit, not A2's or B1's")
+whole = lambda node: section(node).split(f'id="{node}-all"')[1]
+expect("Amounts in mmol" in whole("B1") and "Amounts in mmol" not in whole("C1") and "example.py" in whole("C1"),
+       "C1's whole diff is against the merge of A2 and B1, so it leaves out B1's change")
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
 expect(len(re.findall(r'class="ribbon" fill="url\(#rg-A1-all\)"', a1)) == 3, "A1's three moves are drawn as ribbons")

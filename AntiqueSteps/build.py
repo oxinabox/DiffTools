@@ -33,6 +33,18 @@ def parseable(diff, where):
     return diff
 
 
+def merged_tree(repo, branches):
+    """The tree a merge of `branches` would have, conflict markers included; merged two at a time."""
+    tree = branches[0]
+    for i, branch in enumerate(branches[1:], 1):
+        base = git(repo, "merge-base", branch, *branches[:i]).strip()
+        run = subprocess.run(["git", "-C", repo, "merge-tree", "--write-tree", f"--merge-base={base}", tree, branch], capture_output=True, text=True)
+        if run.returncode not in (0, 1):  # 1 means conflicts; the tree is still written
+            raise SystemExit(f"git merge-tree --write-tree failed for {branches} (needs git 2.42+): {run.stderr.strip()}")
+        tree = run.stdout.split("\n", 1)[0]
+    return tree
+
+
 def commits(repo, node_id, branch, bases):
     log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
     found = []
@@ -61,11 +73,12 @@ def build(stack_path, out_path, notes_path=None, selected=None):
             raise SystemExit(f"node {n['id']}: branch {n['branch']!r} must not start with '-'")
         if unknown := set(n.get("parents", [])) - nodes.keys():
             raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
-        # a node with several parents (a merge) diffs against its first parent
+        # a node with several parents (a merge) diffs against the merge of their branches
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
-        n["base"] = bases[0]
+        n["base"] = " + ".join(bases)
         n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
-        n["diff"] = parseable(git(repo, "diff", "--no-color", f"{bases[0]}...{n['branch']}"), f"node {n['id']}")
+        span = [merged_tree(repo, bases), n["branch"]] if len(bases) > 1 else [f"{bases[0]}...{n['branch']}"]
+        n["diff"] = parseable(git(repo, "diff", "--no-color", *span), f"node {n['id']}")
         n["commits"] = commits(repo, n["id"], n["branch"], bases)
     if unknown := set(selected or []) - nodes.keys():
         raise SystemExit(f"--nodes has unknown ids {unknown}")

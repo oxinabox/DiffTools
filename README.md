@@ -18,7 +18,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 - A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the template).
 - The page has an old-library look: wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment.
-- Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch; the selection survives republishing.
+- Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch (or the merge of their parents); the selection survives republishing.
 - Clicking a node's book in the diagram, or pressing Space or Enter on it, toggles its tick box.
 - Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It reuses BrightFlow's diff parser and move finder.
 - Files that code moves between are ordered greedily, heaviest pairs side by side, to keep the move arrows short.
