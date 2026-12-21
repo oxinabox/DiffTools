@@ -264,6 +264,16 @@ def crossings(d):
 for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5)]:
     count, bad = crossings(d)
     expect(count == books and not bad, f"in {name}, no edge crosses one of its {count} books or the base: {bad}")
+# Code text (--ink) on every row tint, light and dark, has at least 4.5:1 contrast (WCAG), read from the CSS tokens.
+token = lambda name: re.search(rf"--{name}:light-dark\((#\w{{6}}),(#\w{{6}})\)", built).groups()
+def luminance(hex_colour):
+    c = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+ratio = lambda a, b: (max(luminance(a), luminance(b)) + .05) / (min(luminance(a), luminance(b)) + .05)
+low = [(t, theme, round(ratio(token("ink")[theme], token(t)[theme]), 2)) for t in ["add", "del", "add-strong", "del-strong"] for theme in (0, 1)
+       if ratio(token("ink")[theme], token(t)[theme]) < 4.5]
+expect(not low, f"code text on the row tints has 4.5:1 contrast in light (0) and dark (1): {low}")
 # The page loads nothing from the network: no remote link, script, image, @import or url() outside the diff data.
 page = re.sub(r'<script type="application/json" id="data">.*?</script>', "", built, flags=re.S)
 remote = re.findall(r'<(?:link|script|img)\b[^>]*(?:href|src)=["\']?https?:[^>]*>|@import[^;]*|url\(\s*["\']?https?:[^)]*\)', page, re.I)
