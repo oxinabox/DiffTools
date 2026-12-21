@@ -5,17 +5,17 @@ description: Use when a user wants to review a stack of git branches (each branc
 
 # AntiqueSteps
 
-One page for a stack of branches: a diagram of the stack, a tick box per branch, and for each ticked branch its own commits and its whole diff against its parent branch.
+One page for a stack of branches: a diagram of the stack whose books (one per branch, carrying its title, state and summary) pick the branch to read, and for that one branch its own commits and its whole diff against its parent branch.
 
 Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it, not BrightFlow's folder (`shared/diff.js` replaced reading `../BrightFlow/page.html`). Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
 | File | Use |
 |---|---|
 | `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` and `js/`. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights |
-| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state |
+| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node) |
 | `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json` and `notes.json` |
-| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, contrast, no network, Linguist, syntax) |
-| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium; run after any change to this folder or `../shared/` |
+| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, contrast, no network, Linguist, syntax) |
+| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools); run after any change to this folder or `../shared/` |
 
 ## 1. Describe the stack
 
@@ -33,7 +33,7 @@ Write `stack.json` anywhere; keep it outside this folder when it describes a rea
 - `id`: ASCII letters, digits and hyphens, unique. It prefixes every line's element id, so keep it stable.
 - `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
 - Parents must not form a cycle (a node its own ancestor); build.py refuses one and names the nodes on it.
-- A node with no `branch` is a pending step: drawn in the diagram as an outlined "pending" book, with no tick box, commits or diff. Its parents may be pending; a node with a branch may not have a pending parent.
+- A node with no `branch` is a pending step: drawn in the diagram as an outlined "pending" book that cannot be selected, with no commits or diff. Its parents may be pending; a node with a branch may not have a pending parent.
 - `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
 - A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff PARENT...BRANCH`; a node with several parents diffs against the tree `git merge-tree --write-tree` makes from their branches (conflict markers included), so it shows only what the node adds. Needs git 2.42+.
 - Each commit's diff is against its first parent, so a merge commit shows what it brought in.
@@ -50,16 +50,16 @@ Optional `notes.json`, plain text, shown as pinned notes under their lines in th
 ## 2. Build
 
 ```bash
-python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
+python3 build.py stack.json index.html [--notes notes.json] [--node A1]
 ```
 
 The page is self-contained: local fonts only (a Palatino-style serif stack), no network requests.
 
 build.py runs no external diff or textconv commands: diffs use `--no-ext-diff --no-textconv`.
 
-`--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
+`--node` names the one node the page shows when it opens (a node with a branch; the default is the first one). A comma list is refused: the page shows one node at a time. Readers pick another by pressing its book (a click, or Space or Enter); the page keeps their choice and their open commits across republishes, and falls back to `--node`'s node if the saved one is gone. Only the shown node is built into the page, so switching rebuilds it: its open commits are kept, but hunks and generated files a reader expanded fold again.
 
-Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself. The diagram puts each node one column right of its furthest parent; an edge that skips columns runs along a lane below the books.
+Books are buttons grouped in the diagram (`aria-pressed` is true on the selected one), laid over an SVG of the edges; a pending step is a plain box. A book clips a long title, summary or state to its box (whole in its tooltip, and in the node's header below). The diagram puts each node one column right of its furthest parent; an edge that skips columns runs along a lane below the books.
 
 The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open. Binary files and submodules (shown as their `Subproject commit` lines) have no text embedded and nothing to expand.
 

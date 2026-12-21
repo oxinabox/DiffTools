@@ -2,8 +2,8 @@
 # Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
-# click-to-toggle on the diagram, the hot snapshot, hidden lines, pending steps, and that 120-character lines fit at 1366px
-# and 1920px wide.
+# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot, hidden lines, pending steps, that
+# book text fits its book, and that 120-character lines fit at 1366px and 1920px wide.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
