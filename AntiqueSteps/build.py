@@ -142,8 +142,13 @@ def highlight(path, text):
         return ""
     if isinstance(lexer, pygments.lexers.TextLexer):
         return ""
+    try:
+        tokens = list(lexer.get_tokens(text))
+    except Exception as error:  # a lexer bug costs this file its colours, not the build
+        print(f"build.py: {path} is shown plain, as its lexer failed: {error!r}", file=sys.stderr)
+        return ""
     lines, runs = [], []
-    for token, value in lexer.get_tokens(text):
+    for token, value in tokens:
         letter = next((letter for kind, letter in SYNTAX if token in kind), ".")
         for i, part in enumerate(value.split("\n")):
             if i:
