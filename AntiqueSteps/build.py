@@ -85,7 +85,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     nodes = {n["id"]: n for n in stack["nodes"]}
     if len(nodes) < len(stack["nodes"]):
         raise SystemExit("node ids must be unique")
-    blobs = {}
+    # every node is checked before any git call, as a node's bases come from its parents' branches
     for n in stack["nodes"]:
         if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
             raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
@@ -93,6 +93,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
             raise SystemExit(f"node {n['id']}: branch {n['branch']!r} must not start with '-'")
         if unknown := set(n.get("parents", [])) - nodes.keys():
             raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
+    blobs = {}
+    for n in stack["nodes"]:
         # a node with several parents (a merge) diffs against the merge of their branches
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
         n["base"] = " + ".join(bases)
