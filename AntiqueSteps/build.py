@@ -98,6 +98,8 @@ def diff(repo, blobs, where, old_side, new_side):
             sources[path] = line.split(" from ", 1)[1]  # the old side's path, whose lexer its rows need
         elif line.startswith("deleted file mode ") and path:
             deleted.add(path)  # from the header: a pure rename or mode change has no index line, so all-zero ids
+        elif line.startswith("new file mode ") and path:
+            deleted.discard(path)  # a type change (symlink to file) is a deleted section then a new one for one path
         if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
             binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
     attribute = {**generated_by_attribute(repo, new_side, [path for path in sides if path not in deleted]),

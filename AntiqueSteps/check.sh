@@ -61,13 +61,14 @@ PY
 
 # R renames tables.gen.txt, unchanged, to tables.out, which only R's .gitattributes marks generated; adds the same
 # bytes as same.dyad, highlighted, and as same.kryptonite, an unknown extension, so plain; and renames glow.dyad to
-# glow.kryptonite with a line changed, so its removed row is highlighted as Dyad and its added row is plain.
-git -C "$tmp" init -q -b main renames && echo '*.gen.txt linguist-generated' >"$tmp/renames/.gitattributes" && echo kryptonite >"$tmp/renames/tables.gen.txt"
+# glow.kryptonite with a line changed, so its removed row is highlighted as Dyad and its added row is plain; and turns
+# the symlink link.txt into a regular file that R's .gitattributes marks generated, which keeps its rows.
+git -C "$tmp" init -q -b main renames && echo '*.gen.txt linguist-generated' >"$tmp/renames/.gitattributes" && echo kryptonite >"$tmp/renames/tables.gen.txt" && ln -s tables.gen.txt "$tmp/renames/link.txt"
 printf '%s\n' '# How brightly kryptonite glows, and in what colour.' 'component Glow' '  # the brightness, from 0 to 10' \
     '  parameter level::Real = 1' '  # the colour, green unless set' '  parameter colour::String = "green"' 'end' >"$tmp/renames/glow.dyad"
 git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm base && git -C "$tmp/renames" checkout -qb r && git -C "$tmp/renames" mv tables.gen.txt tables.out
 git -C "$tmp/renames" mv glow.dyad glow.kryptonite && sed -i 's/= 1/= 2/' "$tmp/renames/glow.kryptonite"
-echo '*.out linguist-generated' >"$tmp/renames/.gitattributes" && printf '%s\n' '# glow' 'component Glow' 'end' | tee "$tmp/renames/same.dyad" >"$tmp/renames/same.kryptonite"
+rm "$tmp/renames/link.txt" && echo unobtainium >"$tmp/renames/link.txt" && printf '%s\n' '*.out linguist-generated' 'link.txt linguist-generated' >"$tmp/renames/.gitattributes" && printf '%s\n' '# glow' 'component Glow' 'end' | tee "$tmp/renames/same.dyad" >"$tmp/renames/same.kryptonite"
 git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm rename
 echo '{"repo": "renames", "main": "main", "nodes": [{"id": "R", "branch": "r"}]}' >"$tmp/renames.json"
 python3 build.py "$tmp/renames.json" "$tmp/renames.html"
@@ -76,7 +77,8 @@ python3 - "$tmp/renames-dom.html" <<'PY'
 import json, re, sys
 dom = open(sys.argv[1]).read()
 r = json.loads(re.search(r'id="data">(.*?)</script>', dom, re.S).group(1))["nodes"][0]
-assert r["generated"] == r["commits"][0]["generated"] == ["tables.out"], f"AntiqueSteps check failed: a rename into a generated path: {r['generated']}"
+assert sorted(r["generated"]) == sorted(r["commits"][0]["generated"]) == ["link.txt", "tables.out"] and "\n+unobtainium\n" in r["diff"], \
+    f"AntiqueSteps check failed: a rename into a generated path, and a symlink turned generated file: {r['generated']}"
 box = lambda path: re.search(rf'<div class="file"><h4>{path}<[\s\S]*?(?=<div class="file">|$)', dom.split('id="R-all"')[1]).group(0)
 classes = {path: sorted(set(re.findall(r'class="t-(.)"', box(path)))) for path in ["same.dyad", "same.kryptonite"]}
 assert classes == {"same.dyad": ["c", "k"], "same.kryptonite": []}, f"AntiqueSteps check failed: syntax of the same bytes under two extensions: {classes}"
