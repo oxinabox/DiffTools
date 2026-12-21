@@ -331,23 +331,8 @@ g = probe["generated"]
 expect(g["load"] == {"hidden": True, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
        and not g["opened"]["hidden"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
        and g["rows"][-1] == 'banner = "</script><b>tables raw</b>"', f"the button shows and hides a generated file's diff: {g}")
-# Changed words in A2's words.py: (a) a tail added, (b) a middle word, (c) equal runs of 3, (d) runs of 2 and 3 paired by
-# similarity, (e) a rewrite under the 30% guard, (f) markup in the text, a whitespace-only change, (g) a line over 400 tokens.
-big = "big = [" + "1, " * 150
-expected = [("d", "tail = 1.28", []), ("a", "tail = 1.28,  # mmol/L", [",  # mmol/L"]),
-            ("d", 'colour = "red kryptonite glow"', ["red"]), ("a", 'colour = "green kryptonite glow"', ["green"]),
-            ("d", "alpha = 1", ["1"]), ("d", "beta = 2", ["2"]), ("d", "gamma = 3", ["3"]),
-            ("a", "alpha = 10", ["10"]), ("a", "beta = 20", ["20"]), ("a", "gamma = 30", ["30"]),
-            ("d", "def unobtainium_hum(level):", []), ("d", "    return level / 4.0", ["4.0"]),
-            ("a", "def unobtainium_hum(level, scale):", [", scale"]), ("a", "    # a new comment line", []), ("a", "    return level / scale", ["scale"]),
-            ("d", "speed = fast(kryptonite)", []), ("a", "return [x for x in unobtainium_list if x.glows]", []),
-            ("d", 'label = "<b>&amp; old</b>"', ["old"]), ("a", 'label = "<b>&amp; new</b>"', ["new"]),
-            ("d", "x = 1", [" "]), ("a", "x  = 1", ["  "]), ("d", big + "0]", []), ("a", big + "1]", []),
-            ("d", 'emoji = "😁"', ["😁"]), ("a", 'emoji = "😂"', ["😂"])]
+# Changed words in A2's words.py: the spans are unit-tested (line.test.js); here, what the page does with them.
 words = probe["words"]
-got = [(w["sign"], w["text"], [s[0] for s in w["spans"]]) for w in words]
-expect(got == expected, "changed words are exactly the expected spans, and each row's text is unchanged:\n" +
-       "\n".join(f"{g} != {e}" for g, e in zip(got, expected) if g != e))
 expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30, 32, 33]],
        f"row ids are unchanged: {[w['id'] for w in words]}")
 strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
@@ -373,23 +358,10 @@ expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of 
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
-# No edge in the diagram runs through a book or the base plaque (touching an edge of one is fine).
-def crossings(d):
-    boxes = [tuple(map(float, b)) for b in re.findall(r'<rect (?:class="cover" )?x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[45]">', d)]
-    bad = []
-    for path in re.findall(r'<path class="edge" d="(M[\d.][^"]*)"', d):
-        pts = []
-        for cmd, v in re.findall(r"([MHV])([\d.]+(?: [\d.]+)?)", path):
-            pts.append(tuple(map(float, v.split())) if cmd == "M" else (float(v), pts[-1][1]) if cmd == "H" else (pts[-1][0], float(v)))
-        bad += [path for (x1, y1), (x2, y2) in zip(pts, pts[1:]) for bx, by, bw, bh in boxes
-                if max(x1, x2) > bx and min(x1, x2) < bx + bw and max(y1, y2) > by and min(y1, y2) < by + bh]
-    return len(boxes), bad
-covers = re.findall(r'<rect class="cover" x="([^"$]*)" y="([^"$]*)"', proto)
-expect(len(covers) == 3 and len({x for x, _ in covers}) == 3 and all(re.fullmatch(r"[\d.]+", v) for c in covers for v in c),
-       f"ids toString, constructor and hasOwnProperty each get a book in its own column: {covers}")
-for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5), ("proto-stack.json", proto, 4)]:
-    count, bad = crossings(d)
-    expect(count == books and not bad, f"in {name}, no edge crosses one of its {count} books or the base: {bad}")
+# The stacks with a skipping edge and with node ids like toString still draw a book each (their layout is unit-tested in stack.test.js).
+for name, d, books in [("skip-stack.json", skip, 4), ("proto-stack.json", proto, 3)]:
+    drawn = len(re.findall(r'<rect class="cover" x="[\d.]+"', d))
+    expect(drawn == books, f"{name} draws {books} books: {drawn}")
 # Code text (--ink) and each syntax colour on every row tint, light and dark, has at least 4.5:1 contrast (WCAG), read from the CSS tokens.
 token = lambda name: re.search(rf"--{name}:light-dark\((#\w{{6}}),(#\w{{6}})\)", built).groups()
 def luminance(hex_colour):

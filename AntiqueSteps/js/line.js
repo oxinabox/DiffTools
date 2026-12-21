@@ -1,3 +1,5 @@
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short=s=>s.slice(0,9);
 // Changed words. Tokens are words, whitespace runs and single other characters; L[i][j] is the LCS length of x[i..] and y[j..].
 const toks=s=>s.match(/\w+|\s+|[^\w\s]/gu)??[];// u: a character outside the BMP is one token, not two halves
 const lcs=(x,y)=>{const L=Array.from({length:x.length+1},()=>new Uint16Array(y.length+1));
@@ -23,9 +25,6 @@ const markWords=f=>{for(let i=0;i<f.rows.length;){if(f.rows[i].k!=='-'){i++;cont
  i=e}};
 // A row's code: syntax spans from build.py's runs (a class letter and a length per run; '.' is plain), and over them the
 // changed-word marks (ranges), each mark wrapping the syntax spans inside it. Runs that do not add up to the line are ignored.
-const synLines=Object.create(null);
-const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
- return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
 const code=(t,runs,marks=[])=>{let seg=[],at=0;
  for(const [,c,n] of (runs??'').matchAll(/([a-z.])(\d+)/g)){seg.push([at,at+ +n,c]);at+=+n}
  if(at!==t.length)seg=[[0,t.length,'.']];
