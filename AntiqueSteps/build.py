@@ -31,6 +31,28 @@ except ImportError:
     pygments = None
 
 HERE = Path(__file__).parent
+# Explicit lists, never a glob: the order is the cascade for CSS.
+CSS = [HERE / "css" / name for name in ("base.css", "diagram.css", "review.css")]
+
+
+def modules(paths, closing):
+    """The files' text, joined as written. A file that holds `closing` (a regex for what ends the element) would end the
+    page's <style> early, so it is refused."""
+    texts = [path.read_text() for path in paths]
+    for path, text in zip(paths, texts):
+        if re.search(closing, text):
+            raise SystemExit(f"{path} holds {re.search(closing, text).group(0)!r}, which would end its element early")
+    return "".join(texts)
+
+
+def assemble(data, css=CSS):
+    """The page: skeleton, CSS modules, the shared diff parser and the data."""
+    # modules go in first, so a placeholder-like string in the title or the data is not replaced
+    page = (HERE / "page.html").read_text().replace("/*DIFF*/", (HERE.parent / "shared" / "diff.js").read_text())
+    page = page.replace("/*CSS*/", modules(css, r"(?i)</style"))
+    page = page.replace("<!--TITLE-->", html.escape(data["title"]))
+    # escaping < keeps any diff or file text from closing the script element
+    return page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
 
 
 def git(repo, *args):
@@ -248,12 +270,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
                 # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
                 if blob not in data["syntax"].setdefault(path, {}):
                     data["syntax"][path][blob] = highlight(path, blobs[blob] if blob in blobs else git(repo, "cat-file", "blob", blob))
-    # the shared diff parser goes in first, so a placeholder-like string in the title is not replaced
-    page = (HERE / "page.html").read_text().replace("/*DIFF*/", (HERE.parent / "shared" / "diff.js").read_text())
-    page = page.replace("<!--TITLE-->", html.escape(data["title"]))
-    # escaping < keeps any diff or file text from closing the script element
-    page = page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
-    Path(out_path).write_text(page)
+    Path(out_path).write_text(assemble(data))
 
 
 if __name__ == "__main__":
