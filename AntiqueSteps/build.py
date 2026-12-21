@@ -86,18 +86,19 @@ def diff(repo, blobs, where, old_side, new_side):
     The new side's .gitattributes decide what is generated, or the old side's for a deleted file."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
-    sides, binary, path = {}, set(), None  # binary also holds submodules: neither has text lines
+    sides, binary, deleted, path = {}, set(), set(), None  # binary also holds submodules: neither has text lines
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path = line.split(" b/", 1)[1]
             sides[path] = ("0", "0")
         elif line.startswith("index ") and path:
             sides[path] = tuple(line.split()[1].split(".."))
+        elif line.startswith("deleted file mode ") and path:
+            deleted.add(path)  # from the header: a pure rename or mode change has no index line, so all-zero ids
         if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
             binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
-    deleted = [path for path, (old, new) in sides.items() if not new.strip("0")]
     attribute = {**generated_by_attribute(repo, new_side, [path for path in sides if path not in deleted]),
-                 **generated_by_attribute(repo, old_side, deleted)}
+                 **generated_by_attribute(repo, old_side, list(deleted))}
     files, olds, generated = {}, {}, []
     for path, (old, new) in sides.items():
         # all zeros: no such side, so a deleted file's markers are read from its old side
@@ -113,7 +114,7 @@ def diff(repo, blobs, where, old_side, new_side):
                 olds[path] = old
     # a deleted generated file keeps only its header lines: the page shows its name, and none of its lines
     text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
-                   and section.split("\n", 1)[0].split(" b/", 1)[1] in set(generated) & set(deleted) else section
+                   and section.split("\n", 1)[0].split(" b/", 1)[1] in deleted.intersection(generated) else section
                    for section in re.split(r"(?m)^(?=diff --git )", text))
     return text, files, olds, generated
 

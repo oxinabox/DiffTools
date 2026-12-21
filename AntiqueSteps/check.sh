@@ -59,6 +59,22 @@ m = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), 
 assert m["diff"] == "" and len(m["commits"]) == 1, f"AntiqueSteps check failed: M against the merge of X, Y and Z: {m['diff']!r}"
 PY
 
+# R renames tables.gen.txt, unchanged, to tables.out, which only R's .gitattributes marks generated; and adds the same
+# bytes as same.dyad, highlighted, and as same.kryptonite, an unknown extension, so plain.
+git -C "$tmp" init -q -b main renames && echo '*.gen.txt linguist-generated' >"$tmp/renames/.gitattributes" && echo kryptonite >"$tmp/renames/tables.gen.txt"
+git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm base && git -C "$tmp/renames" checkout -qb r && git -C "$tmp/renames" mv tables.gen.txt tables.out
+echo '*.out linguist-generated' >"$tmp/renames/.gitattributes" && printf '%s\n' '# glow' 'component Glow' 'end' | tee "$tmp/renames/same.dyad" >"$tmp/renames/same.kryptonite"
+git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm rename
+echo '{"repo": "renames", "main": "main", "nodes": [{"id": "R", "branch": "r"}]}' >"$tmp/renames.json"
+python3 build.py "$tmp/renames.json" "$tmp/renames.html"
+"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/renames.html" 2>/dev/null >"$tmp/renames-dom.html"
+python3 - "$tmp/renames-dom.html" <<'PY'
+import json, re, sys
+dom = open(sys.argv[1]).read()
+r = json.loads(re.search(r'id="data">(.*?)</script>', dom, re.S).group(1))["nodes"][0]
+assert r["generated"] == r["commits"][0]["generated"] == ["tables.out"], f"AntiqueSteps check failed: a rename into a generated path: {r['generated']}"
+PY
+
 # A partial clone with no blobs. Q adds a .gitattributes marking out.txt generated; P then changes out.txt. P comes first,
 # so its diffs are built before anything has fetched that .gitattributes (git diff fetches only the changed files and,
 # in a bare repo, HEAD's attributes): the build must fetch it rather than read it as missing. Once the remote is gone,
