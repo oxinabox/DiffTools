@@ -150,8 +150,8 @@ document.getElementById('title').textContent=D.title;document.getElementById('in
 const cls={'+':'a','-':'d',' ':'',h:'h'},sign={'+':'+','-':'−',' ':'',h:''};
 const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.text)}</aside>`;
 const sets=[];
-// Changed words. Tokens are words, whitespace runs and single punctuation; L[i][j] is the LCS length of x[i..] and y[j..].
-const toks=s=>s.match(/\w+|\s+|[^\w\s]/g)??[];
+// Changed words. Tokens are words, whitespace runs and single other characters; L[i][j] is the LCS length of x[i..] and y[j..].
+const toks=s=>s.match(/\w+|\s+|[^\w\s]/gu)??[];// u: a character outside the BMP is one token, not two halves
 const lcs=(x,y)=>{const L=Array.from({length:x.length+1},()=>new Uint16Array(y.length+1));
  for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);return L};
 const sim=(a,b)=>{const x=toks(a),y=toks(b);return x.length>400||y.length>400?0:lcs(x,y)[0][0]/Math.max(x.length,y.length,1)};
