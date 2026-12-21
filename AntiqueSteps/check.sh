@@ -55,7 +55,10 @@ const ribbonOnRow = () => { const box = $("A1-all").getBoundingClientRect(), y =
 reveal.ribbonBefore = ribbonOnRow();
 $("A1-all-f1-r0").querySelector("pre.gap").dispatchEvent(new MouseEvent("click", { bubbles: true }));
 reveal.ribbonAfter = ribbonOnRow();
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal }); document.body.append(pre);
+// Every shown row spans its file box's full scrollable width, so tints reach the edge when a long line scrolls.
+const widths = [...document.querySelectorAll("#A1-all .code, #A2-all .code")].map(c => ({ path: c.previousElementSibling.firstChild.textContent,
+  scrolls: c.scrollWidth > c.clientWidth, full: [...c.querySelectorAll(".row")].filter(r => r.offsetParent).every(r => r.offsetWidth === c.scrollWidth) }));
+const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, widths }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --window-size=1400,1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$1" 2>/dev/null; }
@@ -104,6 +107,10 @@ expect(not r["closed"]["visible"] and r["closed"]["hidden"], "a second click hid
 expect(r["enter"]["visible"] and r["enter"]["focus"] and not r["space"]["visible"] and r["space"]["focus"], f"Enter and Space toggle, keeping focus: {r['enter']} {r['space']}")
 expect(not r["below"]["hidden"] and r["below"]["note"], "lines below the last hunk with a note in them show at load, with the note")
 expect(r["ribbonBefore"]["onRow"] and r["ribbonAfter"]["onRow"] and r["ribbonAfter"]["y"] > r["ribbonBefore"]["y"], f"the ribbon follows its rows when lines above them show: {r['ribbonBefore']} {r['ribbonAfter']}")
+w = probe["widths"]
+scrolling = {x["path"] for x in w if x["scrolls"]}
+expect({"lib/alpha.py", "pkg/zeta.py", "catalogue.py"} <= scrolling, f"long lines scroll in the paired and single layouts: {scrolling}")
+expect(all(x["full"] for x in w), f"every row spans its file box's scrollable width: {[x['path'] for x in w if not x['full']]}")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
