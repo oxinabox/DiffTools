@@ -21,7 +21,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch (or the merge of their parents); the selection survives republishing.
 - Clicking a node's book in the diagram, or pressing Space or Enter on it, toggles its tick box.
 - A node with no branch yet is a pending step: it shows in the diagram as an outlined book, with no code to review.
-- Generated files, by `.gitattributes` `linguist-generated` or GitHub Linguist's rules, are folded behind a button and left out of move detection.
+- Generated files, by `.gitattributes` `linguist-generated` or rules ported from GitHub Linguist (MIT, see `AntiqueSteps/LICENSE-linguist`), are folded behind a button and left out of move detection.
 - In a changed line, the words that changed are a darker red or green, underlined.
 - Clicking a `@@` hunk header shows the unchanged lines git left out above it, read from the file text embedded in the page.
 - Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It reuses BrightFlow's diff parser and move finder.
