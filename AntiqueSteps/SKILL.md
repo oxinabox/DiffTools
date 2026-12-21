@@ -56,7 +56,7 @@ build.py reads the repo but never runs commands from its config: diffs use `--no
 
 Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself.
 
-The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open.
+The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open. Binary files and submodules (shown as their `Subproject commit` lines) have no text embedded and nothing to expand.
 
 Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and a red-to-green ribbon runs through a gutter on the left from the old lines to the new ones.
 
