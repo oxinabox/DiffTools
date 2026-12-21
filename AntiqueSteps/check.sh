@@ -45,6 +45,20 @@ else
     echo "AntiqueSteps check: SKIPPED the SHA-256 case, as this git cannot make SHA-256 repos" >&2
 fi
 
+# Three parents: X, Y and Z each add a file; M is their octopus merge, so its tree is the merge of the three and its
+# whole diff against that merge is empty.
+git -C "$tmp" init -q -b main octopus && git -C "$tmp/octopus" commit -q --allow-empty -m base
+for b in x y z; do git -C "$tmp/octopus" checkout -q -b $b main && echo $b >"$tmp/octopus/$b.txt" && git -C "$tmp/octopus" add -A && git -C "$tmp/octopus" commit -qm $b; done
+git -C "$tmp/octopus" checkout -q -b m x && git -C "$tmp/octopus" merge -q y z -m octopus
+echo '{"repo": "octopus", "main": "main", "nodes": [{"id": "X", "branch": "x"}, {"id": "Y", "branch": "y"}, {"id": "Z", "branch": "z"},
+  {"id": "M", "branch": "m", "parents": ["X", "Y", "Z"]}]}' >"$tmp/octopus.json"
+python3 build.py "$tmp/octopus.json" "$tmp/octopus.html"
+python3 - "$tmp/octopus.html" <<'PY'
+import json, re, sys
+m = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][3]
+assert m["diff"] == "" and len(m["commits"]) == 1, f"AntiqueSteps check failed: M against the merge of X, Y and Z: {m['diff']!r}"
+PY
+
 # A partial clone with no blobs. Q adds a .gitattributes marking out.txt generated; P then changes out.txt. P comes first,
 # so its diffs are built before anything has fetched that .gitattributes (git diff fetches only the changed files and,
 # in a bare repo, HEAD's attributes): the build must fetch it rather than read it as missing. Once the remote is gone,

@@ -95,13 +95,18 @@ def diff(repo, blobs, where, source, *span):
 
 def merged_tree(repo, branches):
     """The tree a merge of `branches` would have, conflict markers included; merged two at a time."""
-    tree = branches[0]
+    merged = branches[0]
     for i, branch in enumerate(branches[1:], 1):
         base = git(repo, "merge-base", branch, *branches[:i]).strip()
-        run = subprocess.run(["git", "-C", repo, "merge-tree", "--write-tree", f"--merge-base={base}", tree, branch], capture_output=True, text=True)
-        if run.returncode not in (0, 1):  # 1 means conflicts; the tree is still written
-            raise SystemExit(f"git merge-tree --write-tree failed for {branches} (needs git 2.42+): {run.stderr.strip()}")
+        run = subprocess.run(["git", "-C", repo, "merge-tree", "--write-tree", f"--merge-base={base}", merged, branch], capture_output=True, text=True)
         tree = run.stdout.split("\n", 1)[0]
+        # 1 means conflicts, with the tree still written; anything else, or no tree, is a failure
+        if run.returncode not in (0, 1) or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", tree):
+            raise SystemExit(f"git merge-tree --write-tree failed for {branches} (needs git 2.42+): {run.stderr.strip()}")
+        # merge-tree takes commits, not trees, so a third parent merges into a commit holding the first two's tree
+        if i + 1 < len(branches):
+            merged = git(repo, "-c", "user.name=AntiqueSteps", "-c", "user.email=antiquesteps@invalid", "commit-tree", "--no-gpg-sign", tree,
+                         *[a for b in branches[:i + 1] for a in ("-p", b)], "-m", "AntiqueSteps merge").strip()
     return tree
 
 
