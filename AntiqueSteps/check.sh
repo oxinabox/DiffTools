@@ -49,7 +49,7 @@ fi
 # whole diff against that merge is empty.
 git -C "$tmp" init -q -b main octopus && git -C "$tmp/octopus" commit -q --allow-empty -m base
 for b in x y z; do git -C "$tmp/octopus" checkout -q -b $b main && echo $b >"$tmp/octopus/$b.txt" && git -C "$tmp/octopus" add -A && git -C "$tmp/octopus" commit -qm $b; done
-git -C "$tmp/octopus" checkout -q -b m x && git -C "$tmp/octopus" merge -q y z -m octopus
+git -C "$tmp/octopus" checkout -q -b m x && git -C "$tmp/octopus" merge -q y z -m octopus >/dev/null
 echo '{"repo": "octopus", "main": "main", "nodes": [{"id": "X", "branch": "x"}, {"id": "Y", "branch": "y"}, {"id": "Z", "branch": "z"},
   {"id": "M", "branch": "m", "parents": ["X", "Y", "Z"]}]}' >"$tmp/octopus.json"
 python3 build.py "$tmp/octopus.json" "$tmp/octopus.html"
