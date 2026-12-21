@@ -216,6 +216,7 @@ expect(hot["clicked"], state("A1", [], []), "clicking a book changes the snapsho
 expect(hot["opened"], state("A1", [a1], [a1]), "opening a commit changes the snapshot's open commits")
 expect(hot["away"], state("B1", [a1], []), "switching node keeps the other node's open commits in the snapshot")
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
+expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 PY
 
 # A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
