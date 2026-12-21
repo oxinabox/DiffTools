@@ -16,6 +16,10 @@ printf '%s\n' 'def run_reactor(feed, stop=3.0):' '    return {k: v * stop for k,
 printf '%s\n' 'KRYPTONITE_CONCENTRATION = 7.0' '' '' 'def unobtainium_feed(rate):' '    return {' '        "unobtainium": rate,' \
     '        "kryptonite": KRYPTONITE_CONCENTRATION,' '    }' '' '' 'def assert_reactor_ran(amounts):' '    assert amounts["unobtainium"] > 0' >tests/helpers.py
 printf '%s\n' '# Reactor' 'Run with run_reactor(unobtainium_feed(5.0)).' 'The feed helper lives in tests/helpers.py.' 'Ask on the mailing list for help.' >README.md
+mkdir lib
+printf '%s\n' 'ALPHA = 1' 'def kryptonite_glow(level):' '    glow = level * 2.5' '    if glow > 10.0:' '        glow = 10.0' '    return glow' '' '' \
+    'def unobtainium_hum(level):' '    hum = level / 4.0' '    return hum' >lib/alpha.py
+printf '%s\n' 'BETA = 2' 'def adamantium_ring(width):' '    ring = width * 3.0' '    return ring' '' '' 'def mithril_shine(width):' '    return width + 1.0' >lib/beta.py
 commit "Start the reactor"
 
 git checkout -qb feeds-a1
@@ -24,6 +28,11 @@ commit "Point the README at the new feed module"
 head -n 8 tests/helpers.py >src/fixtures.py
 { echo 'from src.fixtures import unobtainium_feed'; tail -n +9 tests/helpers.py; } >tests/new && mv tests/new tests/helpers.py
 commit "Move the feed fixtures into src"
+# In git's file order alpha and beta sit above eta and zeta, so alpha -> zeta and beta -> eta cross.
+mkdir pkg
+tail -n +2 lib/alpha.py >pkg/zeta.py && head -n 1 lib/alpha.py >lib/new && mv lib/new lib/alpha.py
+tail -n +2 lib/beta.py >pkg/eta.py && head -n 1 lib/beta.py >lib/new && mv lib/new lib/beta.py
+commit "Move the glow and ring helpers into pkg"
 
 git checkout -qb feeds-a2
 printf '%s\n' '' '' 'def drain(amounts):' '    return {k: 0.0 for k in amounts}' >>src/reactor.py

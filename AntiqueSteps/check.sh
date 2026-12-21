@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Self-check: builds the example stack in a temp dir, renders it in headless Chromium, and checks the
-# nodes, commit groups, red/green rows, the green move ribbon and click-to-toggle on the diagram. Needs git, python3 and chromium ($CHROMIUM).
+# Self-check: builds the example stack in a temp dir, renders it in headless Chromium, and checks the nodes,
+# commit groups, red/green rows, the move ribbons and their greedy file order, and click-to-toggle on the diagram.
+# Needs git, python3 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
@@ -18,13 +19,17 @@ const key = (id, k) => { const bk = document.getElementById("book-" + id); bk.fo
 const log = [];
 click("A1"); log.push(st("A1")); click("A1"); log.push(st("A1"));
 key("A2", " "); log.push(st("A2")); key("A2", "Enter"); log.push(st("A2"));
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify(log); document.body.append(pre);
+const bg = s => getComputedStyle(document.querySelector("#A1-all " + s)).backgroundColor;
+const colours = { movedFrom: bg(".row.m.d"), removed: bg(".row.d:not(.m)"), movedTo: bg(".row.m.a"), added: bg(".row.a:not(.m)") };
+const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --window-size=1400,1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html" 2>/dev/null >"$tmp/dom.html"
-python3 - "$tmp/dom.html" <<'PY'
+render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --window-size=1400,1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$1" 2>/dev/null; }
+render "" >"$tmp/dom.html"
+render "?order=original" >"$tmp/original.html"
+python3 - "$tmp/dom.html" "$tmp/original.html" <<'PY'
 import html, json, re, sys
-dom = open(sys.argv[1]).read()
+dom, original = (open(p).read() for p in sys.argv[1:3])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
 def expect(ok, what):
@@ -35,18 +40,24 @@ for node in ["A1", "A2", "B1", "C1"]:
 expect(re.search(r'class="book [a-z]+ off" id="book-B1"', dom), "unselected B1 is greyed in the diagram")
 expect(re.search(r'id="node-B1"[^>]*hidden', dom) and not re.search(r'id="node-A1"[^>]*hidden', dom), "only selected nodes are shown")
 a1, c1 = section("A1"), section("C1")
-expect(a1.count('<details id="c-A1-') == 2, "A1 groups its two commits")
+expect(a1.count('<details id="c-A1-') == 3, "A1 groups its three commits")
 expect(c1.count('<details id="c-C1-') == 2, "C1 groups its merge and its own commit, not A2's or B1's")
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
-expect(re.search(r'id="A1-all"><svg[^>]*>[\s\S]*?class="ribbon"', a1), "A1's move is drawn as a ribbon")
-expect(".ribbon{fill:var(--movln)" in dom and "--movln:light-dark(#2a7a46,#5fcf86)" in dom, "the ribbon is green")
+expect(len(re.findall(r'class="ribbon" fill="url\(#rg-A1-all\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
+expect('style="stop-color:var(--del)"' in a1 and 'style="stop-color:var(--add)"' in a1, "ribbons run from the removed red to the added green")
+expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")
+probe = json.loads(html.unescape(re.search(r'<pre id="probe">(.*?)</pre>', dom).group(1)))
+c = probe["colours"]
+expect(c["movedFrom"] == c["removed"] != c["movedTo"] == c["added"], f"moved lines use the removed and added colours: {c}")
 unticked = {"box": False, "hidden": True, "off": True, "aria": "false"}
 ticked = {"box": True, "hidden": False, "off": False, "aria": "true"}
-probe = json.loads(html.unescape(re.search(r'<pre id="probe">(.*?)</pre>', dom).group(1)))
-expect([{k: s[k] for k in ticked} for s in probe] == [unticked, ticked, unticked, ticked], f"clicking a book, then Space and Enter on it, toggles its node: {probe}")
-expect(probe[2]["focus"] == probe[3]["focus"] == "book-A2", "a book keeps focus when toggled")
-print("AntiqueSteps check ok")
+log = probe["log"]
+expect([{k: s[k] for k in ticked} for s in log] == [unticked, ticked, unticked, ticked], f"clicking a book, then Space and Enter on it, toggles its node: {log}")
+expect(log[2]["focus"] == log[3]["focus"] == "book-A2", "a book keeps focus when toggled")
+arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
+expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
+print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
 PY

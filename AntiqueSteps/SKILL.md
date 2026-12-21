@@ -52,7 +52,9 @@ python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
 
 Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself.
 
-Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. It shows green with a ⇢, and the two files sit side by side with a green ribbon between them.
+Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and the two files sit side by side with a red-to-green ribbon between them.
+
+Files that code moves between are ordered greedily to keep arrows short: the file pairs with the most moved lines sit side by side at the top. Files with no moves keep git's order above them.
 
 ## 3. Publish and read back
 
