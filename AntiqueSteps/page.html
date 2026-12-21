@@ -206,7 +206,9 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={})=>{
   (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(olds[f.path],r.o):runsOf(blobs[f.path],r.n),r.w)}</pre>`)+
   `<button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
- const file=(f,fi)=>{const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let end=0,off=0,html='';
+ // A deleted generated file is its name only: build.py cut its lines.
+ const file=(f,fi)=>{if(gen(f)&&f.tag==='deleted')return `<div class="file"><h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
+  const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let end=0,off=0,html='';
   // New lines a..b as context rows (old = new + off), hidden unless a note sits in them.
   const gap=(a,b)=>{if(!lines||a>b)return null;const rows=Array.from({length:b-a+1},(_,i)=>row(f,fi,{k:' ',t:lines[a+i-1],o:a+i+off,n:a+i},`${p}-x${a+i}`)).join('');
    const g={id:`${p}-g${a}`,n:b-a+1,open:rows.includes('class="note"')};g.html=`<div class="gaprows" id="${g.id}"${g.open?'':' hidden'}>${rows}</div>`;return g};

@@ -80,11 +80,12 @@ def generated_by_attribute(repo, source, paths):
     return {path: {"set": True, "true": True, "unset": False, "false": False}.get(value) for path, value in zip(out[0::3], out[2::3])}
 
 
-def diff(repo, blobs, where, source, *span):
-    """`git diff SPAN`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once, and of its
-    old side, and the generated files, which are in neither. `source` is the commit whose .gitattributes apply."""
+def diff(repo, blobs, where, old_side, new_side):
+    """`git diff OLD_SIDE NEW_SIDE`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once,
+    and of its old side, and the generated files, which are in neither and whose lines are cut when they are deleted.
+    The new side's .gitattributes decide what is generated, or the old side's for a deleted file."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
-    text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", *span), where)
+    text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
     sides, binary, path = {}, set(), None  # binary also holds submodules: neither has text lines
     for line in text.splitlines():
         if line.startswith("diff --git "):
@@ -94,7 +95,9 @@ def diff(repo, blobs, where, source, *span):
             sides[path] = tuple(line.split()[1].split(".."))
         if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
             binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
-    attribute = generated_by_attribute(repo, source, list(sides))
+    deleted = [path for path, (old, new) in sides.items() if not new.strip("0")]
+    attribute = {**generated_by_attribute(repo, new_side, [path for path in sides if path not in deleted]),
+                 **generated_by_attribute(repo, old_side, deleted)}
     files, olds, generated = {}, {}, []
     for path, (old, new) in sides.items():
         # all zeros: no such side, so a deleted file's markers are read from its old side
@@ -108,6 +111,10 @@ def diff(repo, blobs, where, source, *span):
                 blobs.setdefault(new, content)
             if old.strip("0"):
                 olds[path] = old
+    # a deleted generated file keeps only its header lines: the page shows its name, and none of its lines
+    text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
+                   and section.split("\n", 1)[0].split(" b/", 1)[1] in set(generated) & set(deleted) else section
+                   for section in re.split(r"(?m)^(?=diff --git )", text))
     return text, files, olds, generated
 
 
@@ -167,7 +174,7 @@ def commits(repo, blobs, node_id, branch, bases):
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        text, files, olds, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", sha, f"{sha}^1", sha)
+        text, files, olds, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
         found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated})
     return found
 
@@ -215,8 +222,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
         n["base"] = " + ".join(bases)
         n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
-        span = [merged_tree(repo, bases), n["branch"]] if len(bases) > 1 else [f"{bases[0]}...{n['branch']}"]
-        n["diff"], n["files"], n["olds"], n["generated"] = diff(repo, blobs, f"node {n['id']}", n["tip"], *span)
+        old_side = merged_tree(repo, bases) if len(bases) > 1 else git(repo, "merge-base", bases[0], n["tip"]).strip()
+        n["diff"], n["files"], n["olds"], n["generated"] = diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
         n["commits"] = commits(repo, blobs, n["id"], n["branch"], bases)
     data = {
         "title": stack.get("title", "Branch stack"),
