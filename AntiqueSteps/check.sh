@@ -216,6 +216,7 @@ expect(hot["clicked"], state("A1", [], []), "clicking a book changes the snapsho
 expect(hot["opened"], state("A1", [a1], [a1]), "opening a commit changes the snapshot's open commits")
 expect(hot["away"], state("B1", [a1, b1], [b1]), "switching node keeps the other node's open commits in the snapshot, even as a commit of the new node is toggled")
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
+expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a commit does not scroll the page back up to the diagram ({hot['y0']} -> {hot['y1']}; the browser may move it down to keep what is on screen)")
 expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 PY
 
