@@ -141,6 +141,18 @@ git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-e
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
 fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
+
+# A Latin-1 file ("café", the é as the single byte E9) is not UTF-8: the build goes on, with U+FFFD where the bytes do not decode.
+git -C "$tmp" init -q -b main latin1 && git -C "$tmp/latin1" commit -q --allow-empty -m start && git -C "$tmp/latin1" checkout -qb l
+printf 'caf\351\n' >"$tmp/latin1/menu.txt" && git -C "$tmp/latin1" add -A && git -C "$tmp/latin1" commit -qm menu
+echo '{"repo": "latin1", "main": "main", "nodes": [{"id": "L", "branch": "l"}]}' >"$tmp/latin1.json"
+python3 build.py "$tmp/latin1.json" "$tmp/latin1.html"
+python3 - "$tmp/latin1.html" <<'PY'
+import json, re, sys
+l = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))
+got = ["\n+caf\ufffd" in l["nodes"][0]["diff"], list(l["blobs"].values())]
+assert got == [True, ["caf\ufffd\n"]], f"AntiqueSteps check failed: a Latin-1 file builds, with U+FFFD for its bad byte: {got}"
+PY
 # Clicks and keys on the diagram's books, run after the page script; it logs each node's state into #probe.
 cat >"$tmp/probe.js" <<'JS'
 const st = id => { const bk = document.getElementById("book-" + id);

@@ -9,7 +9,10 @@ import linguist
 
 
 def git(repo, *args):
-    run = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    # errors="replace": a file that is not UTF-8 (Latin-1, say) must not stop the build; its bad bytes show as U+FFFD.
+    # shortcut: text mode reads a lone CR as a line break, so the rest of that line is dropped from the diff's rows (CRLF
+    # just loses its CR); read bytes and split on LF only, if lone-CR files ever matter.
+    run = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if run.returncode:
         raise SystemExit(f"git {' '.join(args)} failed in {repo}: {run.stderr.strip()}")
     return run.stdout
