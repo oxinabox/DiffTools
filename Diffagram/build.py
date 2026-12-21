@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from html import escape
 from pathlib import Path
 
@@ -40,6 +41,8 @@ PALETTE = ["#4a78b5", "#c9892b", "#7a5fc4", "#c4568e", "#2a9d8f", "#6b7f94", "#8
 AFTER_COLOUR, REMOVED_COLOUR, UNGROUPED_COLOUR = "#3d8f4f", "#c0392b", "#4a78b5"
 
 NARROW, WIDE = set("fijlrt.,:;'|!()[] "), set("mwMW@%")
+JSON_TYPE = {dict: "an object", list: "a list", str: "a string"}
+ZERO_WIDTH_JOINER = "\u200d"
 
 
 def measure(s, size, weight="normal"):
@@ -49,11 +52,25 @@ def measure(s, size, weight="normal"):
     return em * size * (1.08 if weight == "bold" else 1)
 
 
+def can_cut(word, n):
+    """Whether word can be cut before word[n] without splitting a character from its modifiers or an emoji sequence.
+
+    shortcut: a flag (two regional indicators) can still be split; use the grapheme rules of Unicode UAX 29 if that matters.
+    """
+    c = word[n]
+    return not (word[n - 1] == ZERO_WIDTH_JOINER or c == ZERO_WIDTH_JOINER or unicodedata.combining(c)
+                or "\ufe00" <= c <= "\ufe0f" or "\U0001f3fb" <= c <= "\U0001f3ff" or "\U000e0020" <= c <= "\U000e007f"
+                or c == "\u20e3")
+
+
 def wrap(s, size, weight, width):
     lines = []
     for word in s.split():
-        while len(word) > 1 and measure(word, size, weight) > width:  # a word too long for a line is cut
-            cut = next((n for n in range(len(word) - 1, 0, -1) if measure(word[:n], size, weight) <= width), 1)
+        while measure(word, size, weight) > width:  # a word too long for a line is cut
+            cuts = [n for n in range(1, len(word)) if can_cut(word, n)]
+            if not cuts:
+                break
+            cut = next((n for n in reversed(cuts) if measure(word[:n], size, weight) <= width), cuts[0])
             lines.append(word[:cut])
             word = word[cut:]
         if lines and measure(lines[-1] + " " + word, size, weight) <= width:
@@ -83,19 +100,38 @@ def validate(spec):
     warnings = []
     if not isinstance(spec.get("title"), str):
         errors.append("'title' must be a string")
+    shapes = {"unit": str, "columns": dict, "groups": dict, "kinds": list, "boxes": list, "links": list, "notes": list, "order": dict}
+    errors += [f"{k!r} must be {JSON_TYPE[t]}" for k, t in shapes.items() if k in spec and not isinstance(spec[k], t)]
+    if errors:  # the checks below rely on these shapes
+        return errors, warnings
+    inner = ([(f"columns.{k}", v) for k, v in spec.get("columns", {}).items()]
+             + [(f"groups.{k}", v) for k, v in spec.get("groups", {}).items()]
+             + [(f"kinds[{i}]", v) for i, v in enumerate(spec.get("kinds", []))]
+             + [(f"boxes[{i}]", v) for i, v in enumerate(spec.get("boxes", []))])
+    errors += [f"{where} must be an object" for where, value in inner if not isinstance(value, dict)]
+    if errors:
+        return errors, warnings
     for column, fields in spec.get("columns", {}).items():
         if column not in COLUMNS:
             errors.append(f"unknown column {column!r} in 'columns'; columns are {COLUMNS}")
         else:
             errors += [f"unknown field {k!r} in columns.{column}" for k in fields if k not in ("heading", "subtitle", "total")]
+            errors += [f"columns.{column}.{k} must be a string" for k in ("heading", "subtitle")
+                       if k in fields and not isinstance(fields[k], str)]
+            total = fields.get("total", 0)
+            if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+                errors.append(f"columns.{column}.total is {total!r}; it must be a whole number, 0 or more")
     groups = spec.get("groups", {})
     for group, fields in groups.items():
         errors += [f"unknown field {k!r} in groups.{group}" for k in fields if k not in ("label", "description", "colour")]
-        if "colour" in fields and not re.fullmatch(r"#[0-9a-fA-F]{6}", fields["colour"]):
+        errors += [f"groups.{group}.{k} must be a string" for k in ("label", "description") if not isinstance(fields.get(k, ""), str)]
+        if "colour" in fields and not (isinstance(fields["colour"], str) and re.fullmatch(r"#[0-9a-fA-F]{6}", fields["colour"])):
             errors.append(f"groups.{group}.colour {fields['colour']!r} is not #rrggbb")
     kind_keys = []
     for kind in spec.get("kinds", []):
         errors += [f"unknown field {k!r} in kind {kind.get('key')!r}" for k in kind if k not in ("key", "name", "emoji", "meaning")]
+        if not isinstance(kind.get("meaning", ""), str):
+            errors.append(f"kind {kind.get('key')!r}: 'meaning' must be a string")
         if not all(isinstance(kind.get(k), str) for k in ("key", "name", "emoji")):
             errors.append(f"kind {kind} needs string 'key', 'name' and 'emoji'")
         elif kind["key"] in kind_keys:
@@ -105,15 +141,16 @@ def validate(spec):
     for i, box in enumerate(spec.get("boxes", [])):
         name = box.get("id", f"boxes[{i}]")
         errors += [f"unknown field {k!r} in box {name!r}" for k in box if k not in BOX_FIELDS]
-        if "id" not in box:
-            errors.append(f"box {name} has no 'id'")
-        elif name in columns:
+        if not isinstance(box.get("id"), str):
+            errors.append(f"box boxes[{i}] needs a string 'id'")
+            continue
+        if name in columns:
             errors.append(f"duplicate box id {name!r}")
         column = box.get("column")
         if column not in COLUMNS:
             errors.append(f"box {name!r} has unknown column {column!r}; columns are {COLUMNS}")
         group = box.get("group")
-        if group is not None and group not in groups:
+        if group is not None and not (isinstance(group, str) and group in groups):
             errors.append(f"box {name!r} has unknown group {group!r}")
         elif group is not None and column != "before":
             errors.append(f"box {name!r}: only before boxes have a group")
@@ -127,7 +164,11 @@ def validate(spec):
         lines = box.get("lines", [])
         if not isinstance(lines, list) or len(lines) > 3 or not all(isinstance(line, str) for line in lines):
             errors.append(f"box {name!r}: 'lines' must be a list of at most 3 strings")
-        for key, mark in box.get("marks", {}).items():
+        marks = box.get("marks", {})
+        if not isinstance(marks, dict):
+            errors.append(f"box {name!r}: 'marks' must be an object")
+            marks = {}
+        for key, mark in marks.items():
             if key not in kind_keys:
                 errors.append(f"box {name!r} marks unknown kind {key!r}")
             if mark not in MARKS:
@@ -137,7 +178,7 @@ def validate(spec):
         errors.append("there are no before boxes")
     seen = set()
     for link in spec.get("links", []):
-        if not (isinstance(link, list) and len(link) == 2):
+        if not (isinstance(link, list) and len(link) == 2 and all(isinstance(i, str) for i in link)):
             errors.append(f"link {link!r} must be [before_id, after_or_removed_id]")
             continue
         unknown = [i for i in link if i not in columns]

@@ -18,7 +18,8 @@ echo '{"title": "Kryptonite refactor with a title long enough that it has to wra
  "boxes": [
   {"id": "a", "column": "before", "title": "Old kryptonite", "count": 2},
   {"id": "b", "column": "before", "title": "Old unobtainium", "lines": ["one line"], "count": 1},
-  {"id": "c", "column": "before", "title": "Unlinked", "count": 1},
+  {"id": "c", "column": "before", "title": "Unlinked", "count": 1,
+   "lines": ["⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️⚖️👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬👩‍🔬"]},
   {"id": "x", "column": "after", "title": "New kryptonite", "lines": ["one line"], "count": 3},
   {"id": "y", "column": "after", "title": "A title far too long for its box, which has to wrap round more than once",
    "lines": ["foo_id_bar_id_and_a_very_very_very_long_identifier_without_any_spaces_that_has_to_be_cut_up"], "count": 1}],
@@ -27,9 +28,10 @@ python3 build.py "$tmp/bare.json" "$tmp/bare.svg" 2>"$tmp/bare.err"
 grep -q "before box 'c' has no link" "$tmp/bare.err" || fail "no warning for the unlinked before box: $(cat "$tmp/bare.err")"
 
 python3 - example/spec.json "$tmp/example.svg" "$tmp/bare.json" "$tmp/bare.svg" <<'PY'
-import itertools, json, sys
+import itertools, json, re, sys
 import xml.etree.ElementTree as ET
 SVG = "{http://www.w3.org/2000/svg}"
+SPLIT_CLUSTER = re.compile("^[\u200d\ufe00-\ufe0f\U0001f3fb-\U0001f3ff\u20e3]|\u200d$")  # a cut inside an emoji sequence
 
 def expect(ok, message):
     if not ok:
@@ -85,6 +87,7 @@ for spec_path, svg_path in zip(sys.argv[1::2], sys.argv[2::2]):
         if t.get("data-width"):
             left, right, _, _ = extent(t)
             expect(0 <= left and right <= canvas_width, f"{svg_path}: text {t.text!r} leaves the canvas")
+        expect(not SPLIT_CLUSTER.search(t.text or ""), f"{svg_path}: wrapping split an emoji sequence at {t.text!r}")
 PY
 
 python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["links"].append(["kryptonite", s["boxes"][-1]["id"]]); json.dump(s, open(sys.argv[2], "w"))' \
@@ -92,6 +95,30 @@ python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["links"].appen
 if python3 build.py "$tmp/bad.json" "$tmp/bad.svg" 2>"$tmp/bad.err"; then fail "a link to an unknown id built"; fi
 grep -q "unknown box ids \['kryptonite'\]" "$tmp/bad.err" || fail "no message for the unknown id: $(cat "$tmp/bad.err")"
 [ ! -e "$tmp/bad.svg" ] || fail "a bad spec wrote an SVG"
+# Wrong types anywhere in the spec are listed as errors, not a traceback or a broken SVG.
+python3 - example/spec.json "$tmp" <<'PY'
+import json, subprocess, sys
+breaks = {
+    "columns is a list": lambda s: s.update(columns=[]),
+    "notes is an object": lambda s: s.update(notes={"shown": "lost"}),
+    "total is markup": lambda s: s["columns"]["before"].update(total='1"/><script'),
+    "heading is a number": lambda s: s["columns"]["after"].update(heading=1),
+    "colour is a number": lambda s: s["groups"]["gears"].update(colour=1),
+    "kind is a string": lambda s: s["kinds"].__setitem__(0, "fit"),
+    "marks is a list": lambda s: s["boxes"][0].update(marks=[]),
+    "id is a list": lambda s: s["boxes"][0].update(id=["kryptonite"]),
+    "group is a list": lambda s: s["boxes"][0].update(group=["gears"]),
+    "link end is a list": lambda s: s["links"].__setitem__(0, [["kryptonite"], "w1"]),
+}
+for name, change in breaks.items():
+    spec = json.load(open(sys.argv[1]))
+    change(spec)
+    json.dump(spec, open(f"{sys.argv[2]}/typed.json", "w"))
+    run = subprocess.run([sys.executable, "build.py", f"{sys.argv[2]}/typed.json", f"{sys.argv[2]}/typed.svg"], capture_output=True, text=True)
+    if run.returncode != 1 or "error:" not in run.stderr or "Traceback" in run.stderr:
+        sys.exit(f"Diffagram check failed: when {name}, the build gave exit {run.returncode} and {run.stderr!r}")
+PY
+[ ! -e "$tmp/typed.svg" ] || fail "a spec with a wrong type wrote an SVG"
 
 if command -v "${CHROMIUM:-chromium}" >/dev/null; then
     python3 build.py example/spec.json "$tmp/example.svg" --png "$tmp/example.png"
