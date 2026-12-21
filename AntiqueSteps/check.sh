@@ -214,7 +214,7 @@ expect(hot["unknown"], state("B1", [b1], [b1]), "an unknown saved id falls back 
 expect(hot["oldPage"], state("B1", [], []), "a selection saved as a list, by an older page, is not a known node")
 expect(hot["clicked"], state("A1", [], []), "clicking a book changes the snapshot's node")
 expect(hot["opened"], state("A1", [a1], [a1]), "opening a commit changes the snapshot's open commits")
-expect(hot["away"], state("B1", [a1], []), "switching node keeps the other node's open commits in the snapshot")
+expect(hot["away"], state("B1", [a1, b1], [b1]), "switching node keeps the other node's open commits in the snapshot, even as a commit of the new node is toggled")
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
 expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 PY
