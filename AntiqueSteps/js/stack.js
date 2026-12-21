@@ -14,3 +14,5 @@ const layout=(nodes,mainLen)=>{
  const edge=(a,b)=>{const p=pos[a],q=pos[b],x1=p.x+(a?W:BW),y1=p.y+H/2,y2=q.y+H/2,xm=q.x-GX/2;
   return `M${x1} ${y1}${a&&depth[b]-depth[a]>1?`H${x1+GX/2}V${lane}`:''}H${xm}V${y2}H${q.x-2}`};
  return {depth,pos,BW,w:BW+(cols.length-1)*(W+GX),h:rows*(H+GY)+(skips?12:0),lane,edge}};
+// The node to show: the first wish (a saved id, then --node's) that is one of `ids` (the nodes with a branch), else the first of them, else null.
+const pickNode=(ids,...wishes)=>wishes.find(w=>ids.includes(w))??ids[0]??null;
