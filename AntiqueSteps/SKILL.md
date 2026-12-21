@@ -67,6 +67,15 @@ Every file box is full width, in one column, so 120-character lines fit at 1366p
 
 In a block of removed then added lines, lines are paired (index by index when the runs are the same length, else by at least 50% shared tokens) and the tokens (words, whitespace runs, single characters, an emoji counting as one) outside their longest common subsequence get a darker red or green with an underline; rewrites under 30% shared, lines over 400 tokens and moved lines are only tinted.
 
+### Syntax highlighting
+
+build.py highlights each changed file with [Pygments](https://pygments.org) (BSD-2-Clause; install with `pip install pygments`; without it the page is plain and build.py says so). It lexes the whole old and new file, so a string or `#= =#` comment over several lines is coloured right on deleted, added and hidden lines alike, and stores only a class letter and length per run; `.dyad` files use the Julia lexer, unknown extensions stay plain. Why Pygments:
+- Highlight.js or Prism would add tens of KB of script, highlight at load, and need every changed file's old text in the page for deleted lines.
+- Shiki has the best grammars (VS Code's) but needs hundreds of KB of WebAssembly and grammars in the page, or Node at build.
+- Pygments runs at build, so the page has no library and no highlighting work at load; no Pygments code or file is copied into DiffTools or the page, so there is no licence file to vendor.
+- Its Julia lexer handles nested `#= =#` comments and triple-quoted strings, which the Julia tests use heavily.
+- The page grows by the class runs only: about 12% on a 1.6 MB stack page.
+
 ### Generated files
 
 Generated files are folded: their box shows the path, a "generated" tag, `+N −M` counts and a button that shows their diff; the node's header says how many it hides. Their text is not embedded, and code moving into or out of them is not drawn as a move.

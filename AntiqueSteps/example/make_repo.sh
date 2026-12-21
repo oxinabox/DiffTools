@@ -7,7 +7,9 @@ export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMIT
 day=1
 commit() {
     git add -A
-    GIT_AUTHOR_DATE="2026-01-0${day}T10:00:00Z" GIT_COMMITTER_DATE="2026-01-0${day}T10:00:00Z" git commit -qm "$1" "${@:2}"
+    local date
+    date=$(printf '2026-01-%02dT10:00:00Z' "$day")
+    GIT_AUTHOR_DATE="$date" GIT_COMMITTER_DATE="$date" git commit -qm "$1" "${@:2}"
     day=$((day + 1))
 }
 git init -q -b main
@@ -28,6 +30,11 @@ sed -i -e '15s#.*#banner = "</script><b>not markup</b>"#' \
 big="big = [$(printf '1, %.0s' $(seq 150))"
 printf '%s\n' 'tail = 1.28' '' 'colour = "red kryptonite glow"' '' 'alpha = 1' 'beta = 2' 'gamma = 3' '' 'def unobtainium_hum(level):' \
     '    return level / 4.0' '' 'speed = fast(kryptonite)' '' 'label = "<b>&amp; old</b>"' '' 'x = 1' '' "${big}0]" '' 'emoji = "😁"' >words.py
+# Syntax highlighting: Julia with a #== ==# block and a triple-quoted string that A2 changes a line inside; and a file
+# whose extension no highlighter knows.
+printf '%s\n' '#==' 'Glow tables for kryptonite.' 'Nothing here is real.' '==#' '' 'function glow(level)  # how bright, from 0 to 10' \
+    '    label = """' '    first line of the label' '    second line of the label' '    """' '    return "kryptonite"' 'end' >zeta.jl
+printf '%s\n' 'glow = 1' >zz.kryptonite
 commit "Start the reactor"
 
 git checkout -qb feeds-a1
@@ -51,6 +58,8 @@ printf '%s\n' 'tail = 1.28,  # mmol/L' '' 'colour = "green kryptonite glow"' '' 
     'def unobtainium_hum(level, scale):' '    # a new comment line' '    return level / scale' '' 'return [x for x in unobtainium_list if x.glows]' '' \
     'label = "<b>&amp; new</b>"' '' 'x  = 1' '' "${big}1]" '' 'emoji = "😂"' >words.py
 commit "Reword the words file"
+sed -i 's/second line of the label/second line, now brighter/' zeta.jl && printf '%s\n' 'glow = 2' >zz.kryptonite
+commit "Brighten the glow label"
 
 git checkout -q feeds-a1 && git checkout -qb feeds-b1
 sed -i '1a\    """Amounts in mmol after `stop` hours."""' src/reactor.py

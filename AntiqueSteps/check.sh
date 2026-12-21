@@ -173,10 +173,19 @@ genButton.click(); generated.closed = genState();
 // A2's words.py: each changed row's code text, and its changed-word spans with their backgrounds.
 const wordsBox = [...document.querySelectorAll("#A2-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "words.py");
 const words = [...wordsBox.querySelectorAll(".row.a, .row.d")].map(r => { const p = r.querySelector("pre"), css = e => getComputedStyle(e);
-  return { id: r.id, sign: r.className.slice(-1), text: p.textContent, pre: css(p).backgroundColor, others: p.querySelectorAll(":not(span.w)").length,
+  return { id: r.id, sign: r.className.slice(-1), text: p.textContent, pre: css(p).backgroundColor, others: [...p.querySelectorAll(":not(span.w)")].filter(e => css(e).backgroundColor !== "rgba(0, 0, 0, 0)").length,
+           wSyntax: p.querySelectorAll("span.w > span[class^=t-]").length,
            lone: [...p.querySelectorAll("*")].concat(p).some(e => [...e.childNodes].some(t => t.nodeType === 3 && /\p{Cs}/u.test(t.data))),
            spans: [...p.querySelectorAll("span.w")].map(s => [s.textContent, css(s).backgroundColor, css(s).textDecorationLine]) } });
 const movedWords = document.querySelectorAll(".row.m .w").length;
+// Syntax classes of A2's zeta.jl and zz.kryptonite rows, hidden ones included: [id, sign, text, runs], where runs is the
+// class letter of each character's nearest t-* span ('.' if none), run-length coded, e.g. "k8.14c26".
+const syntax = [...document.querySelectorAll("#A2-all .file")].filter(f => ["zeta.jl", "zz.kryptonite"].includes(f.querySelector("h4").firstChild.textContent))
+  .flatMap(f => [...f.querySelectorAll(".row")].filter(r => !r.classList.contains("h")).map(r => { const p = r.querySelector("pre");
+    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), texts = [];
+    while (walk.nextNode()) texts.push(walk.currentNode);
+    const letters = texts.map(t => (t.parentElement.closest("pre [class^=t-]")?.className.slice(2) ?? ".").repeat(t.data.length)).join("");
+    return [r.id, r.className.slice(-1), p.textContent, letters.replace(/(.)\1*/g, m => m[0] + m.length)] }));
 // Layout, with every commit diff and every hidden line shown: does each box fit its lines, do rows span the box's
 // scrollable width, and are the line numbers and the start of the code in view at scrollLeft 0?
 document.querySelectorAll("details").forEach(d => d.open = true);
@@ -190,7 +199,7 @@ const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent
            // each line's text, hunk labels included, fits its cell, and the + button sits right of the cell
            clear: rows.every(r => { const p = r.querySelector("pre"); return p.scrollWidth <= p.clientWidth && r.querySelector("button").getBoundingClientRect().left >= p.getBoundingClientRect().right - .5 }) } });
 const layout = { vw, margins: [node.left, vw - node.right], boxes };
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, layout }); document.body.append(pre);
+const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, syntax, layout }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null ||
@@ -314,6 +323,19 @@ expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8
 strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
 expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for s in w["spans"]), "changed words have the strong tint and an underline")
 expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
+expect(words[3]["wSyntax"] == 1, f"a changed word that is also a string keeps its syntax class inside its mark: {words[3]}")
+# Syntax highlighting of A2's zeta.jl (a #== ==# block, a keyword, a comment, a triple-quoted string a line of which
+# changes, a string) and zz.kryptonite (unknown, so plain). The block comment's rows are hidden lines above the hunk.
+syn = {(sign, text): runs for _, sign, text, runs in probe["syntax"]}
+runs = lambda *parts: "".join(f"{c}{len(t)}" for c, t in parts)
+expected_syntax = {
+    (" ", "#=="): runs(("c", "#==")), (" ", "Glow tables for kryptonite."): runs(("c", "Glow tables for kryptonite.")), (" ", "==#"): runs(("c", "==#")),
+    (" ", "function glow(level)  # how bright, from 0 to 10"): runs(("k", "function"), (".", " glow(level)  "), ("c", "# how bright, from 0 to 10")),
+    ("d", "    second line of the label"): runs(("s", "    second line of the label")), ("a", "    second line, now brighter"): runs(("s", "    second line, now brighter")),
+    (" ", '    return "kryptonite"'): runs((".", "    "), ("k", "return"), (".", " "), ("s", '"kryptonite"')), (" ", "end"): runs(("k", "end")),
+    ("d", "glow = 1"): runs((".", "glow = 1")), ("a", "glow = 2"): runs((".", "glow = 2"))}
+wrong = {key: syn.get(key) for key, r in expected_syntax.items() if syn.get(key) != r}
+expect(not wrong, f"syntax classes, as (row, class runs): {wrong}")
 expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of a surrogate pair")
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
@@ -335,16 +357,17 @@ expect(len(covers) == 3 and len({x for x, _ in covers}) == 3 and all(re.fullmatc
 for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5), ("proto-stack.json", proto, 4)]:
     count, bad = crossings(d)
     expect(count == books and not bad, f"in {name}, no edge crosses one of its {count} books or the base: {bad}")
-# Code text (--ink) on every row tint, light and dark, has at least 4.5:1 contrast (WCAG), read from the CSS tokens.
+# Code text (--ink) and each syntax colour on every row tint, light and dark, has at least 4.5:1 contrast (WCAG), read from the CSS tokens.
 token = lambda name: re.search(rf"--{name}:light-dark\((#\w{{6}}),(#\w{{6}})\)", built).groups()
 def luminance(hex_colour):
     c = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 ratio = lambda a, b: (max(luminance(a), luminance(b)) + .05) / (min(luminance(a), luminance(b)) + .05)
-low = [(t, theme, round(ratio(token("ink")[theme], token(t)[theme]), 2)) for t in ["add", "del", "add-strong", "del-strong"] for theme in (0, 1)
-       if ratio(token("ink")[theme], token(t)[theme]) < 4.5]
-expect(not low, f"code text on the row tints has 4.5:1 contrast in light (0) and dark (1): {low}")
+inks = ["ink"] + [f"syn-{c}" for c in "kscnbf"]
+low = [(i, t, theme, round(ratio(token(i)[theme], token(t)[theme]), 2)) for i in inks for t in ["paper", "paper2", "add", "del", "add-strong", "del-strong"]
+       for theme in (0, 1) if ratio(token(i)[theme], token(t)[theme]) < 4.5]
+expect(not low, f"code text and syntax colours on the row tints have 4.5:1 contrast in light (0) and dark (1): {low}")
 # The page loads nothing from the network: no remote link, script, image, @import or url() outside the diff data.
 page = re.sub(r'<script type="application/json" id="data">.*?</script>', "", built, flags=re.S)
 remote = re.findall(r'<(?:link|script|img)\b[^>]*(?:href|src)=["\']?https?:[^>]*>|@import[^;]*|url\(\s*["\']?https?:[^)]*\)', page, re.I)
