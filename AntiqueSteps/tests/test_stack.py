@@ -12,7 +12,7 @@ def refused(nodes, selected=None, **top):
 class Validate(unittest.TestCase):
     # Stacks build.py must refuse before it makes any git call.
     def test_a_good_stack_passes(self):
-        validate({"repo": "repo", "main": "main", "nodes": [{"id": "A", "branch": "a"}, {"id": "B", "branch": "b", "parents": ["A"]}, {"id": "P"}]}, ["B"])
+        validate({"repo": "repo", "main": "main", "nodes": [{"id": "A", "branch": "a"}, {"id": "B", "branch": "b", "parents": ["A"]}, {"id": "P"}]}, "B")
 
     def test_duplicate_id(self):
         self.assertIn("node ids must be unique", refused([{"id": "A1", "branch": "feeds-a1"}, {"id": "A1", "branch": "feeds-a2"}]))
@@ -39,9 +39,14 @@ class Validate(unittest.TestCase):
         self.assertIn("node R has a branch but its parents ['P'] are pending",
                       refused([{"id": "P"}, {"id": "R", "branch": "feeds-a1", "parents": ["P"]}]))
 
-    def test_pending_node_has_nothing_to_select(self):
-        self.assertIn("--nodes has unknown or pending ids {'P'}", refused([{"id": "P"}, {"id": "R", "branch": "feeds-a1"}], ["P"]))
-        self.assertIn("--nodes has unknown or pending ids {'Q'}", refused([{"id": "R", "branch": "feeds-a1"}], ["Q"]))
+    def test_pending_or_unknown_node_cannot_be_the_selected_one(self):
+        self.assertIn("--node has an unknown or pending id 'P'", refused([{"id": "P"}, {"id": "R", "branch": "feeds-a1"}], "P"))
+        self.assertIn("--node has an unknown or pending id 'Q'", refused([{"id": "R", "branch": "feeds-a1"}], "Q"))
+
+    def test_a_list_of_nodes_is_refused_and_the_message_names_node(self):
+        # --nodes A1,B2 used to select several; only one node shows now
+        message = refused([{"id": "A1", "branch": "a"}, {"id": "B2", "branch": "b"}], "A1,B2")
+        self.assertIn("--node takes one node id, not a list ('A1,B2')", message)
 
     def test_cycle_through_another_node(self):
         self.assertIn("parents form a cycle: A -> B -> A", refused(
