@@ -85,7 +85,9 @@ const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent
   const rows = [...c.querySelectorAll(".row")].filter(r => r.offsetParent), box = c.getBoundingClientRect(), first = rows[0];
   const n = first.querySelector(".n").getBoundingClientRect(), s = first.querySelector(".s").getBoundingClientRect(), code = first.querySelector("pre").getBoundingClientRect();
   return { id: first.id, scrolls: c.scrollWidth > c.clientWidth, full: rows.every(r => r.offsetWidth === c.scrollWidth),
-           gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right, longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)) } });
+           gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right, longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)),
+           // each line's text, hunk labels included, fits its cell, and the + button sits right of the cell
+           clear: rows.every(r => { const p = r.querySelector("pre"); return p.scrollWidth <= p.clientWidth && r.querySelector("button").getBoundingClientRect().left >= p.getBoundingClientRect().right - .5 }) } });
 const layout = { vw, margins: [node.left, vw - node.right], boxes };
 const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, layout }); document.body.append(pre);
 JS
@@ -115,6 +117,8 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
         scrolls = [b["id"] for b in L["boxes"] if b["scrolls"] and b["longest"] <= 120]
         expect(not scrolls, f"at {name}px no file box with lines of 120 characters or fewer scrolls: {scrolls}")
         expect(120 in [b["longest"] for b in L["boxes"]], "the example has 120-character lines")
+        covered = [b["id"] for b in L["boxes"] if not b["clear"] and b["longest"] <= 120]
+        expect(not covered, f"at {name}px no line or hunk label is cut off or under its + button: {covered}")
     else:
         expect([b for b in L["boxes"] if b["scrolls"]], "at 900px the 120-character lines scroll")
 L = probe_of(dom)["layout"]
@@ -127,6 +131,10 @@ for node in ["D", "E"]:
     book = re.search(rf'<g [^>]*id="book-{node}"[^>]*>', dom).group(0)
     expect('class="book pending"' in book and "role=" not in book and "tabindex" not in book, f"pending {node} is a plain pending book: {book}")
     expect(not re.search(rf'id="(node-{node}|c-{node}-|{node}-)', dom), f"pending {node} has no section, commits or diff rows")
+# E's state is 'pending': the pending book and catalogue line say it once
+bookE = re.search(r'<g [^>]*id="book-E"[\s\S]*?</g>', dom).group(0)
+expect(bookE.count('>pending</text>') == 1, f"E's book says pending once: {bookE}")
+expect(re.search(r'<span class="state"></span> pending: no branch yet', dom), "E's catalogue line says pending once")
 boxes = re.findall(r'<input type="checkbox" value="([^"$]+)"', dom)
 expect(boxes == ["A1", "A2", "B1", "C1"], f"only the nodes with branches have tick boxes: {boxes}")
 a1, c1 = section("A1"), section("C1")
