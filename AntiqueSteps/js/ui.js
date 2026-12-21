@@ -4,9 +4,11 @@ document.getElementById('title').textContent=D.title;document.getElementById('in
 // Switching rebuilds the node; its open commits are kept in S, but hunks and generated files a reader expanded fold again.
 let shown;
 on(()=>{for(const n of R){const bk=document.getElementById('book-'+n.id);bk.classList.toggle('sel',n.id===S.sel);bk.setAttribute('aria-pressed',n.id===S.sel)}
- if(shown!==S.sel)review.innerHTML=S.sel?nodeHtml(byId[S.sel]):'';
+ if(shown!==S.sel){review.innerHTML=S.sel?nodeHtml(byId[S.sel]):'';
+  // a chosen book off-screen in the wide diagram: scroll the panel (only on a change of node, and not the window)
+  const bk=document.getElementById('book-'+S.sel),p=dg.parentElement.getBoundingClientRect(),b=bk?.getBoundingClientRect();
+  if(b)dg.parentElement.scrollLeft+=b.left<p.left?b.left-p.left-14:b.right>p.right?b.right-p.right+14:0}
  shown=S.sel;document.getElementById('none').hidden=!!S.sel;
- document.getElementById('book-'+S.sel)?.scrollIntoView({block:'nearest',inline:'nearest'});// a book off-screen in the wide diagram
  review.querySelectorAll('details').forEach(e=>e.open=S.open.includes(e.id));draw()});
 // toggle does not bubble; only the built node's commits are in the page, so add or remove this one id and keep the others
 review.addEventListener('toggle',e=>{const id=e.target.id,open=S.open.filter(x=>x!==id);set({open:e.target.open?[...open,id]:open})},true);
