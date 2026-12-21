@@ -7,7 +7,7 @@ description: Use when a user wants to review a stack of git branches (each branc
 
 One page for a stack of branches: a diagram of the stack, a tick box per branch, and for each ticked branch its own commits and its whole diff against its parent branch.
 
-Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `chromium` only for `check.sh`. It reads `../BrightFlow/page.html` for the diff parser and move finder, so keep the two folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `chromium` only for `check.sh`. It reads `../shared/diff.js` (the diff parser and move finder, also BrightFlow's), so keep the folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
 | File | Use |
 |---|---|
