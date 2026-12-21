@@ -11,6 +11,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import linguist
+
 HERE = Path(__file__).parent
 
 
@@ -33,23 +35,43 @@ def parseable(diff, where):
     return diff
 
 
-def diff(repo, blobs, where, *span):
-    """`git diff SPAN`, and {path: blob id} of each changed file's new side, whose text goes into `blobs` once."""
+def generated_by_attribute(repo, source, paths):
+    """{path: True, False or None (unspecified)} from the linguist-generated attribute in .gitattributes at `source`."""
+    if not paths:
+        return {}
+    run = subprocess.run(["git", "-C", repo, "check-attr", f"--source={source}", "-z", "--stdin", "linguist-generated"],
+                         input="\0".join(paths), capture_output=True, text=True)
+    if run.returncode:
+        raise SystemExit(f"git check-attr --source failed (needs git 2.40+): {run.stderr.strip()}")
+    out = run.stdout.split("\0")
+    return {path: {"set": True, "true": True, "unset": False, "false": False}.get(value) for path, value in zip(out[0::3], out[2::3])}
+
+
+def diff(repo, blobs, where, source, *span):
+    """`git diff SPAN`, its generated files, and {path: blob id} of each other changed file's new side,
+    whose text goes into `blobs` once. `source` is the commit whose .gitattributes apply."""
     text = parseable(git(repo, "diff", "--no-color", "--full-index", *span), where)
-    files, path = {}, None
+    sides, binary, path = {}, set(), None
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path = line.split(" b/", 1)[1]
+            sides[path] = ("0", "0")
         elif line.startswith("index ") and path:
-            new = line.split()[1].split("..")[1]
-            if new.strip("0"):  # all zeros: the file was deleted
-                files[path] = new
+            sides[path] = tuple(line.split()[1].split(".."))
         elif line.startswith("Binary files "):
-            files.pop(path, None)
-    for blob in files.values():
-        if blob not in blobs:
-            blobs[blob] = git(repo, "cat-file", "blob", blob)
-    return text, files
+            binary.add(path)
+    attribute = generated_by_attribute(repo, source, list(sides))
+    files, generated = {}, []
+    for path, (old, new) in sides.items():
+        # all zeros: no such side, so a deleted file's markers are read from its old side
+        blob = new if new.strip("0") else old
+        content = git(repo, "cat-file", "blob", blob) if blob.strip("0") and path not in binary else ""
+        if attribute[path] or attribute[path] is None and linguist.generated(path, content):
+            generated.append(path)
+        elif new.strip("0") and path not in binary:
+            files[path] = new
+            blobs.setdefault(new, content)
+    return text, files, generated
 
 
 def merged_tree(repo, branches):
@@ -70,8 +92,8 @@ def commits(repo, blobs, node_id, branch, bases):
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        text, files = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files})
+        text, files, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", sha, f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "generated": generated})
     return found
 
 
@@ -108,7 +130,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["base"] = " + ".join(bases)
         n["tip"] = git(repo, "rev-parse", n["branch"]).strip()
         span = [merged_tree(repo, bases), n["branch"]] if len(bases) > 1 else [f"{bases[0]}...{n['branch']}"]
-        n["diff"], n["files"] = diff(repo, blobs, f"node {n['id']}", *span)
+        n["diff"], n["files"], n["generated"] = diff(repo, blobs, f"node {n['id']}", n["tip"], *span)
         n["commits"] = commits(repo, blobs, n["id"], n["branch"], bases)
     data = {
         "title": stack.get("title", "Branch stack"),

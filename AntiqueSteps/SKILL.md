@@ -60,6 +60,16 @@ Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappear
 
 Every file box is full width, in one column, so 120-character lines fit at 1366px wide. Files that code moves between are ordered greedily to keep the ribbons short: going down the file pairs by moved lines, each pair's files are placed next to each other. Files with no moves keep git's order above them.
 
+### Generated files
+
+Generated files are folded: their box shows the path, a "generated" tag, `+N −M` counts and a button that shows their diff; the node's header says how many it hides. Their text is not embedded, and code moving into or out of them is not drawn as a move.
+
+A file is generated if `linguist-generated` is set for it in the `.gitattributes` at the node's tip (or, for a commit's diff, at that commit), read with `git check-attr --source` (git 2.40+). If the attribute is unset (`-linguist-generated`) it is not generated, whatever its name. If unspecified, `linguist.py` decides, with a subset of GitHub Linguist's `generated.rb` rules (v9.8.2, MIT licence):
+
+- By path: lock files (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `bun.lock`, `Cargo.lock`, `composer.lock`, `poetry.lock`, `pdm.lock`, `uv.lock`, `pixi.lock`, `Pipfile.lock`, `deno.lock`, `flake.lock`, `MODULE.bazel.lock`, `.terraform.lock.hcl`, Gopkg/glide, mise, esy, apm), `Package.resolved`, Julia `Manifest.toml`, `node_modules/`, Go vendor trees with a domain in the path, `Godeps/`, `Pods/`, `Carthage/Build/`, `.idea/`, Xcode `.nib`/`.xcworkspacedata`/`.xcuserstate`, `__generated__/`, `htmlcov/`, Yarn `.pnp.*`, `.js.map`/`.css.map`, gradle and maven wrappers, `.secrets.baseline`, `.sqlx/query-*.json`, Zephir, .NET designer files.
+- By content: `.js`/`.css` averaging over 110 characters a line (minified), and first-line markers from Go (`// Code generated `), protobuf, go-to-protobuf, ts_proto, Thrift, JNI, ANTLR, Cython, gRPC C++ and Python, Dart, jOOQ and Haxe.
+- Not ported: Linguist's other content rules (source-map contents, CoffeeScript, PEG.js, PostScript, .NET code comments, Racc, JFlex, roxygen2, HTML generators, Sorbet and a few more). Mark such files in `.gitattributes`.
+
 ## 3. Publish and read back
 
 - Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
