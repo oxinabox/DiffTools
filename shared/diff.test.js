@@ -15,6 +15,12 @@ test("parse: skips the file headers, numbers rows from the hunk header, tags new
   assert.deepEqual(rows(files[2]).slice(1), [["-", "bye", 1, undefined]]);
 });
 
+test("parse: content lines that look like file headers ('-- note' removed, '++x' added) are rows, and numbering stays right", () => {
+  const [f] = parse(["diff --git a/q.sql b/q.sql", "index 1..2 100644", "--- a/q.sql", "+++ b/q.sql", "@@ -1,3 +1,3 @@",
+    " a", "--- note", "+++x", " b"].join("\n"));
+  assert.deepEqual(rows(f).slice(1), [[" ", "a", 1, 1], ["-", "-- note", 2, undefined], ["+", "++x", undefined, 2], [" ", "b", 3, 3]]);
+});
+
 test("parse: a rename with no hunk is one file with no rows", () => {
   const files = parse("diff --git a/old.txt b/new.txt\nsimilarity index 100%\nrename from old.txt\nrename to new.txt\n");
   assert.deepEqual(files.map(f => [f.path, f.tag, f.rows.length]), [["new.txt", "edit", 0]]);
