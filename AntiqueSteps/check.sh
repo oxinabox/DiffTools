@@ -18,6 +18,23 @@ echo '* diff=conv' >"$tmp/repo/.git/info/attributes"
 GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
 [ ! -e "$tmp/driver-ran" ] || { echo "AntiqueSteps check failed: the build ran the repo's external diff or textconv driver" >&2; exit 1; }
 
+# Submodules: S1 adds one and then moves it on a commit, S2 removes it. Their ids are commits in another repo, not blobs,
+# so they show as "Subproject commit" rows with nothing to expand.
+git -C "$tmp" init -q -b main sub && git -C "$tmp/sub" commit -q --allow-empty -m one && git -C "$tmp/sub" commit -q --allow-empty -m two
+git -C "$tmp" init -q -b main subs && git -C "$tmp/subs" commit -q --allow-empty -m start && git -C "$tmp/subs" checkout -qb s1
+git -C "$tmp/subs" -c protocol.file.allow=always submodule -q add "$tmp/sub" sub 2>/dev/null
+git -C "$tmp/subs/sub" checkout -q HEAD~1 && git -C "$tmp/subs" commit -qam "Add sub"
+git -C "$tmp/subs/sub" checkout -q main && git -C "$tmp/subs" commit -qam "Move sub on"
+git -C "$tmp/subs" checkout -qb s2 && git -C "$tmp/subs" rm -q sub && git -C "$tmp/subs" commit -qm "Remove sub"
+echo '{"repo": "subs", "main": "main", "nodes": [{"id": "S1", "branch": "s1"}, {"id": "S2", "branch": "s2", "parents": ["S1"]}]}' >"$tmp/subs.json"
+python3 build.py "$tmp/subs.json" "$tmp/subs.html"
+"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/subs.html" 2>/dev/null | python3 -c '
+import re, sys
+boxes = re.findall(r"<div class=\"file\"><h4>sub<em>.*?</div></div>", sys.stdin.read())
+rows = [b.count("<pre>Subproject commit ") for b in boxes]
+# commits of S1: +1, then -1 +1; whole S1: +1; commit and whole of S2: -1 each
+assert rows == [1, 2, 1, 1, 1] and not any("hidden line" in b for b in boxes), f"AntiqueSteps check failed: submodule rows {rows}"'
+
 # Stacks build.py must refuse: a duplicate id, a branch git would read as an option, and a path git quotes.
 fails() { # STACK_JSON EXPECTED_MESSAGE [BUILD_OPTIONS...]
     echo "$1" >"$tmp/bad.json"

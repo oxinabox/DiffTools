@@ -52,15 +52,15 @@ def diff(repo, blobs, where, source, *span):
     whose text goes into `blobs` once. `source` is the commit whose .gitattributes apply."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", *span), where)
-    sides, binary, path = {}, set(), None
+    sides, binary, path = {}, set(), None  # binary also holds submodules: neither has text lines
     for line in text.splitlines():
         if line.startswith("diff --git "):
             path = line.split(" b/", 1)[1]
             sides[path] = ("0", "0")
         elif line.startswith("index ") and path:
             sides[path] = tuple(line.split()[1].split(".."))
-        elif line.startswith("Binary files "):
-            binary.add(path)
+        if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
+            binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
     attribute = generated_by_attribute(repo, source, list(sides))
     files, generated = {}, []
     for path, (old, new) in sides.items():
