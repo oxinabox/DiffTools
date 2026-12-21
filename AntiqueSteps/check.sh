@@ -218,6 +218,15 @@ expect(hot["away"], state("B1", [a1], []), "switching node keeps the other node'
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
 PY
 
+# A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
+echo '{"repo": "renames", "main": "main", "nodes": [{"id": "P0", "title": "Later"}, {"id": "R", "branch": "r"}]}' >"$tmp/firstpending.json"
+python3 build.py "$tmp/firstpending.json" "$tmp/firstpending.html"
+dump "$tmp/firstpending.html" | python3 -c '
+import re, sys
+dom = sys.stdin.read()
+got = [re.findall(r"<section [^>]*id=\"(node-[\w-]+)\"", dom), re.findall(r"id=\"(book-[\w-]+)\"[^>]*aria-pressed=\"true\"", dom)]
+assert got == [["node-R"], ["book-R"]], f"AntiqueSteps check failed: with the first node pending, the first node with a branch is shown: {got}"'
+
 # Only the selected node is built: S changes one line of a small file and T, on S, every other line of a 3000-line file, about 4500
 # rows a diff (and as many hidden context rows). With S shown, none of T's rows or ids are in the page; with T shown they are, so the check is not vacuous.
 git -C "$tmp" init -q -b main big && seq 1 3000 | sed 's/^/line /' >"$tmp/big/big.txt" && seq 1 5 >"$tmp/big/small.txt" && git -C "$tmp/big" add -A && git -C "$tmp/big" commit -qm base
