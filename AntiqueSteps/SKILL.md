@@ -81,7 +81,7 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 
 - Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
 - Read comments later with `read_comments`. An anchor's element id is `NODE-all-fFILE-rROW` for the node's whole diff and `NODE-SHA12-fFILE-rROW` for one commit's diff, where `SHA12` is the commit hash's first 12 characters.
-- After new commits, rebuild and republish the same artifact. Diffs that did not change keep their line ids, so comments stay anchored.
+- After new commits, rebuild and republish the same artifact. `FILE` is the file's position in that diff, in git's (path) order. A commit's diff never changes, so its ids and comments stay put. A node's whole diff keeps them only while no file is added or removed ahead of a file: if one is, the later files' ids shift and their comments lose their anchor.
 
 ## Limits
 
