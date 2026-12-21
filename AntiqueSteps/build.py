@@ -53,7 +53,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["base"] = " + ".join(bases)
         n["tip"] = gitread.git(repo, "rev-parse", n["branch"]).strip()
         old_side = gitread.merged_tree(repo, bases) if len(bases) > 1 else gitread.git(repo, "merge-base", bases[0], n["tip"]).strip()
-        n["diff"], n["files"], n["olds"], n["generated"] = gitread.diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
+        n["diff"], n["files"], n["olds"], n["generated"], n["widths"] = gitread.diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],

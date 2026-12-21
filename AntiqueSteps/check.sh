@@ -108,7 +108,7 @@ dom = open(sys.argv[1]).read()
 r = data_of(sys.argv[1])["nodes"][0]
 assert sorted(r["generated"]) == sorted(r["commits"][0]["generated"]) == ["link.txt", "new.go", "tables.out"] and "\n+unobtainium\n" in r["diff"], \
     f"AntiqueSteps check failed: a rename into a generated path, and a symlink turned generated file: {r['generated']}"
-box = lambda path: re.search(rf'<div class="file"><h4>{path}<[\s\S]*?(?=<div class="file">|$)', dom.split('id="R-all"')[1]).group(0)
+box = lambda path: re.search(rf'<div class="file"[^>]*><h4>{path}<[\s\S]*?(?=<div class="file"|$)', dom.split('id="R-all"')[1]).group(0)
 classes = {path: sorted(set(re.findall(r'class="t-(.)"', box(path)))) for path in ["same.dyad", "same.kryptonite"]}
 assert classes == {"same.dyad": ["c", "k"], "same.kryptonite": []}, f"AntiqueSteps check failed: syntax of the same bytes under two extensions: {classes}"
 rows = {sign: sorted(set(re.findall(r'class="t-(.)"', row))) for sign, row in re.findall(r'<div class="row (a|d)"[^>]*>([\s\S]*?)</div>', box("glow.kryptonite"))}
@@ -151,7 +151,7 @@ for node in S1 S2; do
     python3 build.py "$tmp/subs.json" "$tmp/subs.html" --node $node
     dump "$tmp/subs.html" | python3 -c '
 import re, sys
-boxes = re.findall(r"<div class=\"file\"><h4>sub<em>.*?</div></div>", sys.stdin.read())
+boxes = re.findall(r"<div class=\"file\"[^>]*><h4>sub<em>.*?</div></div>", sys.stdin.read())
 rows = [b.count("<pre>Subproject commit ") for b in boxes]
 # commits of S1: +1, then -1 +1; whole S1: +1; commit and whole of S2: -1 each
 assert rows == {"S1": [1, 2, 1], "S2": [1, 1]}["'$node'"] and not any("hidden line" in b for b in boxes), f"AntiqueSteps check failed: submodule rows of '$node' {rows}"'
@@ -268,6 +268,7 @@ sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
 dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
 python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" <<'PY'
 import html, json, re, sys
+import layout
 from tests.page_data import data_of
 dom, original, wide, narrow, skip, proto, skip_narrow, c1_narrow = (open(p).read() for p in sys.argv[1:9])
 def expect(ok, what):
@@ -326,6 +327,9 @@ pending = lambda node: re.search(rf'id="book-{node}"[^>]*>(<span class="id">{nod
 expect(pending("E") and pending("E").group(2) == "" and pending("D").group(2) == "next", "pending books say pending once, with their state if it adds something")
 expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone")
 a1, c1 = section("A1"), section("C1")
+# every file box says how wide it wants to be (layout.py, unit-tested), within the clamp
+widths = re.findall(r'<div class="file"( style="--w:(\d+)ch")?', "".join(probe["html"].values()))
+expect(len(widths) > 20 and all(s and layout.MIN + layout.GUTTER <= int(w) <= layout.MAX + layout.GUTTER for s, w in widths), f"every file box has --w within the clamp: {widths}")
 expect(a1.count('<details id="c-A1-') == 3, "A1 groups its three commits")
 expect(c1.count('<details id="c-C1-') == 2, "C1 groups its merge and its own commit, not A2's or B1's")
 whole = lambda node: section(node).split(f'id="{node}-all"')[1]
@@ -335,9 +339,9 @@ expect("Amounts in mmol" in whole("B1") and "Amounts in mmol" not in whole("C1")
 # and C1's whole diff each is a name
 # line with no rows and no button, and their lines are not in the page.
 gone = [(d, path, box) for d in ["C1-all", "C1-" + re.search(r'<details id="c-C1-([0-9a-f]{12})"[^>]*><summary>(?:(?!</summary>).)*Add a drain example', c1, re.S).group(1)]
-        for path in ["gen/zz.go", "tables.gen.txt"] for box in [next((b for b in re.split(r'(?=<div class="file">)', c1.split(f'id="{d}"')[1].split('<div class="diffset')[0])
-                                                                     if b.startswith(f'<div class="file"><h4>{path}<')), "")]]
-expect(len(gone) == 4 and all(box.startswith(f'<div class="file"><h4>{path}<em>deleted</em><em>generated</em></h4>') and "row" not in box
+        for path in ["gen/zz.go", "tables.gen.txt"] for box in [next((b for b in re.split(r'(?=<div class="file")', c1.split(f'id="{d}"')[1].split('<div class="diffset')[0])
+                                                                     if re.match(rf'<div class="file"[^>]*><h4>{path}<', b)), "")]]
+expect(len(gone) == 4 and all(re.match(rf'<div class="file"[^>]*><h4>{path}<em>deleted</em><em>generated</em></h4>', box) and "row" not in box
                               and "show-gen" not in box for _, path, box in gone), f"C1's deleted generated files are bare name lines: {gone}")
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
