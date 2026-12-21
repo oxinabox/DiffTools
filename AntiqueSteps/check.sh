@@ -134,9 +134,12 @@ render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/index.html" <<'PY'
+# A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo.
+python3 build.py example/skip-stack.json "$tmp/skip.html"
+"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/skip.html" 2>/dev/null >"$tmp/skip-dom.html"
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/index.html" "$tmp/skip-dom.html" <<'PY'
 import html, json, re, sys
-dom, original, wide, narrow, built = (open(p).read() for p in sys.argv[1:6])
+dom, original, wide, narrow, built, skip = (open(p).read() for p in sys.argv[1:7])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
 def expect(ok, what):
@@ -247,6 +250,20 @@ expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of 
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
+# No edge in the diagram runs through a book or the base plaque (touching an edge of one is fine).
+def crossings(d):
+    boxes = [tuple(map(float, b)) for b in re.findall(r'<rect (?:class="cover" )?x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[45]">', d)]
+    bad = []
+    for path in re.findall(r'<path class="edge" d="(M[\d.][^"]*)"', d):
+        pts = []
+        for cmd, v in re.findall(r"([MHV])([\d.]+(?: [\d.]+)?)", path):
+            pts.append(tuple(map(float, v.split())) if cmd == "M" else (float(v), pts[-1][1]) if cmd == "H" else (pts[-1][0], float(v)))
+        bad += [path for (x1, y1), (x2, y2) in zip(pts, pts[1:]) for bx, by, bw, bh in boxes
+                if max(x1, x2) > bx and min(x1, x2) < bx + bw and max(y1, y2) > by and min(y1, y2) < by + bh]
+    return len(boxes), bad
+for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5)]:
+    count, bad = crossings(d)
+    expect(count == books and not bad, f"in {name}, no edge crosses one of its {count} books or the base: {bad}")
 # The page loads nothing from the network: no remote link, script, image, @import or url() outside the diff data.
 page = re.sub(r'<script type="application/json" id="data">.*?</script>', "", built, flags=re.S)
 remote = re.findall(r'<(?:link|script|img)\b[^>]*(?:href|src)=["\']?https?:[^>]*>|@import[^;]*|url\(\s*["\']?https?:[^)]*\)', page, re.I)

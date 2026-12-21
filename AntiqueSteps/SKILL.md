@@ -56,7 +56,7 @@ build.py reads the repo but never runs commands from its config: diffs use `--no
 
 `--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
 
-Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself.
+Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself. The diagram puts each node one column right of its furthest parent; an edge that skips columns runs along a lane below the books.
 
 The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open. Binary files and submodules (shown as their `Subproject commit` lines) have no text embedded and nothing to expand.
 

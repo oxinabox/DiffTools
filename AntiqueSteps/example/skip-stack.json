@@ -1,0 +1,12 @@
+{
+  "title": "A stack with an edge that skips columns",
+  "intro": "S builds on P and on R; P is three columns left of S, so its edge must go around Q and R. All steps are pending, so no repo is read.",
+  "repo": "repo",
+  "main": "main",
+  "nodes": [
+    {"id": "P", "title": "Kryptonite feed", "state": "pending"},
+    {"id": "Q", "title": "Unobtainium feed", "parents": ["P"], "state": "pending"},
+    {"id": "R", "title": "Mixed feed", "parents": ["Q"], "state": "pending"},
+    {"id": "S", "title": "Feed report", "parents": ["P", "R"], "state": "pending"}
+  ]
+}
