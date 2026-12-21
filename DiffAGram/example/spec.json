@@ -1,0 +1,80 @@
+{
+ "title": "WidgetFactory tests: what was removed, what ran before, what runs now (made-up example)",
+ "unit": "case",
+ "order": {"after": "auto"},
+ "columns": {
+  "removed": {"subtitle": "that nothing checks now"},
+  "before": {"subtitle": "one file per machine on the line"},
+  "after": {"subtitle": "one file per finished widget"}
+ },
+ "groups": {
+  "gears": {"label": "Gear shop", "description": "cuts and fits the gears"},
+  "paint": {"label": "Paint shop", "description": "sprays, dries and inspects"},
+  "crates": {"label": "Crate bay", "description": "packs and labels the widgets"},
+  "legacy": {"label": "Kryptonite line", "description": "the old line, switched off last year"}
+ },
+ "kinds": [
+  {"key": "fit", "name": "Assembly", "emoji": "🔩", "meaning": "the parts fit together in the right order"},
+  {"key": "finish", "name": "Finish", "emoji": "🎨", "meaning": "paint colour and thickness are within tolerance"},
+  {"key": "mass", "name": "Weight", "emoji": "⚖️", "meaning": "the finished widget weighs what it should"},
+  {"key": "heat", "name": "Heat", "emoji": "🌡️", "meaning": "the run is repeated at the hottest the line allows"},
+  {"key": "pack", "name": "Packing", "emoji": "📦", "meaning": "widgets are crated, labelled and counted"}
+ ],
+ "boxes": [
+  {"id": "small_gears", "column": "before", "group": "gears", "title": "Small gears", "lines": ["test_small_gears.py"], "count": 6,
+   "marks": {"fit": "yes", "mass": "part"}},
+  {"id": "large_gears", "column": "before", "group": "gears", "title": "Large gears", "lines": ["test_large_gears.py", "with the slow three-hour run"], "count": 9,
+   "marks": {"fit": "yes", "heat": "yes"}},
+  {"id": "spray", "column": "before", "group": "paint", "title": "Spray booth", "lines": ["test_spray_booth.py"], "count": 5,
+   "marks": {"finish": "yes", "heat": "part"}},
+  {"id": "dry", "column": "before", "group": "paint", "title": "Drying rack", "lines": ["test_drying_rack.py"], "count": 4,
+   "marks": {"finish": "part", "heat": "yes"}},
+  {"id": "inspect", "column": "before", "group": "paint", "title": "Inspection lamp", "lines": ["test_inspection_lamp.py"], "count": 3,
+   "marks": {"finish": "yes"}},
+  {"id": "pack", "column": "before", "group": "crates", "title": "Crate packing", "lines": ["test_crate_packing.py"], "count": 7,
+   "marks": {"pack": "yes", "mass": "yes"}},
+  {"id": "labels", "column": "before", "group": "crates", "title": "Label printer", "lines": ["test_label_printer.py"], "count": 2,
+   "marks": {"pack": "part"}},
+  {"id": "furnace", "column": "before", "group": "legacy", "title": "Kryptonite furnace", "lines": ["test_kryptonite_furnace.py"], "count": 4,
+   "marks": {"heat": "yes"}},
+  {"id": "polish", "column": "before", "group": "legacy", "title": "Unobtainium polish", "lines": ["test_unobtainium_polish.py"], "count": 2,
+   "marks": {"finish": "part"}},
+
+  {"id": "w1", "column": "after", "title": "W1 small widget", "lines": ["Small gears, sprayed and inspected", "test_widget_small.py"], "count": 5,
+   "marks": {"fit": "yes", "finish": "yes"}},
+  {"id": "w2", "column": "after", "title": "W2 large widget", "lines": ["Large gears, crated", "test_widget_large.py"], "count": 6,
+   "marks": {"fit": "yes", "mass": "yes", "pack": "part"}},
+  {"id": "w3", "column": "after", "title": "W3 hot widget", "lines": ["Large gears at the hottest setting", "test_widget_hot.py"], "count": 4,
+   "marks": {"fit": "part", "heat": "yes"}},
+  {"id": "w4", "column": "after", "title": "W4 crated widget", "lines": ["Packed, weighed and labelled", "test_widget_crated.py"], "count": 5,
+   "marks": {"mass": "yes", "pack": "yes"}},
+  {"id": "paint_checks", "column": "after", "title": "Shared paint checks", "lines": ["Any painted widget", "run by W1 and W3"], "count": 6,
+   "marks": {"finish": "yes", "heat": "part"}},
+  {"id": "label_smoke", "column": "after", "title": "Label smoke test", "lines": ["One label, printed and read back"], "count": 1,
+   "marks": {"pack": "part"}},
+
+  {"id": "furnace_gone", "column": "removed", "title": "Furnace tests", "lines": ["the furnace was switched off;", "its heat checks moved to W3,", "all but the melting-point check"], "count": 3,
+   "marks": {"heat": "yes"}},
+  {"id": "polish_gone", "column": "removed", "title": "Polish tests", "lines": ["no widget is polished now;", "one of them sat in the furnace file"], "count": 2,
+   "marks": {"finish": "part"}},
+  {"id": "slow_run_gone", "column": "removed", "title": "Slow three-hour gear run", "lines": ["W3's hot run covers the same claim"], "count": 1,
+   "marks": {"heat": "part"}}
+ ],
+ "links": [
+  ["small_gears", "w1"], ["small_gears", "w2"],
+  ["large_gears", "w2"], ["large_gears", "w3"], ["large_gears", "slow_run_gone"],
+  ["spray", "w1"], ["spray", "paint_checks"],
+  ["dry", "w3"], ["dry", "paint_checks"],
+  ["inspect", "paint_checks"],
+  ["pack", "w4"], ["pack", "w2"],
+  ["labels", "label_smoke"],
+  ["furnace", "w3"], ["furnace", "furnace_gone"],
+  ["polish", "polish_gone"], ["furnace", "polish_gone"]
+ ],
+ "notes": [
+  "Coloured arrow, before to after: what the before box checked is still checked there. Red dashed arrow, before to removed: nothing checks it now.",
+  "A case is one test function; a parametrised test counts once, on both sides.",
+  "Before 42 = after 27 + removed 6 + 9 cases merged into the after boxes' shared checks.",
+  "Before marks were read from the old files' docstrings; after and removed marks were judged by reading each test. Part means the test checks a nearby quantity, or one of several."
+ ]
+}

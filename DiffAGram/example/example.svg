@@ -1,0 +1,593 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1570" height="1849" viewBox="0 0 1570 1849" font-family="Helvetica, Arial, sans-serif">
+<title>WidgetFactory tests: what was removed, what ran before, what runs now (made-up example)</title>
+<defs>
+<marker id="arrow-4a78b5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4a78b5"/></marker>
+<marker id="arrow-c0392b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+<marker id="arrow-c9892b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9892b"/></marker>
+<marker id="arrow-7a5fc4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a5fc4"/></marker>
+<marker id="arrow-c4568e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c4568e"/></marker>
+</defs>
+<rect width="1570" height="1849" fill="#ffffff"/>
+<text x="30.0" y="42.0" font-size="22" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="1077.3">WidgetFactory tests: what was removed, what ran before, what runs now (made-up example)</text>
+<text x="30.0" y="84.0" font-size="14" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="42.0">Kinds</text>
+<text x="30.0" y="119.0" font-size="18" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+<text x="64.0" y="118.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="65.6">Assembly</text>
+<text x="145.6" y="118.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="222.5">the parts fit together in the right order</text>
+<text x="785.0" y="119.0" font-size="18" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+<text x="819.0" y="118.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="29.7">Heat</text>
+<text x="900.6" y="118.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="288.8">the run is repeated at the hottest the line allows</text>
+<text x="30.0" y="145.0" font-size="18" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+<text x="64.0" y="144.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="41.8">Finish</text>
+<text x="145.6" y="144.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="283.2">paint colour and thickness are within tolerance</text>
+<text x="785.0" y="145.0" font-size="18" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+<text x="819.0" y="144.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="53.2">Packing</text>
+<text x="900.6" y="144.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="245.5">widgets are crated, labelled and counted</text>
+<text x="30.0" y="171.0" font-size="18" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+<text x="64.0" y="170.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="44.6">Weight</text>
+<text x="145.6" y="170.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="254.8">the finished widget weighs what it should</text>
+<text x="30.0" y="216.0" font-size="20" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="113.2">REMOVED</text>
+<g class="subtitle" data-column="removed" data-total="6">
+<text x="30.0" y="237.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start" data-width="211.9">6 cases, that nothing checks now</text>
+</g>
+<line x1="30" y1="248" x2="360" y2="248" stroke="#1d1d1f" stroke-width="2"/>
+<text x="500.0" y="216.0" font-size="20" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="93.3">BEFORE</text>
+<g class="subtitle" data-column="before" data-total="42">
+<text x="500.0" y="237.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start" data-width="263.6">42 cases, one file per machine on the line</text>
+</g>
+<line x1="500" y1="248" x2="940" y2="248" stroke="#1d1d1f" stroke-width="2"/>
+<text x="1160.0" y="216.0" font-size="20" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="77.8">AFTER</text>
+<g class="subtitle" data-column="after" data-total="27">
+<text x="1160.0" y="237.0" font-size="13" font-weight="normal" fill="#555" text-anchor="start" data-width="236.9">27 cases, one file per finished widget</text>
+</g>
+<line x1="1160" y1="248" x2="1540" y2="248" stroke="#1d1d1f" stroke-width="2"/>
+<path class="arrow" d="M940,341.5 C1049.5,341.5 1049.5,341.5 1159,341.5" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" d="M940,348.5 C1049.5,348.5 1049.5,549.6 1159,549.6" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" d="M940,465.5 C1049.5,465.5 1049.5,556.6 1159,556.6" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" d="M940,472.5 C1049.5,472.5 1049.5,761.2 1159,761.2" fill="none" stroke="#4a78b5" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-4a78b5)"/>
+<path class="arrow" d="M500,469.0 C430.5,469.0 430.5,469.0 361,469.0" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" d="M940,881.5 C1049.5,881.5 1049.5,348.5 1159,348.5" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" d="M940,888.5 C1049.5,888.5 1049.5,972.8 1159,972.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" d="M940,1005.5 C1049.5,1005.5 1049.5,775.2 1159,775.2" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" d="M940,1012.5 C1049.5,1012.5 1049.5,979.8 1159,979.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" d="M940,1133.0 C1049.5,1133.0 1049.5,986.8 1159,986.8" fill="none" stroke="#c9892b" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c9892b)"/>
+<path class="arrow" d="M940,1282.5 C1049.5,1282.5 1049.5,1191.4 1159,1191.4" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
+<path class="arrow" d="M940,1275.5 C1049.5,1275.5 1049.5,563.6 1159,563.6" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
+<path class="arrow" d="M940,1403.0 C1049.5,1403.0 1049.5,1403.0 1159,1403.0" fill="none" stroke="#7a5fc4" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-7a5fc4)"/>
+<path class="arrow" d="M940,615.0 C1049.5,615.0 1049.5,768.2 1159,768.2" fill="none" stroke="#c4568e" stroke-width="1.7" opacity=".75" marker-end="url(#arrow-c4568e)"/>
+<path class="arrow" d="M500,611.5 C430.5,611.5 430.5,615.0 361,615.0" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" d="M500,739.0 C430.5,739.0 430.5,751.5 361,751.5" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<path class="arrow" d="M500,618.5 C430.5,618.5 430.5,744.5 361,744.5" fill="none" stroke="#c0392b" stroke-width="2" opacity=".9" stroke-dasharray="6 4" marker-end="url(#arrow-c0392b)"/>
+<g class="box" data-id="small_gears" data-column="before" data-count="6" data-x="500" data-y="293.0" data-width="440" data-height="104">
+<rect x="500" y="293.0" width="440" height="104" rx="8" fill="#e6ecf5" stroke="#4a78b5" stroke-width="1.8"/>
+<rect x="500" y="293.0" width="7" height="104" rx="3" fill="#4a78b5"/>
+<text class="title" x="520.0" y="317.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="91.1">Small gears</text>
+<text class="line" x="520.0" y="337.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="117.6">test_small_gears.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="302.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#4a78b5" stroke-width="1.2"/>
+<text x="897.4" y="316.5" font-size="11.5" font-weight="bold" fill="#4a78b5" text-anchor="middle" data-width="47.2">6 cases</text>
+</g>
+<line class="separator" x1="516" y1="359.0" x2="930" y2="359.0" stroke="#4a78b5" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="yes">
+<rect x="544.2" y="365.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#4a78b5" stroke-width="1.8"/>
+<text x="557.2" y="384.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="639.6" y="384.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="part">
+<rect x="709.0" y="365.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#4a78b5" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="722.0" y="384.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="804.4" y="384.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="384.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="large_gears" data-column="before" data-count="9" data-x="500" data-y="417.0" data-width="440" data-height="104">
+<rect x="500" y="417.0" width="440" height="104" rx="8" fill="#e6ecf5" stroke="#4a78b5" stroke-width="1.8"/>
+<rect x="500" y="417.0" width="7" height="104" rx="3" fill="#4a78b5"/>
+<text class="title" x="520.0" y="441.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="89.9">Large gears</text>
+<text class="line" x="520.0" y="461.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="113.5">test_large_gears.py</text>
+<text class="line" x="520.0" y="476.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="165.6">with the slow three-hour run</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="426.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#4a78b5" stroke-width="1.2"/>
+<text x="897.4" y="440.5" font-size="11.5" font-weight="bold" fill="#4a78b5" text-anchor="middle" data-width="47.2">9 cases</text>
+</g>
+<line class="separator" x1="516" y1="483.0" x2="930" y2="483.0" stroke="#4a78b5" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="yes">
+<rect x="544.2" y="489.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#4a78b5" stroke-width="1.8"/>
+<text x="557.2" y="508.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="639.6" y="508.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="508.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="yes">
+<rect x="791.4" y="489.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#4a78b5" stroke-width="1.8"/>
+<text x="804.4" y="508.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="508.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="spray" data-column="before" data-count="5" data-x="500" data-y="833.0" data-width="440" data-height="104">
+<rect x="500" y="833.0" width="440" height="104" rx="8" fill="#f7eee1" stroke="#c9892b" stroke-width="1.8"/>
+<rect x="500" y="833.0" width="7" height="104" rx="3" fill="#c9892b"/>
+<text class="title" x="520.0" y="857.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="89.9">Spray booth</text>
+<text class="line" x="520.0" y="877.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="116.6">test_spray_booth.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="842.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#c9892b" stroke-width="1.2"/>
+<text x="897.4" y="856.5" font-size="11.5" font-weight="bold" fill="#c9892b" text-anchor="middle" data-width="47.2">5 cases</text>
+</g>
+<line class="separator" x1="516" y1="899.0" x2="930" y2="899.0" stroke="#c9892b" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="924.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="yes">
+<rect x="626.6" y="905.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#c9892b" stroke-width="1.8"/>
+<text x="639.6" y="924.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="924.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="part">
+<rect x="791.4" y="905.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#c9892b" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="804.4" y="924.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="924.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="dry" data-column="before" data-count="4" data-x="500" data-y="957.0" data-width="440" data-height="104">
+<rect x="500" y="957.0" width="440" height="104" rx="8" fill="#f7eee1" stroke="#c9892b" stroke-width="1.8"/>
+<rect x="500" y="957.0" width="7" height="104" rx="3" fill="#c9892b"/>
+<text class="title" x="520.0" y="981.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="85.8">Drying rack</text>
+<text class="line" x="520.0" y="1001.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="113.5">test_drying_rack.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="966.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#c9892b" stroke-width="1.2"/>
+<text x="897.4" y="980.5" font-size="11.5" font-weight="bold" fill="#c9892b" text-anchor="middle" data-width="47.2">4 cases</text>
+</g>
+<line class="separator" x1="516" y1="1023.0" x2="930" y2="1023.0" stroke="#c9892b" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="1048.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="part">
+<rect x="626.6" y="1029.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#c9892b" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="639.6" y="1048.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="1048.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="yes">
+<rect x="791.4" y="1029.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#c9892b" stroke-width="1.8"/>
+<text x="804.4" y="1048.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="1048.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="inspect" data-column="before" data-count="3" data-x="500" data-y="1081.0" data-width="440" data-height="104">
+<rect x="500" y="1081.0" width="440" height="104" rx="8" fill="#f7eee1" stroke="#c9892b" stroke-width="1.8"/>
+<rect x="500" y="1081.0" width="7" height="104" rx="3" fill="#c9892b"/>
+<text class="title" x="520.0" y="1105.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="127.5">Inspection lamp</text>
+<text class="line" x="520.0" y="1125.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="142.3">test_inspection_lamp.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="1090.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#c9892b" stroke-width="1.2"/>
+<text x="897.4" y="1104.5" font-size="11.5" font-weight="bold" fill="#c9892b" text-anchor="middle" data-width="47.2">3 cases</text>
+</g>
+<line class="separator" x1="516" y1="1147.0" x2="930" y2="1147.0" stroke="#c9892b" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="1172.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="yes">
+<rect x="626.6" y="1153.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#c9892b" stroke-width="1.8"/>
+<text x="639.6" y="1172.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="1172.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="804.4" y="1172.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="1172.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="pack" data-column="before" data-count="7" data-x="500" data-y="1227.0" data-width="440" data-height="104">
+<rect x="500" y="1227.0" width="440" height="104" rx="8" fill="#ece9f7" stroke="#7a5fc4" stroke-width="1.8"/>
+<rect x="500" y="1227.0" width="7" height="104" rx="3" fill="#7a5fc4"/>
+<text class="title" x="520.0" y="1251.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="104.0">Crate packing</text>
+<text class="line" x="520.0" y="1271.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="127.4">test_crate_packing.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="1236.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#7a5fc4" stroke-width="1.2"/>
+<text x="897.4" y="1250.5" font-size="11.5" font-weight="bold" fill="#7a5fc4" text-anchor="middle" data-width="47.2">7 cases</text>
+</g>
+<line class="separator" x1="516" y1="1293.0" x2="930" y2="1293.0" stroke="#7a5fc4" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="1318.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="639.6" y="1318.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="yes">
+<rect x="709.0" y="1299.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#7a5fc4" stroke-width="1.8"/>
+<text x="722.0" y="1318.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="804.4" y="1318.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="yes">
+<rect x="873.8" y="1299.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#7a5fc4" stroke-width="1.8"/>
+<text x="886.8" y="1318.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="labels" data-column="before" data-count="2" data-x="500" data-y="1351.0" data-width="440" data-height="104">
+<rect x="500" y="1351.0" width="440" height="104" rx="8" fill="#ece9f7" stroke="#7a5fc4" stroke-width="1.8"/>
+<rect x="500" y="1351.0" width="7" height="104" rx="3" fill="#7a5fc4"/>
+<text class="title" x="520.0" y="1375.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="95.8">Label printer</text>
+<text class="line" x="520.0" y="1395.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="118.1">test_label_printer.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="1360.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#7a5fc4" stroke-width="1.2"/>
+<text x="897.4" y="1374.5" font-size="11.5" font-weight="bold" fill="#7a5fc4" text-anchor="middle" data-width="47.2">2 cases</text>
+</g>
+<line class="separator" x1="516" y1="1417.0" x2="930" y2="1417.0" stroke="#7a5fc4" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="639.6" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="804.4" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="part">
+<rect x="873.8" y="1423.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#7a5fc4" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="886.8" y="1442.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="furnace" data-column="before" data-count="4" data-x="500" data-y="563.0" data-width="440" data-height="104">
+<rect x="500" y="563.0" width="440" height="104" rx="8" fill="#f7e7ef" stroke="#c4568e" stroke-width="1.8"/>
+<rect x="500" y="563.0" width="7" height="104" rx="3" fill="#c4568e"/>
+<text class="title" x="520.0" y="587.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="137.2">Kryptonite furnace</text>
+<text class="line" x="520.0" y="607.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="152.9">test_kryptonite_furnace.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="572.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#c4568e" stroke-width="1.2"/>
+<text x="897.4" y="586.5" font-size="11.5" font-weight="bold" fill="#c4568e" text-anchor="middle" data-width="47.2">4 cases</text>
+</g>
+<line class="separator" x1="516" y1="629.0" x2="930" y2="629.0" stroke="#c4568e" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="654.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="639.6" y="654.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="654.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="yes">
+<rect x="791.4" y="635.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#c4568e" stroke-width="1.8"/>
+<text x="804.4" y="654.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="654.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="polish" data-column="before" data-count="2" data-x="500" data-y="687.0" data-width="440" data-height="104">
+<rect x="500" y="687.0" width="440" height="104" rx="8" fill="#f7e7ef" stroke="#c4568e" stroke-width="1.8"/>
+<rect x="500" y="687.0" width="7" height="104" rx="3" fill="#c4568e"/>
+<text class="title" x="520.0" y="711.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="146.6">Unobtainium polish</text>
+<text class="line" x="520.0" y="731.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="160.1">test_unobtainium_polish.py</text>
+<g class="badge" data-x="866.8" data-width="61.2">
+<rect x="866.8" y="696.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#c4568e" stroke-width="1.2"/>
+<text x="897.4" y="710.5" font-size="11.5" font-weight="bold" fill="#c4568e" text-anchor="middle" data-width="47.2">2 cases</text>
+</g>
+<line class="separator" x1="516" y1="753.0" x2="930" y2="753.0" stroke="#c4568e" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="557.2" y="778.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="part">
+<rect x="626.6" y="759.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#c4568e" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="639.6" y="778.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="722.0" y="778.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="804.4" y="778.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="886.8" y="778.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="w1" data-column="after" data-count="5" data-x="1160" data-y="293.0" data-width="380" data-height="104">
+<rect x="1160" y="293.0" width="380" height="104" rx="8" fill="#e4efe6" stroke="#3d8f4f" stroke-width="1.8"/>
+<rect x="1160" y="293.0" width="7" height="104" rx="3" fill="#3d8f4f"/>
+<text class="title" x="1180.0" y="317.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="127.8">W1 small widget</text>
+<text class="line" x="1180.0" y="337.0" font-size="12" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="224.7">Small gears, sprayed and inspected</text>
+<text class="line" x="1180.0" y="352.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="125.5">test_widget_small.py</text>
+<g class="badge" data-x="1466.8" data-width="61.2">
+<rect x="1466.8" y="302.0" width="61.2" height="20" rx="10" fill="#fff" stroke="#3d8f4f" stroke-width="1.2"/>
+<text x="1497.4" y="316.5" font-size="11.5" font-weight="bold" fill="#3d8f4f" text-anchor="middle" data-width="47.2">5 cases</text>
+</g>
+<line class="separator" x1="1176" y1="359.0" x2="1530" y2="359.0" stroke="#3d8f4f" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="yes">
+<rect x="1198.2" y="365.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1211.2" y="384.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="yes">
+<rect x="1268.6" y="365.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1281.6" y="384.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="1352.0" y="384.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="1422.4" y="384.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="1492.8" y="384.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="w2" data-column="after" data-count="6" data-x="1160" data-y="504.6" data-width="380" data-height="104">
+<rect x="1160" y="504.6" width="380" height="104" rx="8" fill="#e4efe6" stroke="#3d8f4f" stroke-width="1.8"/>
+<rect x="1160" y="504.6" width="7" height="104" rx="3" fill="#3d8f4f"/>
+<text class="title" x="1180.0" y="528.6" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="122.5">W2 large widget</text>
+<text class="line" x="1180.0" y="548.6" font-size="12" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="121.0">Large gears, crated</text>
+<text class="line" x="1180.0" y="563.6" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="121.4">test_widget_large.py</text>
+<g class="badge" data-x="1466.8" data-width="61.2">
+<rect x="1466.8" y="513.6" width="61.2" height="20" rx="10" fill="#fff" stroke="#3d8f4f" stroke-width="1.2"/>
+<text x="1497.4" y="528.1" font-size="11.5" font-weight="bold" fill="#3d8f4f" text-anchor="middle" data-width="47.2">6 cases</text>
+</g>
+<line class="separator" x1="1176" y1="570.6" x2="1530" y2="570.6" stroke="#3d8f4f" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="yes">
+<rect x="1198.2" y="576.6" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1211.2" y="595.6" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="1281.6" y="595.6" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="yes">
+<rect x="1339.0" y="576.6" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1352.0" y="595.6" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="1422.4" y="595.6" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="part">
+<rect x="1479.8" y="576.6" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#3d8f4f" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="1492.8" y="595.6" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="w3" data-column="after" data-count="4" data-x="1160" data-y="716.2" data-width="380" data-height="104">
+<rect x="1160" y="716.2" width="380" height="104" rx="8" fill="#e4efe6" stroke="#3d8f4f" stroke-width="1.8"/>
+<rect x="1160" y="716.2" width="7" height="104" rx="3" fill="#3d8f4f"/>
+<text class="title" x="1180.0" y="740.2" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="108.4">W3 hot widget</text>
+<text class="line" x="1180.0" y="760.2" font-size="12" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="206.8">Large gears at the hottest setting</text>
+<text class="line" x="1180.0" y="775.2" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="110.6">test_widget_hot.py</text>
+<g class="badge" data-x="1466.8" data-width="61.2">
+<rect x="1466.8" y="725.2" width="61.2" height="20" rx="10" fill="#fff" stroke="#3d8f4f" stroke-width="1.2"/>
+<text x="1497.4" y="739.7" font-size="11.5" font-weight="bold" fill="#3d8f4f" text-anchor="middle" data-width="47.2">4 cases</text>
+</g>
+<line class="separator" x1="1176" y1="782.2" x2="1530" y2="782.2" stroke="#3d8f4f" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="part">
+<rect x="1198.2" y="788.2" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#3d8f4f" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="1211.2" y="807.2" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="1281.6" y="807.2" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="1352.0" y="807.2" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="yes">
+<rect x="1409.4" y="788.2" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1422.4" y="807.2" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="1492.8" y="807.2" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="w4" data-column="after" data-count="5" data-x="1160" data-y="1139.4" data-width="380" data-height="104">
+<rect x="1160" y="1139.4" width="380" height="104" rx="8" fill="#e4efe6" stroke="#3d8f4f" stroke-width="1.8"/>
+<rect x="1160" y="1139.4" width="7" height="104" rx="3" fill="#3d8f4f"/>
+<text class="title" x="1180.0" y="1163.4" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="131.5">W4 crated widget</text>
+<text class="line" x="1180.0" y="1183.4" font-size="12" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="189.7">Packed, weighed and labelled</text>
+<text class="line" x="1180.0" y="1198.4" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="128.4">test_widget_crated.py</text>
+<g class="badge" data-x="1466.8" data-width="61.2">
+<rect x="1466.8" y="1148.4" width="61.2" height="20" rx="10" fill="#fff" stroke="#3d8f4f" stroke-width="1.2"/>
+<text x="1497.4" y="1162.9" font-size="11.5" font-weight="bold" fill="#3d8f4f" text-anchor="middle" data-width="47.2">5 cases</text>
+</g>
+<line class="separator" x1="1176" y1="1205.4" x2="1530" y2="1205.4" stroke="#3d8f4f" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="1211.2" y="1230.4" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="1281.6" y="1230.4" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="yes">
+<rect x="1339.0" y="1211.4" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1352.0" y="1230.4" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="1422.4" y="1230.4" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="yes">
+<rect x="1479.8" y="1211.4" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1492.8" y="1230.4" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="paint_checks" data-column="after" data-count="6" data-x="1160" data-y="927.8" data-width="380" data-height="104">
+<rect x="1160" y="927.8" width="380" height="104" rx="8" fill="#e4efe6" stroke="#3d8f4f" stroke-width="1.8"/>
+<rect x="1160" y="927.8" width="7" height="104" rx="3" fill="#3d8f4f"/>
+<text class="title" x="1180.0" y="951.8" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="154.4">Shared paint checks</text>
+<text class="line" x="1180.0" y="971.8" font-size="12" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="121.3">Any painted widget</text>
+<text class="line" x="1180.0" y="986.8" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="103.9">run by W1 and W3</text>
+<g class="badge" data-x="1466.8" data-width="61.2">
+<rect x="1466.8" y="936.8" width="61.2" height="20" rx="10" fill="#fff" stroke="#3d8f4f" stroke-width="1.2"/>
+<text x="1497.4" y="951.3" font-size="11.5" font-weight="bold" fill="#3d8f4f" text-anchor="middle" data-width="47.2">6 cases</text>
+</g>
+<line class="separator" x1="1176" y1="993.8" x2="1530" y2="993.8" stroke="#3d8f4f" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="1211.2" y="1018.8" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="yes">
+<rect x="1268.6" y="999.8" width="26.0" height="26" rx="8" fill="#fff" stroke="#3d8f4f" stroke-width="1.8"/>
+<text x="1281.6" y="1018.8" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="1352.0" y="1018.8" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="part">
+<rect x="1409.4" y="999.8" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#3d8f4f" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="1422.4" y="1018.8" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="1492.8" y="1018.8" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="label_smoke" data-column="after" data-count="1" data-x="1160" data-y="1351.0" data-width="380" data-height="104">
+<rect x="1160" y="1351.0" width="380" height="104" rx="8" fill="#e4efe6" stroke="#3d8f4f" stroke-width="1.8"/>
+<rect x="1160" y="1351.0" width="7" height="104" rx="3" fill="#3d8f4f"/>
+<text class="title" x="1180.0" y="1375.0" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="132.5">Label smoke test</text>
+<text class="line" x="1180.0" y="1395.0" font-size="12" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="201.9">One label, printed and read back</text>
+<g class="badge" data-x="1474.0" data-width="54.0">
+<rect x="1474.0" y="1360.0" width="54.0" height="20" rx="10" fill="#fff" stroke="#3d8f4f" stroke-width="1.2"/>
+<text x="1501.0" y="1374.5" font-size="11.5" font-weight="bold" fill="#3d8f4f" text-anchor="middle" data-width="40.0">1 case</text>
+</g>
+<line class="separator" x1="1176" y1="1417.0" x2="1530" y2="1417.0" stroke="#3d8f4f" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="1211.2" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="1281.6" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="1352.0" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="1422.4" y="1442.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="part">
+<rect x="1479.8" y="1423.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#3d8f4f" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="1492.8" y="1442.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="furnace_gone" data-column="removed" data-count="3" data-x="30" data-y="555.5" data-width="330" data-height="119">
+<rect x="30" y="555.5" width="330" height="119" rx="8" fill="#f6e3e1" stroke="#c0392b" stroke-width="1.8"/>
+<rect x="30" y="555.5" width="7" height="119" rx="3" fill="#c0392b"/>
+<text class="title" x="50.0" y="579.5" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="104.0">Furnace tests</text>
+<text class="line" x="50.0" y="599.5" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="172.6">the furnace was switched off;</text>
+<text class="line" x="50.0" y="614.5" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="171.8">its heat checks moved to W3,</text>
+<text class="line" x="50.0" y="629.5" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="179.3">all but the melting-point check</text>
+<g class="badge" data-x="286.8" data-width="61.2">
+<rect x="286.8" y="564.5" width="61.2" height="20" rx="10" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+<text x="317.4" y="579.0" font-size="11.5" font-weight="bold" fill="#c0392b" text-anchor="middle" data-width="47.2">3 cases</text>
+</g>
+<line class="separator" x1="46" y1="636.5" x2="350" y2="636.5" stroke="#c0392b" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="76.2" y="661.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="136.6" y="661.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="197.0" y="661.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="yes">
+<rect x="244.4" y="642.5" width="26.0" height="26" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.8"/>
+<text x="257.4" y="661.5" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="317.8" y="661.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="polish_gone" data-column="removed" data-count="2" data-x="30" data-y="688.5" data-width="330" data-height="119">
+<rect x="30" y="688.5" width="330" height="119" rx="8" fill="#f6e3e1" stroke="#c0392b" stroke-width="1.8"/>
+<rect x="30" y="688.5" width="7" height="119" rx="3" fill="#c0392b"/>
+<text class="title" x="50.0" y="712.5" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="90.8">Polish tests</text>
+<text class="line" x="50.0" y="732.5" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="157.9">no widget is polished now;</text>
+<text class="line" x="50.0" y="747.5" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="194.6">one of them sat in the furnace file</text>
+<g class="badge" data-x="286.8" data-width="61.2">
+<rect x="286.8" y="697.5" width="61.2" height="20" rx="10" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+<text x="317.4" y="712.0" font-size="11.5" font-weight="bold" fill="#c0392b" text-anchor="middle" data-width="47.2">2 cases</text>
+</g>
+<line class="separator" x1="46" y1="769.5" x2="350" y2="769.5" stroke="#c0392b" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="76.2" y="794.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="part">
+<rect x="123.6" y="775.5" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="136.6" y="794.5" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="197.0" y="794.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="none">
+<text x="257.4" y="794.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="317.8" y="794.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<g class="box" data-id="slow_run_gone" data-column="removed" data-count="1" data-x="30" data-y="409.5" data-width="330" data-height="119">
+<rect x="30" y="409.5" width="330" height="119" rx="8" fill="#f6e3e1" stroke="#c0392b" stroke-width="1.8"/>
+<rect x="30" y="409.5" width="7" height="119" rx="3" fill="#c0392b"/>
+<text class="title" x="50.0" y="433.5" font-size="14.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="188.9">Slow three-hour gear run</text>
+<text class="line" x="50.0" y="453.5" font-size="12" font-weight="normal" fill="#555" text-anchor="start" data-width="208.3">W3&#x27;s hot run covers the same claim</text>
+<g class="badge" data-x="294.0" data-width="54.0">
+<rect x="294.0" y="418.5" width="54.0" height="20" rx="10" fill="#fff" stroke="#c0392b" stroke-width="1.2"/>
+<text x="321.0" y="433.0" font-size="11.5" font-weight="bold" fill="#c0392b" text-anchor="middle" data-width="40.0">1 case</text>
+</g>
+<line class="separator" x1="46" y1="490.5" x2="350" y2="490.5" stroke="#c0392b" stroke-opacity=".35"/>
+<g class="slot" data-kind="fit" data-mark="none">
+<text x="76.2" y="515.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+</g>
+<g class="slot" data-kind="finish" data-mark="none">
+<text x="136.6" y="515.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🎨</text>
+</g>
+<g class="slot" data-kind="mass" data-mark="none">
+<text x="197.0" y="515.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">⚖️</text>
+</g>
+<g class="slot" data-kind="heat" data-mark="part">
+<rect x="244.4" y="496.5" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="257.4" y="515.5" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🌡️</text>
+</g>
+<g class="slot" data-kind="pack" data-mark="none">
+<text x="317.8" y="515.5" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">📦</text>
+</g>
+</g>
+<text x="30.0" y="1505.0" font-size="14" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="138.5">Marks on each box</text>
+<rect x="31.0" y="1520.0" width="26.0" height="26" rx="8" fill="#fff" stroke="#555" stroke-width="1.8"/>
+<text x="44.0" y="1539.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+<text x="70.0" y="1537.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="174.5">yes: the box covers this kind</text>
+<rect x="31.0" y="1546.0" width="26.0" height="26" rx="8" fill="#fff" fill-opacity=".5" stroke="#555" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+<text x="44.0" y="1565.0" font-size="16" text-anchor="middle" opacity="1" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+<text x="70.0" y="1563.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="292.0">part: the box covers part of it; the notes say how</text>
+<text x="44.0" y="1591.0" font-size="16" text-anchor="middle" opacity="0.16" font-family="Noto Color Emoji, Apple Color Emoji, Segoe UI Emoji, sans-serif">🔩</text>
+<text x="70.0" y="1589.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="183.2">faint: the box does not cover it</text>
+<text x="30.0" y="1625.0" font-size="14" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="50.8">Groups</text>
+<rect x="30.0" y="1644.0" width="16" height="16" rx="3" fill="#e6ecf5" stroke="#4a78b5" stroke-width="1.6"/>
+<text x="64.0" y="1659.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="65.3">Gear shop</text>
+<text x="174.8" y="1659.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="134.2">cuts and fits the gears</text>
+<rect x="785.0" y="1644.0" width="16" height="16" rx="3" fill="#ece9f7" stroke="#7a5fc4" stroke-width="1.6"/>
+<text x="819.0" y="1659.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="61.8">Crate bay</text>
+<text x="929.8" y="1659.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="178.0">packs and labels the widgets</text>
+<rect x="30.0" y="1670.0" width="16" height="16" rx="3" fill="#f7eee1" stroke="#c9892b" stroke-width="1.6"/>
+<text x="64.0" y="1685.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="69.7">Paint shop</text>
+<text x="174.8" y="1685.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="159.2">sprays, dries and inspects</text>
+<rect x="785.0" y="1670.0" width="16" height="16" rx="3" fill="#f7e7ef" stroke="#c4568e" stroke-width="1.6"/>
+<text x="819.0" y="1685.0" font-size="12.5" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="94.8">Kryptonite line</text>
+<text x="929.8" y="1685.0" font-size="12.5" font-weight="normal" fill="#555" text-anchor="start" data-width="206.8">the old line, switched off last year</text>
+<text x="30.0" y="1731.0" font-size="14" font-weight="bold" fill="#1d1d1f" text-anchor="start" data-width="150.3">Reading the diagram</text>
+<text x="30.0" y="1753.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="873.7">Coloured arrow, before to after: what the before box checked is still checked there. Red dashed arrow, before to removed: nothing checks it now.</text>
+<text x="30.0" y="1772.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="456.2">A case is one test function; a parametrised test counts once, on both sides.</text>
+<text x="30.0" y="1791.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="526.5">Before 42 = after 27 + removed 6 + 9 cases merged into the after boxes&#x27; shared checks.</text>
+<text x="30.0" y="1810.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="start" data-width="1076.0">Before marks were read from the old files&#x27; docstrings; after and removed marks were judged by reading each test. Part means the test checks a nearby quantity, or one of several.</text>
+</svg>
