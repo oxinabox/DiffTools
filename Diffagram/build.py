@@ -107,6 +107,8 @@ def validate(spec):
         errors.append("'title' must be a string")
     shapes = {"unit": str, "columns": dict, "groups": dict, "kinds": list, "boxes": list, "links": list, "notes": list, "order": dict}
     errors += [f"{k!r} must be {JSON_TYPE[t]}" for k, t in shapes.items() if k in spec and not isinstance(spec[k], t)]
+    if isinstance(spec.get("unit"), str) and len(spec["unit"]) > 16:
+        errors.append(f"'unit' {spec['unit']!r} is over 16 characters; badges need a short noun")
     if errors:  # the checks below rely on these shapes
         return errors, warnings
     inner = ([(f"columns.{k}", v) for k, v in spec.get("columns", {}).items()]
