@@ -5,7 +5,8 @@
   "main": "main",
   "nodes": [
     {"id": "toString", "title": "Kryptonite feed", "state": "pending"},
-    {"id": "constructor", "title": "Unobtainium feed", "parents": ["toString"], "state": "pending"},
+    {"id": "constructor", "title": "Unobtainium_feed_with_a_name_that_never_breaks_anywhere_at_all_not_even_once", "parents": ["toString"], "state": "pending",
+     "summary": "Kryptonite_unobtainium_reactor_drain_helper_fixtures_module_name_that_never_breaks_either"},
     {"id": "hasOwnProperty", "title": "Feed report", "parents": ["constructor"], "state": "pending"}
   ]
 }

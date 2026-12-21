@@ -1,4 +1,4 @@
-// Review and catalogue as HTML strings (ui.js puts them in the page). `sets` lists the diffs that have moves, for ribbons.js.
+// The shown node as an HTML string (ui.js puts it in the page). `sets` lists the shown node's diffs that have moves, for ribbons.js.
 const cls={'+':'a','-':'d',' ':'',h:'h'},sign={'+':'+','-':'−',' ':'',h:''};
 const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.text)}</aside>`;
 const sets=[];
@@ -41,14 +41,12 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={})=>{
  if(moves.length)sets.push({id,moves});
  return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${fileOrder(files.length,moves,ORIGINAL_ORDER).map(i=>file(files[i],i)).join('')}</div></div>`};
 
-const catalogueHtml=()=>D.nodes.map(n=>n.pending?`<li class="paper pending"><b><span class="mono">${n.id}</span> ${esc(n.title||'')}</b>
-<div class="meta"><span class="state">${esc(stateOf(n))}</span> pending: no branch yet</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`:`<li class="paper ${tone(n)}"><label><input type="checkbox" value="${n.id}"><span><span class="mono">${n.id}</span> ${esc(n.title||n.branch)}</span></label>
-<div class="meta"><span class="state">${esc(n.state||'')}</span> <code>${esc(n.branch)}</code> <code>${short(n.tip)}</code> · ${n.commits.length} commit${n.commits.length===1?'':'s'}</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`).join('');
-
-const reviewHtml=()=>R.map(n=>{
+const commitId=(n,c)=>`c-${n.id}-${c.sha.slice(0,12)}`;
+// Only the node asked for is built, so the other nodes' diffs cost the page nothing. Switching rebuilds, and drops the old node's ribbons.
+const nodeHtml=n=>{sets.length=0;
  const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)} · ${esc(n.state||'')}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
 <div class="node-body">${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
-<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="c-${n.id}-${c.sha.slice(0,12)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
-<h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`}).join('');
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`};
