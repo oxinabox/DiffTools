@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build an AntiqueSteps page: `build.py stack.json out.html [--notes notes.json] [--nodes A1,B2]`.
 
-Commits and diffs come from git; the diff parser and move finder are BrightFlow's, lifted from its page.
+Commits and diffs come from git; the diff parser and move finder are shared/diff.js, as in BrightFlow.
 """
 
 import argparse
@@ -38,14 +38,6 @@ def git(repo, *args):
     if run.returncode:
         raise SystemExit(f"git {' '.join(args)} failed in {repo}: {run.stderr.strip()}")
     return run.stdout
-
-
-def brightflow_diff_js():
-    page = (HERE.parent / "BrightFlow" / "page.html").read_text()
-    start, end = page.find("const parse="), page.find("const cls=")
-    if start < 0 or end < start:
-        raise SystemExit("BrightFlow/page.html no longer has `const parse=` ... `const cls=`")
-    return page[start:end]
 
 
 def parseable(diff, where):
@@ -256,9 +248,9 @@ def build(stack_path, out_path, notes_path=None, selected=None):
                 # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
                 if blob not in data["syntax"].setdefault(path, {}):
                     data["syntax"][path][blob] = highlight(path, blobs[blob] if blob in blobs else git(repo, "cat-file", "blob", blob))
-    page = (HERE / "page.html").read_text()
+    # the shared diff parser goes in first, so a placeholder-like string in the title is not replaced
+    page = (HERE / "page.html").read_text().replace("/*DIFF*/", (HERE.parent / "shared" / "diff.js").read_text())
     page = page.replace("<!--TITLE-->", html.escape(data["title"]))
-    page = page.replace("/*BRIGHTFLOW*/", brightflow_diff_js())
     # escaping < keeps any diff or file text from closing the script element
     page = page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
     Path(out_path).write_text(page)
