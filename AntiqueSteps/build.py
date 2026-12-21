@@ -19,7 +19,14 @@ import linguist
 try:
     import pygments.lexers
     import pygments.util
-    from pygments.token import Token
+    from pygments.lexer import inherit
+    from pygments.token import Comment, Keyword, Token
+
+    class DyadLexer(pygments.lexers.ModelicaLexer):
+        """Modelica, plus Dyad's # comments and the Dyad keywords Modelica lacks."""
+        tokens = {"whitespace": [(r"#[^\n]*", Comment.Single), inherit],
+                  "root": [(r"(analysis|case|component|enum|metadata|potential|relations|structural|switch|variable)\b", Keyword.Reserved),
+                           inherit]}
 except ImportError:
     pygments = None
 
@@ -116,7 +123,7 @@ def highlight(path, text):
     as the page counts. The whole file is lexed, so strings and comments over several lines are right. '' when the
     language is unknown."""
     try:
-        lexer = (pygments.lexers.JuliaLexer if path.endswith(".dyad") else pygments.lexers.get_lexer_for_filename(path).__class__)(
+        lexer = (DyadLexer if path.endswith(".dyad") else pygments.lexers.get_lexer_for_filename(path).__class__)(
             stripnl=False, ensurenl=False)
     except pygments.util.ClassNotFound:
         return ""
