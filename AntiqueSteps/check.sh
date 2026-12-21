@@ -251,6 +251,10 @@ render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
+# A selected book that starts off-screen in the wide diagram is scrolled into view (C1 is in the third column; the window is 600px wide).
+python3 build.py "$tmp/stack.json" "$tmp/c1.html" --notes "$tmp/notes.json" --node C1
+sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/c1.html"
+dump "$tmp/c1.html" --window-size=600,900 >"$tmp/c1-dom.html"
 # A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo. Its books carry
 # long titles, summaries and states, and the fit check (tests/fit.js) measures them at two widths.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
@@ -261,10 +265,10 @@ dump "$tmp/skip.html" --window-size=900,900 >"$tmp/skip-narrow-dom.html"
 python3 build.py example/proto-stack.json "$tmp/proto.html"
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
 dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" <<'PY'
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" <<'PY'
 import html, json, re, sys
 from tests.page_data import data_of
-dom, original, wide, narrow, skip, proto, skip_narrow = (open(p).read() for p in sys.argv[1:8])
+dom, original, wide, narrow, skip, proto, skip_narrow, c1_narrow = (open(p).read() for p in sys.argv[1:9])
 def expect(ok, what):
     if not ok:
         sys.exit(f"AntiqueSteps check failed: {what}")
@@ -308,6 +312,7 @@ expect(log["tabStops"] == ["book-A1", "book-A2", "book-B1", "book-C1"] and all(l
 for node in ["D", "E"]:
     expect(log["tags"][f"book-{node}"] == "DIV" and re.search(rf'<div class="book pending" id="book-{node}"[^>]*>', dom), f"pending {node} is a plain pending book, not a button")
     expect(not re.search(rf'id="(node-{node}|c-{node}-|{node}-)', dom + "".join(probe["html"].values())), f"pending {node} has no section, commits or diff rows")
+expect(books_of(c1_narrow)["selectedInView"] and books_of(dom)["selectedInView"], "the selected book is scrolled into view in the diagram, even when it starts off-screen at 600px")
 # Each book carries its node's title, state and summary (the page-wide fit and the pending words: books_of below, and in skip/proto).
 stack = data_of(sys.argv[1])["nodes"]
 fit = books_of(dom)

@@ -6,6 +6,7 @@ let shown;
 on(()=>{for(const n of R){const bk=document.getElementById('book-'+n.id);bk.classList.toggle('sel',n.id===S.sel);bk.setAttribute('aria-pressed',n.id===S.sel)}
  if(shown!==S.sel)review.innerHTML=S.sel?nodeHtml(byId[S.sel]):'';
  shown=S.sel;document.getElementById('none').hidden=!!S.sel;
+ document.getElementById('book-'+S.sel)?.scrollIntoView({block:'nearest',inline:'nearest'});// a book off-screen in the wide diagram
  review.querySelectorAll('details').forEach(e=>e.open=S.open.includes(e.id));draw()});
 // toggle does not bubble; only the built node's commits are in the page, so add or remove this one id and keep the others
 review.addEventListener('toggle',e=>{const id=e.target.id,open=S.open.filter(x=>x!==id);set({open:e.target.open?[...open,id]:open})},true);
