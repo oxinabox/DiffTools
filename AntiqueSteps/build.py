@@ -242,8 +242,9 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         built = [n for n in stack["nodes"] if not n["pending"]]
         for d in built + [c for n in built for c in n["commits"]]:
             for path, blob in [*d["files"].items(), *d["olds"].items()]:
-                if blob not in data["syntax"]:
-                    data["syntax"][blob] = highlight(path, blobs[blob] if blob in blobs else git(repo, "cat-file", "blob", blob))
+                # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
+                if blob not in data["syntax"].setdefault(path, {}):
+                    data["syntax"][path][blob] = highlight(path, blobs[blob] if blob in blobs else git(repo, "cat-file", "blob", blob))
     page = (HERE / "page.html").read_text()
     page = page.replace("<!--TITLE-->", html.escape(data["title"]))
     page = page.replace("/*BRIGHTFLOW*/", brightflow_diff_js())
