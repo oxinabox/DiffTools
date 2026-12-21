@@ -48,3 +48,16 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - Agent notes from a `notes.json` are pinned under their lines. Published as a Claude artifact, every line has a **+** to comment on it, and agents can read those comments back later.
 
 Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
+
+How it is laid out:
+
+- `build.py` assembles the page and runs the build; `stack.py` checks `stack.json`; `gitread.py` reads git; `syntax.py` highlights with Pygments.
+- `js/` holds the page script as plain-script modules that `build.py` joins into one inline script, in the order listed there. `line.js`, `files.js` and `stack.js` are pure (words changed, hidden lines and file order, the diagram's layout); `store.js` holds the view state; `render.js`, `diagram.js`, `ribbons.js` and `ui.js` touch the page. `css/` is joined the same way.
+- `shared/diff.js` (parse, find moves) is inlined into both BrightFlow's and AntiqueSteps' pages.
+
+Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git fixtures, only there):
+
+```bash
+node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout
+cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, contrast, no network, linguist, syntax
+```

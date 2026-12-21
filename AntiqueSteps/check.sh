@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Self-check: builds the example stack in a temp dir, renders it in headless Chromium, and checks the nodes,
-# commit groups, red/green rows, the move ribbons and their greedy file order, click-to-toggle on the diagram,
-# hidden lines, pending steps, and that 120-character lines fit at 1366px and 1920px wide.
+# Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
+# the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
+# headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
+# click-to-toggle on the diagram, the hot snapshot, hidden lines, pending steps, and that 120-character lines fit at 1366px
+# and 1920px wide.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,6 +14,9 @@ python3 -B -m unittest discover -s tests
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has run
+    "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
+}
 example/make_repo.sh "$tmp/repo" >/dev/null
 cp example/stack.json example/notes.json "$tmp"
 # The repo asks for an external diff and a textconv driver on every file; the build must run neither.
@@ -23,8 +28,9 @@ printf '* diff=conv\n* linguist-generated\n' >"$tmp/repo/.git/info/attributes"
 echo '*.py linguist-generated' >"$tmp/global-attributes" && printf '[core]\n\tattributesFile = %s\n' "$tmp/global-attributes" >"$tmp/global-config"
 GIT_CONFIG_GLOBAL="$tmp/global-config" GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
 python3 - "$tmp/index.html" <<'PY'
-import json, re, sys
-data = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))
+import sys
+from tests.page_data import data_of
+data = data_of(sys.argv[1])
 got = {n["id"]: n["generated"] for n in data["nodes"] if not n["pending"]}
 assert got == {"A1": [], "A2": [], "B1": ["gen/zz.go", "pixi.lock", "tables.gen.txt"], "C1": ["gen/zz.go", "tables.gen.txt"]}, \
     f"AntiqueSteps check failed: only the committed .gitattributes and Linguist's rules decide what is generated: {got}"
@@ -39,8 +45,9 @@ if git init -q --object-format=sha256 -b main "$tmp/sha256" 2>/dev/null; then
     echo '{"repo": "sha256", "main": "main", "nodes": [{"id": "H", "branch": "h"}]}' >"$tmp/sha256.json"
     python3 build.py "$tmp/sha256.json" "$tmp/sha256.html"
     python3 - "$tmp/sha256.html" <<'PY'
-import json, re, sys
-h = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][0]
+import sys
+from tests.page_data import data_of
+h = data_of(sys.argv[1])["nodes"][0]
 got = [h["generated"], list(h["files"]), h["commits"][0]["generated"], len(h["tip"])]
 assert got == [["out.txt"], ["in.txt"], ["out.txt"], 64], f"AntiqueSteps check failed: SHA-256 repo's generated files: {got}"
 PY
@@ -57,9 +64,25 @@ echo '{"repo": "octopus", "main": "main", "nodes": [{"id": "X", "branch": "x"}, 
   {"id": "M", "branch": "m", "parents": ["X", "Y", "Z"]}]}' >"$tmp/octopus.json"
 python3 build.py "$tmp/octopus.json" "$tmp/octopus.html"
 python3 - "$tmp/octopus.html" <<'PY'
-import json, re, sys
-m = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][3]
+import sys
+from tests.page_data import data_of
+m = data_of(sys.argv[1])["nodes"][3]
 assert m["diff"] == "" and len(m["commits"]) == 1, f"AntiqueSteps check failed: M against the merge of X, Y and Z: {m['diff']!r}"
+PY
+
+# A conflict: X and Y change one line differently; M merges them and resolves it. merge-tree exits 1 but still writes the
+# tree, conflict markers included, so M's diff against it removes the markers and adds the resolution.
+git -C "$tmp" init -q -b main conflict && printf 'one\ntwo\nthree\n' >"$tmp/conflict/f.txt" && git -C "$tmp/conflict" add -A && git -C "$tmp/conflict" commit -qm base
+for b in x y; do git -C "$tmp/conflict" checkout -q -b $b main && sed -i "s/two/$b/" "$tmp/conflict/f.txt" && git -C "$tmp/conflict" commit -qam $b; done
+git -C "$tmp/conflict" checkout -q -b m x && { git -C "$tmp/conflict" -c rerere.enabled=false merge -q y -m resolve >/dev/null || true; }
+printf 'one\nboth\nthree\n' >"$tmp/conflict/f.txt" && git -C "$tmp/conflict" -c rerere.enabled=false commit -qam resolve
+echo '{"repo": "conflict", "main": "main", "nodes": [{"id": "X", "branch": "x"}, {"id": "Y", "branch": "y"}, {"id": "M", "branch": "m", "parents": ["X", "Y"]}]}' >"$tmp/conflict.json"
+python3 build.py "$tmp/conflict.json" "$tmp/conflict.html"
+python3 - "$tmp/conflict.html" <<'PY'
+import sys
+from tests.page_data import data_of
+d = data_of(sys.argv[1])["nodes"][2]["diff"]
+assert all(line in d.split("\n") for line in ["-<<<<<<< x", "-=======", "->>>>>>> y", "-x", "-y", "+both"]), f"AntiqueSteps check failed: M resolves a conflict, so its diff against the conflicted merge removes the markers: {d!r}"
 PY
 
 # R renames tables.gen.txt, unchanged, to tables.out, which only R's .gitattributes marks generated; adds the same
@@ -77,11 +100,12 @@ rm "$tmp/renames/link.txt" && echo unobtainium >"$tmp/renames/link.txt" && print
 git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm rename
 echo '{"repo": "renames", "main": "main", "nodes": [{"id": "R", "branch": "r"}]}' >"$tmp/renames.json"
 python3 build.py "$tmp/renames.json" "$tmp/renames.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/renames.html" 2>/dev/null >"$tmp/renames-dom.html"
+dump "$tmp/renames.html" >"$tmp/renames-dom.html"
 python3 - "$tmp/renames-dom.html" <<'PY'
-import json, re, sys
+import re, sys
+from tests.page_data import data_of
 dom = open(sys.argv[1]).read()
-r = json.loads(re.search(r'id="data">(.*?)</script>', dom, re.S).group(1))["nodes"][0]
+r = data_of(sys.argv[1])["nodes"][0]
 assert sorted(r["generated"]) == sorted(r["commits"][0]["generated"]) == ["link.txt", "new.go", "tables.out"] and "\n+unobtainium\n" in r["diff"], \
     f"AntiqueSteps check failed: a rename into a generated path, and a symlink turned generated file: {r['generated']}"
 box = lambda path: re.search(rf'<div class="file"><h4>{path}<[\s\S]*?(?=<div class="file">|$)', dom.split('id="R-all"')[1]).group(0)
@@ -103,8 +127,9 @@ git clone -q --bare --filter=blob:none "file://$tmp/origin" "$tmp/partial.git"
 echo '{"repo": "partial.git", "main": "main", "nodes": [{"id": "P", "branch": "p", "parents": ["Q"]}, {"id": "Q", "branch": "q"}]}' >"$tmp/partial.json"
 python3 build.py "$tmp/partial.json" "$tmp/partial.html"
 python3 - "$tmp/partial.html" <<'PY2'
-import json, re, sys
-p = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][0]
+import sys
+from tests.page_data import data_of
+p = data_of(sys.argv[1])["nodes"][0]
 assert p["generated"] == p["commits"][0]["generated"] == ["out.txt"], f"AntiqueSteps check failed: a partial clone's .gitattributes was read as missing: {p['generated']}"
 PY2
 rm -rf "$tmp/partial.git" && git clone -q --bare --filter=blob:none "file://$tmp/origin" "$tmp/partial.git" && mv "$tmp/origin" "$tmp/origin-gone"
@@ -122,7 +147,7 @@ git -C "$tmp/subs/sub" checkout -q main && git -C "$tmp/subs" commit -qam "Move 
 git -C "$tmp/subs" checkout -qb s2 && git -C "$tmp/subs" rm -q sub && git -C "$tmp/subs" commit -qm "Remove sub"
 echo '{"repo": "subs", "main": "main", "nodes": [{"id": "S1", "branch": "s1"}, {"id": "S2", "branch": "s2", "parents": ["S1"]}]}' >"$tmp/subs.json"
 python3 build.py "$tmp/subs.json" "$tmp/subs.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/subs.html" 2>/dev/null | python3 -c '
+dump "$tmp/subs.html" | python3 -c '
 import re, sys
 boxes = re.findall(r"<div class=\"file\"><h4>sub<em>.*?</div></div>", sys.stdin.read())
 rows = [b.count("<pre>Subproject commit ") for b in boxes]
@@ -148,8 +173,9 @@ printf 'caf\351\n' >"$tmp/latin1/menu.txt" && git -C "$tmp/latin1" add -A && git
 echo '{"repo": "latin1", "main": "main", "nodes": [{"id": "L", "branch": "l"}]}' >"$tmp/latin1.json"
 python3 build.py "$tmp/latin1.json" "$tmp/latin1.html"
 python3 - "$tmp/latin1.html" <<'PY'
-import json, re, sys
-l = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))
+import sys
+from tests.page_data import data_of
+l = data_of(sys.argv[1])
 got = ["\n+caf\ufffd" in l["nodes"][0]["diff"], list(l["blobs"].values())]
 assert got == [True, ["caf\ufffd\n"]], f"AntiqueSteps check failed: a Latin-1 file builds, with U+FFFD for its bad byte: {got}"
 PY
@@ -240,7 +266,7 @@ cat >"$tmp/hotprobe.js" <<'JS'
 })();
 JS
 sed 's#<head>#<head><script>window.claude = { hot: { snapshot(f) { window.__snap = f }, ready(f) { window.__start = f } } }</script>#; s#</body>#<script src="hotprobe.js"></script></body>#' "$tmp/index.html" >"$tmp/hot.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/hot.html" 2>/dev/null >"$tmp/hot-dom.html"
+dump "$tmp/hot.html" >"$tmp/hot-dom.html"
 python3 - "$tmp/hot-dom.html" <<'PY'
 import html, json, re, sys
 hot = json.loads(html.unescape(re.search(r'<pre id="hot">(.*?)</pre>', open(sys.argv[1]).read(), re.S).group(1)))
@@ -252,7 +278,7 @@ exp = [want(["B1", "C1"], [first]), want(["A1", "B1", "C1"], []), want(["A1", "B
 assert got == exp, f"AntiqueSteps check failed: the hot snapshot restores and follows the selection and open commits: {got} != {exp}"
 PY
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
-render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null ||
+render() { dump "$tmp/index.html$2" --hide-scrollbars --window-size="$1",1000 ||
     { echo "AntiqueSteps check failed: Chromium crashed rendering the page at $1px (a lone surrogate in the DOM is one cause)" >&2; exit 1; }; }
 render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
@@ -260,12 +286,13 @@ render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
 # A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/skip.html" 2>/dev/null >"$tmp/skip-dom.html"
+dump "$tmp/skip.html" >"$tmp/skip-dom.html"
 # Node ids that are also names on every JavaScript object (toString, constructor, hasOwnProperty).
 python3 build.py example/proto-stack.json "$tmp/proto.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/proto.html" 2>/dev/null >"$tmp/proto-dom.html"
+dump "$tmp/proto.html" >"$tmp/proto-dom.html"
 python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" <<'PY'
 import html, json, re, sys
+from tests.page_data import data_of
 dom, original, wide, narrow, skip, proto = (open(p).read() for p in sys.argv[1:7])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
@@ -346,7 +373,7 @@ expect(r["enter"]["visible"] and r["enter"]["focus"] and not r["space"]["visible
 expect(not r["below"]["hidden"] and r["below"]["note"], "lines below the last hunk with a note in them show at load, with the note")
 expect(r["ribbonBefore"]["onRow"] and r["ribbonAfter"]["onRow"] and r["ribbonAfter"]["y"] > r["ribbonBefore"]["y"], f"the ribbon follows its rows when lines above them show: {r['ribbonBefore']} {r['ribbonAfter']}")
 # Generated files: by attribute (tables.gen.txt), by name (pixi.lock), by marker (gen/zz.go); keep.gen.txt opts out.
-data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', dom, re.S).group(1))
+data = data_of(sys.argv[1])
 n = next(n for n in data["nodes"] if n["id"] == "C1")
 texts = [n["diff"], next(c["diff"] for c in n["commits"] if c["subject"] == "Add a drain example")]
 expect(all("deleted file mode" in t and "tables raw" not in t and "Code generated by foo" not in t for t in texts), "deleted generated files' lines are not in the page")

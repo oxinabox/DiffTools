@@ -7,13 +7,15 @@ description: Use when a user wants to review a stack of git branches (each branc
 
 One page for a stack of branches: a diagram of the stack, a tick box per branch, and for each ticked branch its own commits and its whole diff against its parent branch.
 
-Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `chromium` only for `check.sh`. It reads `../shared/diff.js` (the diff parser and move finder, also BrightFlow's), so keep the folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). It replaces reading `../BrightFlow/page.html`, so AntiqueSteps no longer needs BrightFlow's folder; it only needs `shared/` beside it. Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
 | File | Use |
 |---|---|
-| `build.py` + `page.html` + `css/` + `js/` | `stack.json` (+ `notes.json`) and git into one HTML page |
+| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` and `js/`. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights |
+| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state |
 | `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json` and `notes.json` |
-| `check.sh` | builds and renders the example; run after changing `page.html`, `css/`, `js/` or `build.py` |
+| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, contrast, no network, Linguist, syntax) |
+| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium; run after any change to this folder or `../shared/` |
 
 ## 1. Describe the stack
 
@@ -69,7 +71,7 @@ In a block of removed then added lines, lines are paired (index by index when th
 
 ### Syntax highlighting
 
-build.py highlights each changed file with [Pygments](https://pygments.org) (BSD-2-Clause; install with `pip install pygments`; without it the page is plain and build.py says so). It lexes the whole old and new file, so a string or `#= =#` comment over several lines is coloured right on deleted, added and hidden lines alike, and stores only a class letter and length per run; unknown extensions stay plain, as does a file whose lexer raises (build.py names it on stderr). `.dyad` files use Pygments' Modelica lexer with Dyad's `#` comments and its keywords that Modelica lacks (`component`, `variable`, `relations` and a few more) added: `DyadLexer` in build.py. Why Pygments:
+build.py highlights each changed file with [Pygments](https://pygments.org) (BSD-2-Clause; install with `pip install pygments`; without it the page is plain and build.py says so). It lexes the whole old and new file, so a string or `#= =#` comment over several lines is coloured right on deleted, added and hidden lines alike, and stores only a class letter and length per run; unknown extensions stay plain, as does a file whose lexer raises (build.py names it on stderr). `.dyad` files use Pygments' Modelica lexer with Dyad's `#` comments and its keywords that Modelica lacks (`component`, `variable`, `relations` and a few more) added: `DyadLexer` in syntax.py. Why Pygments:
 - Highlight.js or Prism would add tens of KB of script, highlight at load, and need every changed file's old text in the page for deleted lines.
 - Shiki has the best grammars (VS Code's) but needs hundreds of KB of WebAssembly and grammars in the page, or Node at build.
 - Pygments runs at build, so the page has no library and no highlighting work at load; no Pygments code or file is copied into DiffTools or the page, so there is no licence file to vendor.
@@ -96,3 +98,4 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 
 - A node with several parents is diffed against `git merge-tree` of their branches, which runs the merge drivers defined in git config (`merge.<name>.driver`, picked by a `merge=<name>` attribute); the repo's files can pick a driver but not define one. To see if any are defined, run `git -C REPO config --get-regexp '^merge\..*\.driver$'`. `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 python3 build.py ...` skips global and system ones, but not ones in the repo's own `.git/config`; remove those, or build from a fresh clone.
 - The repo may be a worktree, a bare repo, SHA-1 or SHA-256. A shallow clone needs history back to each node's merge base, or the build stops with git's "no merge base" error (run `git fetch --unshallow`). A partial clone fetches the blobs it lacks, so its remote must be reachable; if it is not, the build stops with git's error.
+- A file that is not UTF-8 (Latin-1, say) is read with U+FFFD for each bad byte, so the page shows it with that character. A lone CR in a file is read as a line break, so the rest of that line is missing from the diff's rows.
