@@ -35,6 +35,8 @@ printf '%s\n' 'tail = 1.28' '' 'colour = "red kryptonite glow"' '' 'alpha = 1' '
 printf '%s\n' '#==' 'Glow tables for kryptonite.' 'Nothing here is real.' '==#' '' 'function glow(level)  # how bright, from 0 to 10' \
     '    label = """' '    first line of the label' '    second line of the label' '    """' '    return "kryptonite"' 'end' >zeta.jl
 printf '%s\n' 'glow = 1' >zz.kryptonite
+printf '%s\n' '"""' 'Glows with kryptonite.' '"""' 'component Glow' '  # how bright, from 0 to 10' '  parameter level::Real = 1' \
+    '  "Brightness of the glow."' '  variable glow::Real(units = "lm")' 'relations' '  glow = level' 'end' >zeta.dyad
 commit "Start the reactor"
 
 git checkout -qb feeds-a1
@@ -58,7 +60,7 @@ printf '%s\n' 'tail = 1.28,  # mmol/L' '' 'colour = "green kryptonite glow"' '' 
     'def unobtainium_hum(level, scale):' '    # a new comment line' '    return level / scale' '' 'return [x for x in unobtainium_list if x.glows]' '' \
     'label = "<b>&amp; new</b>"' '' 'x  = 1' '' "${big}1]" '' 'emoji = "😂"' >words.py
 commit "Reword the words file"
-sed -i 's/second line of the label/second line, now brighter/' zeta.jl && printf '%s\n' 'glow = 2' >zz.kryptonite
+sed -i 's/second line of the label/second line, now brighter/' zeta.jl && printf '%s\n' 'glow = 2' >zz.kryptonite && sed -i 's/= level/= 2 * level/' zeta.dyad
 commit "Brighten the glow label"
 
 git checkout -q feeds-a1 && git checkout -qb feeds-b1

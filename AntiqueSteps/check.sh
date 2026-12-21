@@ -178,9 +178,9 @@ const words = [...wordsBox.querySelectorAll(".row.a, .row.d")].map(r => { const 
            lone: [...p.querySelectorAll("*")].concat(p).some(e => [...e.childNodes].some(t => t.nodeType === 3 && /\p{Cs}/u.test(t.data))),
            spans: [...p.querySelectorAll("span.w")].map(s => [s.textContent, css(s).backgroundColor, css(s).textDecorationLine]) } });
 const movedWords = document.querySelectorAll(".row.m .w").length;
-// Syntax classes of A2's zeta.jl and zz.kryptonite rows, hidden ones included: [id, sign, text, runs], where runs is the
+// Syntax classes of A2's zeta.jl, zeta.dyad and zz.kryptonite rows, hidden ones included: [id, sign, text, runs], where runs is the
 // class letter of each character's nearest t-* span ('.' if none), run-length coded, e.g. "k8.14c26".
-const syntax = [...document.querySelectorAll("#A2-all .file")].filter(f => ["zeta.jl", "zz.kryptonite"].includes(f.querySelector("h4").firstChild.textContent))
+const syntax = [...document.querySelectorAll("#A2-all .file")].filter(f => ["zeta.jl", "zeta.dyad", "zz.kryptonite"].includes(f.querySelector("h4").firstChild.textContent))
   .flatMap(f => [...f.querySelectorAll(".row")].filter(r => !r.classList.contains("h")).map(r => { const p = r.querySelector("pre");
     const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), texts = [];
     while (walk.nextNode()) texts.push(walk.currentNode);
@@ -325,7 +325,7 @@ expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for 
 expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
 expect(words[3]["wSyntax"] == 1, f"a changed word that is also a string keeps its syntax class inside its mark: {words[3]}")
 # Syntax highlighting of A2's zeta.jl (a #== ==# block, a keyword, a comment, a triple-quoted string a line of which
-# changes, a string) and zz.kryptonite (unknown, so plain). The block comment's rows are hidden lines above the hunk.
+# changes, a string), zeta.dyad (Modelica with # comments) and zz.kryptonite (unknown, so plain). The block comment's rows are hidden lines above the hunk.
 syn = {(sign, text): runs for _, sign, text, runs in probe["syntax"]}
 runs = lambda *parts: "".join(f"{c}{len(t)}" for c, t in parts)
 expected_syntax = {
@@ -333,7 +333,10 @@ expected_syntax = {
     (" ", "function glow(level)  # how bright, from 0 to 10"): runs(("k", "function"), (".", " glow(level)  "), ("c", "# how bright, from 0 to 10")),
     ("d", "    second line of the label"): runs(("s", "    second line of the label")), ("a", "    second line, now brighter"): runs(("s", "    second line, now brighter")),
     (" ", '    return "kryptonite"'): runs((".", "    "), ("k", "return"), (".", " "), ("s", '"kryptonite"')), (" ", "end"): runs(("k", "end")),
-    ("d", "glow = 1"): runs((".", "glow = 1")), ("a", "glow = 2"): runs((".", "glow = 2"))}
+    ("d", "glow = 1"): runs((".", "glow = 1")), ("a", "glow = 2"): runs((".", "glow = 2")),
+    (" ", "component Glow"): runs(("k", "component"), (".", " Glow")), (" ", "  # how bright, from 0 to 10"): runs((".", "  "), ("c", "# how bright, from 0 to 10")),
+    (" ", '  "Brightness of the glow."'): runs((".", "  "), ("s", '"Brightness of the glow."')), (" ", "Glows with kryptonite."): runs(("s", "Glows with kryptonite.")),
+    ("a", "  glow = 2 * level"): runs((".", "  glow = "), ("n", "2"), (".", " * level"))}
 wrong = {key: syn.get(key) for key, r in expected_syntax.items() if syn.get(key) != r}
 expect(not wrong, f"syntax classes, as (row, class runs): {wrong}")
 expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of a surrogate pair")
