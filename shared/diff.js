@@ -1,7 +1,7 @@
 const parse=t=>{const files=[];let f,o=0,n=0;
  for(const l of t.split('\n')){
   if(l.startsWith('diff --git')){f={path:l.split(' b/')[1],tag:'edit',rows:[]};files.push(f);continue}
-  if(!f||/^(index |--- |\+\+\+ )/.test(l))continue;
+  if(!f||/^index /.test(l)||!f.rows.length&&/^(--- |\+\+\+ )/.test(l))continue;// the file's own headers, not a '-- x' or '++x' line
   if(l.startsWith('new file')){f.tag='new';continue}
   if(l.startsWith('deleted file')){f.tag='deleted';continue}
   const h=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
