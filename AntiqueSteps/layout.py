@@ -16,6 +16,7 @@ def box_width(lengths):
 
 def widths(diff):
     """{path: box_width} for each file of a unified diff. Its lines are the ones after the first @@, minus their sign."""
+    # shortcut: a tab counts as one character and hidden context lines are not counted, so a tabbed file may scroll; upgrade by expanding tabs
     found = {}
     for section in re.split(r"(?m)^(?=diff --git )", diff):
         if section.startswith("diff --git "):
