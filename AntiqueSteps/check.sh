@@ -59,10 +59,14 @@ m = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), 
 assert m["diff"] == "" and len(m["commits"]) == 1, f"AntiqueSteps check failed: M against the merge of X, Y and Z: {m['diff']!r}"
 PY
 
-# R renames tables.gen.txt, unchanged, to tables.out, which only R's .gitattributes marks generated; and adds the same
-# bytes as same.dyad, highlighted, and as same.kryptonite, an unknown extension, so plain.
+# R renames tables.gen.txt, unchanged, to tables.out, which only R's .gitattributes marks generated; adds the same
+# bytes as same.dyad, highlighted, and as same.kryptonite, an unknown extension, so plain; and renames glow.dyad to
+# glow.kryptonite with a line changed, so its removed row is highlighted as Dyad and its added row is plain.
 git -C "$tmp" init -q -b main renames && echo '*.gen.txt linguist-generated' >"$tmp/renames/.gitattributes" && echo kryptonite >"$tmp/renames/tables.gen.txt"
+printf '%s\n' '# How brightly kryptonite glows, and in what colour.' 'component Glow' '  # the brightness, from 0 to 10' \
+    '  parameter level::Real = 1' '  # the colour, green unless set' '  parameter colour::String = "green"' 'end' >"$tmp/renames/glow.dyad"
 git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm base && git -C "$tmp/renames" checkout -qb r && git -C "$tmp/renames" mv tables.gen.txt tables.out
+git -C "$tmp/renames" mv glow.dyad glow.kryptonite && sed -i 's/= 1/= 2/' "$tmp/renames/glow.kryptonite"
 echo '*.out linguist-generated' >"$tmp/renames/.gitattributes" && printf '%s\n' '# glow' 'component Glow' 'end' | tee "$tmp/renames/same.dyad" >"$tmp/renames/same.kryptonite"
 git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm rename
 echo '{"repo": "renames", "main": "main", "nodes": [{"id": "R", "branch": "r"}]}' >"$tmp/renames.json"
@@ -76,6 +80,8 @@ assert r["generated"] == r["commits"][0]["generated"] == ["tables.out"], f"Antiq
 box = lambda path: re.search(rf'<div class="file"><h4>{path}<[\s\S]*?(?=<div class="file">|$)', dom.split('id="R-all"')[1]).group(0)
 classes = {path: sorted(set(re.findall(r'class="t-(.)"', box(path)))) for path in ["same.dyad", "same.kryptonite"]}
 assert classes == {"same.dyad": ["c", "k"], "same.kryptonite": []}, f"AntiqueSteps check failed: syntax of the same bytes under two extensions: {classes}"
+rows = {sign: sorted(set(re.findall(r'class="t-(.)"', row))) for sign, row in re.findall(r'<div class="row (a|d)"[^>]*>([\s\S]*?)</div>', box("glow.kryptonite"))}
+assert rows == {"d": ["b", "k", "n"], "a": []}, f"AntiqueSteps check failed: glow.dyad renamed to glow.kryptonite, syntax of its removed (d) and added (a) rows: {rows}"
 PY
 
 # A partial clone with no blobs. Q adds a .gitattributes marking out.txt generated; P then changes out.txt. P comes first,
