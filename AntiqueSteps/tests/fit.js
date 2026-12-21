@@ -13,6 +13,9 @@ for (const b of document.querySelectorAll("#diagram .book")) {
     if (part.className !== "id" && part.scrollWidth > part.clientWidth + .5) bad.push(`${b.id} ${part.className || part.tagName} is wider than its box`);
   }
 }
+// the selected book is inside the diagram's scrolling panel's visible part
+const panel = document.getElementById("diagram").parentElement.getBoundingClientRect(), sel = document.querySelector("#diagram .book[aria-pressed=true]")?.getBoundingClientRect();
+const selectedInView = !sel || (sel.left >= panel.left - .5 && sel.right <= panel.right + .5);
 const pre = document.createElement("pre"); pre.id = "books"; pre.hidden = true;  // hidden: its text must not widen the page the layout checks measure
- pre.textContent = JSON.stringify({ bad, texts }); document.body.append(pre);
+ pre.textContent = JSON.stringify({ bad, texts, selectedInView }); document.body.append(pre);
 }

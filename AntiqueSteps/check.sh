@@ -215,8 +215,10 @@ expect(hot["unknown"], state("B1", [b1], [b1]), "an unknown saved id falls back 
 expect(hot["oldPage"], state("B1", [], []), "a selection saved as a list, by an older page, is not a known node")
 expect(hot["clicked"], state("A1", [], []), "clicking a book changes the snapshot's node")
 expect(hot["opened"], state("A1", [a1], [a1]), "opening a commit changes the snapshot's open commits")
-expect(hot["away"], state("B1", [a1], []), "switching node keeps the other node's open commits in the snapshot")
+expect(hot["away"], state("B1", [a1, b1], [b1]), "switching node keeps the other node's open commits in the snapshot, even as a commit of the new node is toggled")
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
+expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a commit does not scroll the page back up to the diagram ({hot['y0']} -> {hot['y1']}; the browser may move it down to keep what is on screen)")
+expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 PY
 
 # A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
@@ -255,6 +257,10 @@ render 900 "" >"$tmp/narrow.html"
 python3 build.py "$tmp/tiny-stack.json" "$tmp/tiny.html"
 sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script></body>#' "$tmp/tiny.html"
 for w in 900 1366 1920; do dump "$tmp/tiny.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/tiny-$w.html"; done
+# A selected book that starts off-screen in the wide diagram is scrolled into view (C1 is in the third column; the window is 600px wide).
+python3 build.py "$tmp/stack.json" "$tmp/c1.html" --notes "$tmp/notes.json" --node C1
+sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/c1.html"
+dump "$tmp/c1.html" --window-size=600,900 >"$tmp/c1-dom.html"
 # A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo. Its books carry
 # long titles, summaries and states, and the fit check (tests/fit.js) measures them at two widths.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
@@ -265,11 +271,11 @@ dump "$tmp/skip.html" --window-size=900,900 >"$tmp/skip-narrow-dom.html"
 python3 build.py example/proto-stack.json "$tmp/proto.html"
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
 dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp" <<'PY'
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" "$tmp" <<'PY'
 import html, json, re, sys
 import layout
 from tests.page_data import data_of
-dom, original, wide, narrow, skip, proto, skip_narrow = (open(p).read() for p in sys.argv[1:8])
+dom, original, wide, narrow, skip, proto, skip_narrow, c1_narrow = (open(p).read() for p in sys.argv[1:9])
 def expect(ok, what):
     if not ok:
         sys.exit(f"AntiqueSteps check failed: {what}")
@@ -319,7 +325,7 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
 # The layout fixture: tiny files share rows (two at 1366, not at 900); the 200- and 600-character lines scroll in their own boxes,
 # which never prefer more than 122ch + gutters; the tiny boxes never scroll; the page never scrolls sideways.
 for w in (900, 1366, 1920):
-    T = json.loads(html.unescape(re.search(r'<pre id="tiny">(.*?)</pre>', open(f"{sys.argv[8]}/tiny-{w}.html").read()).group(1)))
+    T = json.loads(html.unescape(re.search(r'<pre id="tiny">(.*?)</pre>', open(f"{sys.argv[9]}/tiny-{w}.html").read()).group(1)))
     box = {b["path"]: b for b in T["boxes"] if b["diffset"] == "T1-all"}
     expect(len(box) == 14 and T["docScroll"] <= T["vw"], f"at {w}px the fixture's 14 boxes are in the page, which does not scroll sideways: {len(box)} {T['docScroll']} > {T['vw']}")
     expect(box["tiny/wide.py"]["scrolls"] and box["tiny/oneline.txt"]["scrolls"] and box["tiny/oneline.txt"]["longest"] == 600, f"at {w}px the long lines scroll in their own boxes")
@@ -348,6 +354,7 @@ expect(log["tabStops"] == ["book-A1", "book-A2", "book-B1", "book-C1"] and all(l
 for node in ["D", "E"]:
     expect(log["tags"][f"book-{node}"] == "DIV" and re.search(rf'<div class="book pending" id="book-{node}"[^>]*>', dom), f"pending {node} is a plain pending book, not a button")
     expect(not re.search(rf'id="(node-{node}|c-{node}-|{node}-)', dom + "".join(probe["html"].values())), f"pending {node} has no section, commits or diff rows")
+expect(books_of(c1_narrow)["selectedInView"] and books_of(dom)["selectedInView"], "the selected book is scrolled into view in the diagram, even when it starts off-screen at 600px")
 # Each book carries its node's title, state and summary (the page-wide fit and the pending words: books_of below, and in skip/proto).
 stack = data_of(sys.argv[1])["nodes"]
 fit = books_of(dom)
