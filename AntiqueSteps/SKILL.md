@@ -7,7 +7,7 @@ description: Use when a user wants to review a stack of git branches (each branc
 
 One page for a stack of branches: a diagram of the stack, a tick box per branch, and for each ticked branch its own commits and its whole diff against its parent branch.
 
-Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). It replaces reading `../BrightFlow/page.html`, so AntiqueSteps no longer needs BrightFlow's folder; it only needs `shared/` beside it. Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it, not BrightFlow's folder (`shared/diff.js` replaced reading `../BrightFlow/page.html`). Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
 | File | Use |
 |---|---|
