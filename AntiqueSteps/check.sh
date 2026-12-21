@@ -28,6 +28,44 @@ assert got == {"A1": [], "A2": [], "B1": ["gen/zz.go", "pixi.lock", "tables.gen.
 PY
 [ ! -e "$tmp/driver-ran" ] || { echo "AntiqueSteps check failed: the build ran the repo's external diff or textconv driver" >&2; exit 1; }
 
+# A SHA-256 repo: its committed .gitattributes marks out.txt generated, and its commit ids are 64 hex digits.
+if git init -q --object-format=sha256 -b main "$tmp/sha256" 2>/dev/null; then
+    echo 'out.txt linguist-generated' >"$tmp/sha256/.gitattributes" && echo kryptonite >"$tmp/sha256/out.txt" && echo kryptonite >"$tmp/sha256/in.txt"
+    git -C "$tmp/sha256" add -A && git -C "$tmp/sha256" commit -qm base && git -C "$tmp/sha256" checkout -qb h
+    echo unobtainium >"$tmp/sha256/out.txt" && echo unobtainium >"$tmp/sha256/in.txt" && git -C "$tmp/sha256" commit -qam change
+    echo '{"repo": "sha256", "main": "main", "nodes": [{"id": "H", "branch": "h"}]}' >"$tmp/sha256.json"
+    python3 build.py "$tmp/sha256.json" "$tmp/sha256.html"
+    python3 - "$tmp/sha256.html" <<'PY'
+import json, re, sys
+h = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][0]
+got = [h["generated"], list(h["files"]), h["commits"][0]["generated"], len(h["tip"])]
+assert got == [["out.txt"], ["in.txt"], ["out.txt"], 64], f"AntiqueSteps check failed: SHA-256 repo's generated files: {got}"
+PY
+else
+    echo "AntiqueSteps check: SKIPPED the SHA-256 case, as this git cannot make SHA-256 repos" >&2
+fi
+
+# A partial clone with no blobs. Q adds a .gitattributes marking out.txt generated; P then changes out.txt. P comes first,
+# so its diffs are built before anything has fetched that .gitattributes (git diff fetches only the changed files and,
+# in a bare repo, HEAD's attributes): the build must fetch it rather than read it as missing. Once the remote is gone,
+# the build must stop with git's error, not a traceback.
+git -C "$tmp" init -q -b main origin && echo kryptonite >"$tmp/origin/out.txt" && git -C "$tmp/origin" add -A && git -C "$tmp/origin" commit -qm base
+git -C "$tmp/origin" checkout -qb q && echo 'out.txt linguist-generated' >"$tmp/origin/.gitattributes" && git -C "$tmp/origin" add -A && git -C "$tmp/origin" commit -qm attributes
+git -C "$tmp/origin" checkout -qb p && echo unobtainium >"$tmp/origin/out.txt" && git -C "$tmp/origin" commit -qam change
+git -C "$tmp/origin" checkout -q main && git -C "$tmp/origin" config uploadpack.allowFilter true
+git clone -q --bare --filter=blob:none "file://$tmp/origin" "$tmp/partial.git"
+echo '{"repo": "partial.git", "main": "main", "nodes": [{"id": "P", "branch": "p", "parents": ["Q"]}, {"id": "Q", "branch": "q"}]}' >"$tmp/partial.json"
+python3 build.py "$tmp/partial.json" "$tmp/partial.html"
+python3 - "$tmp/partial.html" <<'PY2'
+import json, re, sys
+p = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][0]
+assert p["generated"] == p["commits"][0]["generated"] == ["out.txt"], f"AntiqueSteps check failed: a partial clone's .gitattributes was read as missing: {p['generated']}"
+PY2
+rm -rf "$tmp/partial.git" && git clone -q --bare --filter=blob:none "file://$tmp/origin" "$tmp/partial.git" && mv "$tmp/origin" "$tmp/origin-gone"
+if python3 build.py "$tmp/partial.json" "$tmp/partial.html" 2>"$tmp/partial.err" || grep -q Traceback "$tmp/partial.err" || ! grep -q "failed in" "$tmp/partial.err"; then
+    echo "AntiqueSteps check failed: with the remote gone, a partial clone must stop the build with git's error: $(cat "$tmp/partial.err")" >&2; exit 1
+fi
+
 # Submodules: S1 adds one and then moves it on a commit, S2 removes it. Their ids are commits in another repo, not blobs,
 # so they show as "Subproject commit" rows with nothing to expand.
 git -C "$tmp" init -q -b main sub && git -C "$tmp/sub" commit -q --allow-empty -m one && git -C "$tmp/sub" commit -q --allow-empty -m two
