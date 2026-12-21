@@ -27,7 +27,7 @@ sed -i -e '15s#.*#banner = "</script><b>not markup</b>"#' \
 # A2 rewords these, one case of changed-word highlighting per block; the last line is over the 400-token limit.
 big="big = [$(printf '1, %.0s' $(seq 150))"
 printf '%s\n' 'tail = 1.28' '' 'colour = "red kryptonite glow"' '' 'alpha = 1' 'beta = 2' 'gamma = 3' '' 'def unobtainium_hum(level):' \
-    '    return level / 4.0' '' 'speed = fast(kryptonite)' '' 'label = "<b>&amp; old</b>"' '' 'x = 1' '' "${big}0]" >words.py
+    '    return level / 4.0' '' 'speed = fast(kryptonite)' '' 'label = "<b>&amp; old</b>"' '' 'x = 1' '' "${big}0]" '' 'emoji = "😁"' >words.py
 commit "Start the reactor"
 
 git checkout -qb feeds-a1
@@ -49,7 +49,7 @@ sed -i -e '5s#.*#entry_05 = "item five"\nentry_05b = "item five b, a changed lin
 commit "Rename two catalogue entries"
 printf '%s\n' 'tail = 1.28,  # mmol/L' '' 'colour = "green kryptonite glow"' '' 'alpha = 10' 'beta = 20' 'gamma = 30' '' \
     'def unobtainium_hum(level, scale):' '    # a new comment line' '    return level / scale' '' 'return [x for x in unobtainium_list if x.glows]' '' \
-    'label = "<b>&amp; new</b>"' '' 'x  = 1' '' "${big}1]" >words.py
+    'label = "<b>&amp; new</b>"' '' 'x  = 1' '' "${big}1]" '' 'emoji = "😂"' >words.py
 commit "Reword the words file"
 
 git checkout -q feeds-a1 && git checkout -qb feeds-b1

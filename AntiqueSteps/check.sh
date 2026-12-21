@@ -109,6 +109,7 @@ genButton.click(); generated.closed = genState();
 const wordsBox = [...document.querySelectorAll("#A2-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "words.py");
 const words = [...wordsBox.querySelectorAll(".row.a, .row.d")].map(r => { const p = r.querySelector("pre"), css = e => getComputedStyle(e);
   return { id: r.id, sign: r.className.slice(-1), text: p.textContent, pre: css(p).backgroundColor, others: p.querySelectorAll(":not(span.w)").length,
+           lone: [...p.querySelectorAll("*")].concat(p).some(e => [...e.childNodes].some(t => t.nodeType === 3 && /\p{Cs}/u.test(t.data))),
            spans: [...p.querySelectorAll("span.w")].map(s => [s.textContent, css(s).backgroundColor, css(s).textDecorationLine]) } });
 const movedWords = document.querySelectorAll(".row.m .w").length;
 // Layout, with every commit diff and every hidden line shown: does each box fit its lines, do rows span the box's
@@ -127,7 +128,8 @@ const layout = { vw, margins: [node.left, vw - node.right], boxes };
 const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, layout }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
-render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null; }
+render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null ||
+    { echo "AntiqueSteps check failed: Chromium crashed rendering the page at $1px (a lone surrogate in the DOM is one cause)" >&2; exit 1; }; }
 render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
@@ -230,16 +232,18 @@ expected = [("d", "tail = 1.28", []), ("a", "tail = 1.28,  # mmol/L", [",  # mmo
             ("a", "def unobtainium_hum(level, scale):", [", scale"]), ("a", "    # a new comment line", []), ("a", "    return level / scale", ["scale"]),
             ("d", "speed = fast(kryptonite)", []), ("a", "return [x for x in unobtainium_list if x.glows]", []),
             ("d", 'label = "<b>&amp; old</b>"', ["old"]), ("a", 'label = "<b>&amp; new</b>"', ["new"]),
-            ("d", "x = 1", [" "]), ("a", "x  = 1", ["  "]), ("d", big + "0]", []), ("a", big + "1]", [])]
+            ("d", "x = 1", [" "]), ("a", "x  = 1", ["  "]), ("d", big + "0]", []), ("a", big + "1]", []),
+            ("d", 'emoji = "😁"', ["😁"]), ("a", 'emoji = "😂"', ["😂"])]
 words = probe["words"]
 got = [(w["sign"], w["text"], [s[0] for s in w["spans"]]) for w in words]
 expect(got == expected, "changed words are exactly the expected spans, and each row's text is unchanged:\n" +
        "\n".join(f"{g} != {e}" for g, e in zip(got, expected) if g != e))
-expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30]],
+expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30, 32, 33]],
        f"row ids are unchanged: {[w['id'] for w in words]}")
 strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
 expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for s in w["spans"]), "changed words have the strong tint and an underline")
 expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
+expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of a surrogate pair")
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")

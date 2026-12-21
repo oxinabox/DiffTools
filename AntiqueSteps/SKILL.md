@@ -62,7 +62,7 @@ Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappear
 
 Every file box is full width, in one column, so 120-character lines fit at 1366px wide. Files that code moves between are ordered greedily to keep the ribbons short: going down the file pairs by moved lines, each pair's files are placed next to each other. Files with no moves keep git's order above them.
 
-In a block of removed then added lines, lines are paired (index by index when the runs are the same length, else by at least 50% shared tokens) and the words outside their longest common subsequence get a darker red or green with an underline; rewrites under 30% shared, lines over 400 tokens and moved lines are only tinted.
+In a block of removed then added lines, lines are paired (index by index when the runs are the same length, else by at least 50% shared tokens) and the tokens (words, whitespace runs, single characters, an emoji counting as one) outside their longest common subsequence get a darker red or green with an underline; rewrites under 30% shared, lines over 400 tokens and moved lines are only tinted.
 
 ### Generated files
 
