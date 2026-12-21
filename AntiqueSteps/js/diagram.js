@@ -4,6 +4,7 @@ const tone=n=>['ok','warn','idle'].includes(n.tone)?n.tone:'idle';
 // A pending node already says pending, so a state of 'pending' is not repeated.
 const stateOf=n=>n.pending&&n.state==='pending'?'':n.state||'';
 // A button for a node with a branch; a pending step is a plain outlined book. Id, title and summary are cut to the book by CSS (a long id with an ellipsis), and whole in the tooltip.
+// shortcut: a fixed book size (stack.js W x H) clips long text, so a reader sees the rest only in the tooltip and the node's header; upgrade to per-row heights from measured text if clipping bites.
 const book=(n,{x,y})=>{
  const at=`id="book-${n.id}" style="left:${x}px;top:${y}px" title="${esc(n.id+' '+(n.title||n.branch||'')+(n.summary?': '+n.summary:''))}"`,
   inner=`<span class="id">${n.id}</span><code>${n.pending?'pending':short(n.tip)}</code><span class="st">${esc(stateOf(n))}</span><span class="ttl">${esc(n.title||n.branch||'')}</span><span class="sum">${esc(n.summary||'')}</span>`+
