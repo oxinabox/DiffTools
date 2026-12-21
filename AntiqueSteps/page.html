@@ -220,10 +220,12 @@ const diffset=(id,text,notes=[],blobs={},generated=[])=>{
  return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${order.map(i=>file(files[i],i)).join('')}</div></div>`};
 
 const short=s=>s.slice(0,9);
+// A pending node already says pending, so a state of 'pending' is not repeated.
+const stateOf=n=>n.pending&&n.state==='pending'?'':n.state||'';
 // Pending steps have no branch yet: a book in the diagram and a line in the catalogue, nothing to review.
 const R=D.nodes.filter(n=>!n.pending);
 document.getElementById('catalogue').innerHTML=D.nodes.map(n=>n.pending?`<li class="paper pending"><b><span class="mono">${n.id}</span> ${esc(n.title||'')}</b>
-<div class="meta"><span class="state">${esc(n.state||'')}</span> pending: no branch yet</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`:`<li class="paper ${tone(n)}"><label><input type="checkbox" value="${n.id}"><span><span class="mono">${n.id}</span> ${esc(n.title||n.branch)}</span></label>
+<div class="meta"><span class="state">${esc(stateOf(n))}</span> pending: no branch yet</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`:`<li class="paper ${tone(n)}"><label><input type="checkbox" value="${n.id}"><span><span class="mono">${n.id}</span> ${esc(n.title||n.branch)}</span></label>
 <div class="meta"><span class="state">${esc(n.state||'')}</span> <code>${esc(n.branch)}</code> <code>${short(n.tip)}</code> · ${n.commits.length} commit${n.commits.length===1?'':'s'}</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`).join('');
 
 document.getElementById('review').innerHTML=R.map(n=>{
@@ -246,7 +248,7 @@ const w=BW+(cols.length-1)*(W+GX),h=rows*(H+GY);
 const edge=(a,b)=>{const p=pos[a],q=pos[b],x1=p.x+(a?W:BW),y1=p.y+H/2,y2=q.y+H/2,xm=q.x-GX/2;return `<path class="edge" d="M${x1} ${y1}H${xm}V${y2}H${q.x-2}" marker-end="url(#ah)"/>`};
 const dg=document.getElementById('diagram');
 dg.setAttribute('viewBox',`0 0 ${w} ${h}`);dg.setAttribute('width',w);dg.setAttribute('height',h);
-dg.setAttribute('aria-label',D.nodes.map(n=>`${n.id} (${n.pending?'pending, ':''}${n.state||'no state'}) ${n.parents?.length?'builds on '+n.parents.join(' and '):'starts from '+D.main}`).join('; '));
+dg.setAttribute('aria-label',D.nodes.map(n=>`${n.id} (${[n.pending&&'pending',stateOf(n)].filter(Boolean).join(', ')||'no state'}) ${n.parents?.length?'builds on '+n.parents.join(' and '):'starts from '+D.main}`).join('; '));
 dg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
 <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d5a1d"/><stop offset=".45" stop-color="#f3dc94"/><stop offset=".6" stop-color="#c9a24a"/><stop offset="1" stop-color="#7d5a1d"/></linearGradient>
 <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
@@ -257,7 +259,7 @@ dg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" marker
  `<g class="book ${tone(n)}" id="book-${n.id}" tabindex="0" role="checkbox" aria-checked="false" aria-label="${n.id} ${esc(n.title||n.branch)}"><title>${esc(n.title||n.branch)}</title>`)+`
 <rect class="ring" x="${x-8}" y="${y-6}" width="${W+16}" height="${H+19}" rx="7"/><rect class="plank" x="${x-6}" y="${y+H}" width="${W+12}" height="7" rx="1"/>
 <rect class="cover" x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="url(#sheen)"/><rect class="band" x="${x+10}" y="${y}" width="5" height="${H}"/><rect class="band" x="${x+W-15}" y="${y}" width="5" height="${H}"/>
-<text class="t1" x="${c}" y="${y+23}">${esc(n.id)}</text><text class="t2" x="${c}" y="${y+40}">${n.pending?'pending':short(n.tip)}</text><text class="t3" x="${c}" y="${y+57}">${esc(n.state||'')}</text></g>`}).join('');
+<text class="t1" x="${c}" y="${y+23}">${esc(n.id)}</text><text class="t2" x="${c}" y="${y+40}">${n.pending?'pending':short(n.tip)}</text><text class="t3" x="${c}" y="${y+57}">${esc(stateOf(n))}</text></g>`}).join('');
 
 // Moved-code ribbons, drawn over each visible diff that has moves: a band through the left gutter from the moved-from
 // rows (red) to the moved-to rows (green), with an arrow along it.
