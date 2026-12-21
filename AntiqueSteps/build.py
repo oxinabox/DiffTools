@@ -19,7 +19,10 @@ HERE = Path(__file__).parent
 
 
 def git(repo, *args):
-    return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True).stdout
+    run = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if run.returncode:
+        raise SystemExit(f"git {' '.join(args)} failed in {repo}: {run.stderr.strip()}")
+    return run.stdout
 
 
 def brightflow_diff_js():
@@ -45,8 +48,14 @@ def generated_by_attribute(repo, source, paths):
     # info/attributes and its config's core.attributesFile are not read; -c and GIT_ATTR_NOSYSTEM drop the global and
     # system attribute files.
     objects = git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects").strip()
+    object_format = git(repo, "rev-parse", "--show-object-format").strip()  # sha1 or sha256: the empty repo must match
+    # A partial clone may lack the .gitattributes blobs, which the empty repo cannot fetch and would read as no attributes:
+    # read them here, so git fetches them or fails.
+    for entry in git(repo, "ls-tree", "-r", "-z", source).split("\0"):
+        if entry.endswith("\t.gitattributes") or entry.endswith("/.gitattributes"):
+            git(repo, "cat-file", "blob", entry.split()[2])
     with tempfile.TemporaryDirectory() as empty:
-        subprocess.run(["git", "init", "-q", "--bare", "--template=", empty], check=True)
+        subprocess.run(["git", "init", "-q", "--bare", "--template=", f"--object-format={object_format}", empty], check=True)
         run = subprocess.run(["git", "-C", empty, "-c", "core.attributesFile=/dev/null", "check-attr", f"--source={source}", "-z", "--stdin",
                               "linguist-generated"], input="\0".join(paths), capture_output=True, text=True,
                              env={**os.environ, "GIT_ATTR_NOSYSTEM": "1", "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects})

@@ -86,3 +86,4 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 ## Limits
 
 - A node with several parents is diffed against `git merge-tree` of their branches, which runs the merge drivers defined in git config (`merge.<name>.driver`, picked by a `merge=<name>` attribute); the repo's files can pick a driver but not define one. To see if any are defined, run `git -C REPO config --get-regexp '^merge\..*\.driver$'`. `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 python3 build.py ...` skips global and system ones, but not ones in the repo's own `.git/config`; remove those, or build from a fresh clone.
+- The repo may be a worktree, a bare repo, SHA-1 or SHA-256. A shallow clone needs history back to each node's merge base, or the build stops with git's "no merge base" error (run `git fetch --unshallow`). A partial clone fetches the blobs it lacks, so its remote must be reachable; if it is not, the build stops with git's error.
