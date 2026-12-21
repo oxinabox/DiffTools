@@ -15,6 +15,7 @@
   $(a1).open = true; await tick(); out.opened = state();
   $("book-B1").click(); await tick(); $(b1).open = true; await tick(); out.away = state(); $(b1).open = false; await tick();   // toggling B1's commit must not drop A1's
   $("book-A1").click(); await tick(); out.back = state();
-  $(a1).open = false; await tick(); out.closed = state();   // closing a commit drops it from the snapshot
+  $(a1).open = false; await tick(); out.closed = state();
+  window.scrollTo(0, 1500); out.y0 = scrollY; $(commit("A1", 1)).open = true; await tick(); out.y1 = scrollY;   // opening a commit must not scroll the page   // closing a commit drops it from the snapshot
   const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);
 })();
