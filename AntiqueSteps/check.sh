@@ -220,6 +220,33 @@ const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent
 const layout = { vw, margins: [node.left, vw - node.right], boxes };
 const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, syntax, layout }); document.body.append(pre);
 JS
+# The viewer's hot reload: the page hands over its snapshot function and a ready callback; the saved state comes back
+# after a republish. The stub keeps both, and the probe plays the viewer: restore, change, read the snapshot.
+cat >"$tmp/hotprobe.js" <<'JS'
+(async () => {
+  const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r));
+  const state = () => ({ snap: window.__snap(), boxes: [...document.querySelectorAll("#catalogue input")].filter(b => b.checked).map(b => b.value),
+                         shown: [...document.querySelectorAll("section.node")].filter(n => !n.hidden).map(n => n.id), open: [...document.querySelectorAll("details[open]")].map(e => e.id) });
+  const [first, second] = [...document.querySelectorAll("#node-B1 details")].map(e => e.id), out = { first, second };
+  window.__start({ sel: ["C1", "B1", "ZZ"], open: [first, "c-gone-123"] }); out.restored = state();
+  $(first).open = false; await tick();
+  $("book-A1").dispatchEvent(new MouseEvent("click", { bubbles: true })); out.closed = state();
+  $(second).open = true; await tick(); out.opened = state();
+  const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);
+})();
+JS
+sed 's#<head>#<head><script>window.claude = { hot: { snapshot(f) { window.__snap = f }, ready(f) { window.__start = f } } }</script>#; s#</body>#<script src="hotprobe.js"></script></body>#' "$tmp/index.html" >"$tmp/hot.html"
+"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/hot.html" 2>/dev/null >"$tmp/hot-dom.html"
+python3 - "$tmp/hot-dom.html" <<'PY'
+import html, json, re, sys
+hot = json.loads(html.unescape(re.search(r'<pre id="hot">(.*?)</pre>', open(sys.argv[1]).read(), re.S).group(1)))
+first, second = hot["first"], hot["second"]
+want = lambda sel, open_: {"snap": {"sel": sel, "open": open_}, "boxes": sel, "shown": [f"node-{n}" for n in sel], "open": open_}
+got = [hot["restored"], hot["closed"], hot["opened"]]
+# nodes come back in the diagram's order, unknown ids and commits that are gone are dropped; a click adds A1 and a closed commit stays closed
+exp = [want(["B1", "C1"], [first]), want(["A1", "B1", "C1"], []), want(["A1", "B1", "C1"], [second])]
+assert got == exp, f"AntiqueSteps check failed: the hot snapshot restores and follows the selection and open commits: {got} != {exp}"
+PY
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null ||
     { echo "AntiqueSteps check failed: Chromium crashed rendering the page at $1px (a lone surrogate in the DOM is one cause)" >&2; exit 1; }; }
