@@ -182,7 +182,8 @@ const markWords=f=>{for(let i=0;i<f.rows.length;){if(f.rows[i].k!=='-'){i++;cont
 // A row's code: syntax spans from build.py's runs (a class letter and a length per run; '.' is plain), and over them the
 // changed-word marks (ranges), each mark wrapping the syntax spans inside it. Runs that do not add up to the line are ignored.
 const synLines=Object.create(null);
-const runsOf=(blob,line)=>blob&&line&&D.syntax[blob]?(synLines[blob]??=D.syntax[blob].split('\n'))[line-1]:null;
+const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
+ return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
 const code=(t,runs,marks=[])=>{let seg=[],at=0;
  for(const [,c,n] of (runs??'').matchAll(/([a-z.])(\d+)/g)){seg.push([at,at+ +n,c]);at+=+n}
  if(at!==t.length)seg=[[0,t.length,'.']];
@@ -203,7 +204,7 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={})=>{
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
   `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
-  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(olds[f.path],r.o):runsOf(blobs[f.path],r.n),r.w)}</pre>`)+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(f.path,olds[f.path],r.o):runsOf(f.path,blobs[f.path],r.n),r.w)}</pre>`)+
   `<button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines.
