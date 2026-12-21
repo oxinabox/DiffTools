@@ -11,7 +11,12 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 example/make_repo.sh "$tmp/repo" >/dev/null
 cp example/stack.json example/notes.json "$tmp"
-python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
+# The repo asks for an external diff and a textconv driver on every file; the build must run neither.
+printf '#!/bin/sh\ntouch "%s/driver-ran"\ncat "$1" 2>/dev/null\nexit 0\n' "$tmp" >"$tmp/driver.sh" && chmod +x "$tmp/driver.sh"
+git -C "$tmp/repo" config diff.external "$tmp/driver.sh" && git -C "$tmp/repo" config diff.conv.textconv "$tmp/driver.sh"
+echo '* diff=conv' >"$tmp/repo/.git/info/attributes"
+GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
+[ ! -e "$tmp/driver-ran" ] || { echo "AntiqueSteps check failed: the build ran the repo's external diff or textconv driver" >&2; exit 1; }
 
 # Stacks build.py must refuse: a duplicate id, a branch git would read as an option, and a path git quotes.
 fails() { # STACK_JSON EXPECTED_MESSAGE [BUILD_OPTIONS...]

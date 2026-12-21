@@ -50,7 +50,8 @@ def generated_by_attribute(repo, source, paths):
 def diff(repo, blobs, where, source, *span):
     """`git diff SPAN`, its generated files, and {path: blob id} of each other changed file's new side,
     whose text goes into `blobs` once. `source` is the commit whose .gitattributes apply."""
-    text = parseable(git(repo, "diff", "--no-color", "--full-index", *span), where)
+    # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
+    text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", *span), where)
     sides, binary, path = {}, set(), None
     for line in text.splitlines():
         if line.startswith("diff --git "):

@@ -50,6 +50,8 @@ Optional `notes.json`, plain text, shown as pinned notes under their lines in th
 python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
 ```
 
+build.py reads the repo but never runs commands from its config: diffs use `--no-ext-diff --no-textconv`.
+
 `--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
 
 Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself.
