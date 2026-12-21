@@ -15,5 +15,6 @@
   $(a1).open = true; await tick(); out.opened = state();
   $("book-B1").click(); await tick(); out.away = state();
   $("book-A1").click(); await tick(); out.back = state();
+  $(a1).open = false; await tick(); out.closed = state();   // closing a commit drops it from the snapshot
   const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);
 })();
