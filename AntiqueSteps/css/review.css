@@ -11,12 +11,17 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .commits time{color:var(--soft);font-size:15px;margin-left:auto}
 .diffset{position:relative;margin:10px 0}.diffset.moves{padding-left:44px}
 .diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
-.files{display:grid;gap:16px}
-.file{background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
+/* Floating boxes in a wrapping row. --w (build.py, layout.py) is a box's preferred width in ch of its own monospace font: a box
+   takes it, grows to fill a row, and wraps to the next row when it does not fit. Its few longer lines scroll inside it (.code). */
+.files{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.diffset.moves .files{column-gap:44px}.brk{flex:0 0 100%;height:0;margin-top:-16px}
+.file{flex:1 1 var(--w,90ch);max-width:100%;container-type:inline-size;font:13px/1.6 'IBM Plex Mono',monospace;background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
 .file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
 .file h4 em{font:600 13px var(--serif);font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
 /* One grid track as wide as the widest row (or the box), so every row's tint reaches the edge when the box scrolls. */
 .code{overflow-x:auto;display:grid}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
+/* A tag or note wraps inside its box (100cqw is the box's width) rather than widening the box's scrollable area. */
+.code .tag{max-width:calc(100cqw - 150px)}.code .note{max-width:min(72ch,calc(100cqw - 150px))}
 .row{display:grid;grid-template-columns:3em 3em 2.2em minmax(max-content,1fr) 40px;align-items:center;font:13px/1.6 'IBM Plex Mono',monospace}
 .row pre{margin:0;white-space:pre;padding-right:12px}
 .row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}

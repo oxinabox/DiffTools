@@ -13,5 +13,6 @@ for (const b of document.querySelectorAll("#diagram .book")) {
     if (part.className !== "id" && part.scrollWidth > part.clientWidth + .5) bad.push(`${b.id} ${part.className || part.tagName} is wider than its box`);
   }
 }
-const pre = document.createElement("pre"); pre.id = "books"; pre.textContent = JSON.stringify({ bad, texts }); document.body.append(pre);
+const pre = document.createElement("pre"); pre.id = "books"; pre.hidden = true;  // hidden: its text must not widen the page the layout checks measure
+ pre.textContent = JSON.stringify({ bad, texts }); document.body.append(pre);
 }

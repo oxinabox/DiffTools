@@ -3,7 +3,8 @@
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
 # selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot, hidden lines, pending steps, that
-# book text fits its book, and that 120-character lines fit at 1366px and 1920px wide.
+# book text fits its book, and, at 900, 1366 and 1920px wide, that file boxes float side by side and the few long lines scroll
+# in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -18,7 +19,7 @@ dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has ru
     "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
 }
 example/make_repo.sh "$tmp/repo" >/dev/null
-cp example/stack.json example/notes.json "$tmp"
+cp example/stack.json example/tiny-stack.json example/notes.json "$tmp"
 # The repo asks for an external diff and a textconv driver on every file; the build must run neither.
 printf '#!/bin/sh\ntouch "%s/driver-ran"\ncat "$1" 2>/dev/null\nexit 0\n' "$tmp" >"$tmp/driver.sh" && chmod +x "$tmp/driver.sh"
 git -C "$tmp/repo" config diff.external "$tmp/driver.sh" && git -C "$tmp/repo" config diff.conv.textconv "$tmp/driver.sh"
@@ -191,7 +192,7 @@ PY
 
 # Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
 node tests/keys.js "$tmp/index.html"
-cp tests/probe.js tests/hotprobe.js tests/fit.js "$tmp"
+cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
 # page's snapshot function and ready callback, and hotprobe.js plays the viewer. B1 is --node's value, so an unknown id falls to B1.
@@ -243,13 +244,17 @@ got = [rows(s), len(re.findall(r'id="T-', s)), rows(t) >= 3000, len(re.findall(r
 assert got[0] < 50 and got[1:] == [0, True, 0], f"AntiqueSteps check failed: only the selected node's rows are in the page: S shown has {got[0]} rows and {got[1]} T ids; T shown has 3000+ rows {got[2]}, S ids {got[3]}"
 PY
 
-sed -i 's#</body>#<script src="fit.js"></script><script src="probe.js"></script></body>#' "$tmp/index.html"
+sed -i 's#</body>#<script src="fit.js"></script><script src="boxes.js"></script><script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { dump "$tmp/index.html$2" --hide-scrollbars --window-size="$1",1000 ||
     { echo "AntiqueSteps check failed: Chromium crashed rendering the page at $1px (a lone surrogate in the DOM is one cause)" >&2; exit 1; }; }
 render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
+# The layout fixture: many tiny files, a 200-character line, a file of one 600-character line, two files of long lines.
+python3 build.py "$tmp/tiny-stack.json" "$tmp/tiny.html"
+sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script></body>#' "$tmp/tiny.html"
+for w in 900 1366 1920; do dump "$tmp/tiny.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/tiny-$w.html"; done
 # A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo. Its books carry
 # long titles, summaries and states, and the fit check (tests/fit.js) measures them at two widths.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
@@ -260,7 +265,7 @@ dump "$tmp/skip.html" --window-size=900,900 >"$tmp/skip-narrow-dom.html"
 python3 build.py example/proto-stack.json "$tmp/proto.html"
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
 dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" <<'PY'
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp" <<'PY'
 import html, json, re, sys
 import layout
 from tests.page_data import data_of
@@ -269,30 +274,61 @@ def expect(ok, what):
     if not ok:
         sys.exit(f"AntiqueSteps check failed: {what}")
 def probe_of(d):
-    return json.loads(html.unescape(re.search(r'<pre id="probe">(.*?)</pre>', d).group(1)))
+    return json.loads(html.unescape(re.search(r'<pre id="probe"[^>]*>(.*?)</pre>', d).group(1)))
 def books_of(d):
-    return json.loads(html.unescape(re.search(r'<pre id="books">(.*?)</pre>', d).group(1)))
+    return json.loads(html.unescape(re.search(r'<pre id="books"[^>]*>(.*?)</pre>', d).group(1)))
 probe = probe_of(dom)
 # only one node is in the DOM at a time, so probe.js kept each node's HTML as it first showed it
 section = lambda node: probe["html"][node]
-# 120-character lines fit at 1366 and 1920 in every diff view; narrower, boxes scroll and rows still span them.
+# Floating boxes at 900, 1366 and 1920px, in every diff view (every commit open, every hidden line shown).
+alone = lambda b, boxes: not [o for o in boxes if o is not b and o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1]
+rows_of = lambda boxes: [r for r in ([o for o in boxes if o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1] for b in boxes) if len(r) > 1]
 for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
     L = probe_of(d)["layout"]
-    bad = lambda key: [b["id"] for b in L["boxes"] if not b[key]]
-    expect(L["boxes"] and not bad("full"), f"at {name}px every row spans its file box's scrollable width: {bad('full')}")
+    boxes = L["boxes"]
+    bad = lambda key: [b["id"] for b in boxes if not b[key]]
+    expect(boxes and not bad("full"), f"at {name}px every row spans its file box's scrollable width: {bad('full')}")
     expect(not bad("gutter"), f"at {name}px line numbers and the start of the code are in view: {bad('gutter')}")
+    expect(L["docScroll"] <= L["vw"], f"at {name}px the page does not scroll sideways: {L['docScroll']} > {L['vw']}")
+    # fits or scrolls: a box's code area scrolls when its lines are wider, so nothing is clipped without a scroll bar; a box prefers at most 122ch + gutters
+    expect(not [b["id"] for b in boxes if not b["inFile"] or b["overflow"] not in ("auto", "scroll")], f"at {name}px a code area is clipped or not scrollable")
+    expect(all(abs(b["basis"] - b["w"] * b["ch"]) < 1 and b["w"] <= layout.MAX + layout.GUTTER for b in boxes), f"at {name}px a box's width is its --w, at most 122ch + gutters")
+    expect(all(b["notesIn"] for b in boxes), f"at {name}px a note or move tag is inside its box: {[b['id'] for b in boxes if not b['notesIn']]}")
+    # a box alone in its row shows a line of 120 characters in full; a box beside another may scroll (the line is then past its bar)
+    sole = [b for b in boxes if alone(b, boxes) and b["longest"] <= 120]
+    if name != "900":
+        expect(not [b["id"] for b in sole if b["scrolls"]], f"at {name}px no box alone in its row scrolls its lines of 120 characters or fewer: {[b['id'] for b in sole if b['scrolls']]}")
+        expect(120 in [b["longest"] for b in sole], "the example has a 120-character line in a box alone in its row")
+        expect(not [b["id"] for b in sole if not b["clear"]], f"at {name}px no line or hunk label is cut off or under its + button in a box alone in its row")
+    else:
+        expect([b for b in boxes if b["scrolls"] and b["longest"] == 120], "at 900px the 120-character lines scroll")
+    shared = rows_of(boxes)
+    if name == "1920":
+        expect(shared, "at 1920px at least two boxes share a row")
+        expect(any(len({round(b["height"]) for b in r}) > 1 for r in shared), "boxes in a row keep their own height")
+    if name == "900":
+        expect(not shared, f"at 900px every box has a row to itself: {[[b['id'] for b in r] for r in shared]}")
     # every ribbon starts on its moved-from rows' box and its arrow ends on its moved-to rows' box (A1's three moves, and its commits')
     ribbons = L["ribbons"]
     expect(sum(r["diffset"] == "A1-all" for r in ribbons) == 3, f"at {name}px A1's three ribbons are drawn: {ribbons}")
     expect(all(r["from"] and r["to"] for r in ribbons), f"at {name}px a ribbon end is off its rows' box: {[r for r in ribbons if not (r['from'] and r['to'])]}")
-    if name != "900":  # words.py's 450-character line may scroll; it is over the 120 limit
-        scrolls = [b["id"] for b in L["boxes"] if b["scrolls"] and b["longest"] <= 120]
-        expect(not scrolls, f"at {name}px no file box with lines of 120 characters or fewer scrolls: {scrolls}")
-        expect(120 in [b["longest"] for b in L["boxes"]], "the example has 120-character lines")
-        covered = [b["id"] for b in L["boxes"] if not b["clear"] and b["longest"] <= 120]
-        expect(not covered, f"at {name}px no line or hunk label is cut off or under its + button: {covered}")
+    if name == "1920":
+        expect(any(r["beside"] and r["sameRow"] for r in ribbons), "at 1920px a ribbon crosses the gap between boxes side by side")
     else:
-        expect([b for b in L["boxes"] if b["scrolls"]], "at 900px the 120-character lines scroll")
+        expect(any(not r["sameRow"] for r in ribbons) and not any(r["beside"] for r in ribbons), f"at {name}px moved pairs are in different rows, and their ribbons go through the gutter")
+# The layout fixture: tiny files share rows (two at 1366, not at 900); the 200- and 600-character lines scroll in their own boxes,
+# which never prefer more than 122ch + gutters; the tiny boxes never scroll; the page never scrolls sideways.
+for w in (900, 1366, 1920):
+    T = json.loads(html.unescape(re.search(r'<pre id="tiny">(.*?)</pre>', open(f"{sys.argv[8]}/tiny-{w}.html").read()).group(1)))
+    box = {b["path"]: b for b in T["boxes"] if b["diffset"] == "T1-all"}
+    expect(len(box) == 14 and T["docScroll"] <= T["vw"], f"at {w}px the fixture's 14 boxes are in the page, which does not scroll sideways: {len(box)} {T['docScroll']} > {T['vw']}")
+    expect(box["tiny/wide.py"]["scrolls"] and box["tiny/oneline.txt"]["scrolls"] and box["tiny/oneline.txt"]["longest"] == 600, f"at {w}px the long lines scroll in their own boxes")
+    expect(not [p for p, b in box.items() if p.startswith("tiny/t") and b["scrolls"]], f"at {w}px the tiny files do not scroll")
+    expect(all(b["w"] <= layout.MAX + layout.GUTTER and abs(b["basis"] - b["w"] * b["ch"]) < 1 for b in box.values()), f"at {w}px no box prefers more than 122ch + gutters")
+    expect(box["tiny/t01.py"]["w"] == layout.MIN + layout.GUTTER and box["tiny/wide.py"]["w"] == layout.MAX + layout.GUTTER, "a tiny file prefers the minimum width, the file with a 200-character line the maximum")
+    shared = rows_of(list(box.values()))
+    expect(bool(shared) == (w > 900) and (w < 1920 or any(len(r) > 1 for r in shared)), f"at {w}px tiny files share rows only when the width allows: {[[b['id'] for b in r] for r in shared]}")
+    expect(not [b for b in box.values() if b["right"] > T["vw"]], f"at {w}px no box reaches past the window")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
@@ -417,5 +453,5 @@ for name, d, books in [("skip-stack.json", skip, 4), ("proto-stack.json", proto,
     expect(drawn == books and "<button" not in d.split('id="review"')[0].split('id="diagram"')[1], f"{name} draws {books} pending books, none a button: {drawn}")
     expect(not books_of(d)["bad"], f"{name}: every book's text is inside its book: {books_of(d)['bad']}")
     expect(not re.search(r'<p id="none"[^>]*hidden', d), f"{name}: with nothing to review, the page says so")
-print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
+print("AntiqueSteps check ok")
 PY
