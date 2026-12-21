@@ -11,3 +11,13 @@ BrightFlow lets agents compare competing proposals for one code change.
 - Published as a Claude artifact, every line has a **+** to comment on it, and agents can read those comments back later.
 
 Agents start from [`BrightFlow/SKILL.md`](BrightFlow/SKILL.md). Run `BrightFlow/check.sh` to check it works.
+
+## DiffAGram
+
+DiffAGram draws what a refactor did to a set of things (tests, docs, features, modules, API calls) as three columns: REMOVED | BEFORE | AFTER.
+
+- `build.py` turns a small `spec.json` of boxes, groups, links and counts into one SVG, and a PNG through headless Chromium; Python standard library only, and the same spec always gives the same bytes.
+- Before boxes are coloured by group, and arrows show where each went; the before column is ordered for fewest arrow crossings.
+- A row of emoji at the bottom of each box marks which kinds of thing it covers, fully or in part; badges and column headings give counts.
+
+Agents start from [`DiffAGram/SKILL.md`](DiffAGram/SKILL.md). Run `DiffAGram/check.sh` to check it works. Example: [`DiffAGram/example/example.svg`](DiffAGram/example/example.svg).
