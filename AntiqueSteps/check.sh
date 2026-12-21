@@ -70,6 +70,12 @@ const genState = () => ({ hidden: genCode.hidden, expanded: genButton.getAttribu
 const generated = { load: genState() };
 genButton.click(); generated.opened = genState(); generated.rows = [...genCode.querySelectorAll(".row pre")].map(p => p.textContent);
 genButton.click(); generated.closed = genState();
+// A2's words.py: each changed row's code text, and its changed-word spans with their backgrounds.
+const wordsBox = [...document.querySelectorAll("#A2-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "words.py");
+const words = [...wordsBox.querySelectorAll(".row.a, .row.d")].map(r => { const p = r.querySelector("pre"), css = e => getComputedStyle(e);
+  return { id: r.id, sign: r.className.slice(-1), text: p.textContent, pre: css(p).backgroundColor, others: p.querySelectorAll(":not(span.w)").length,
+           spans: [...p.querySelectorAll("span.w")].map(s => [s.textContent, css(s).backgroundColor, css(s).textDecorationLine]) } });
+const movedWords = document.querySelectorAll(".row.m .w").length;
 // Layout, with every commit diff and every hidden line shown: does each box fit its lines, do rows span the box's
 // scrollable width, and are the line numbers and the start of the code in view at scrollLeft 0?
 document.querySelectorAll("details").forEach(d => d.open = true);
@@ -81,7 +87,7 @@ const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent
   return { id: first.id, scrolls: c.scrollWidth > c.clientWidth, full: rows.every(r => r.offsetWidth === c.scrollWidth),
            gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right, longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)) } });
 const layout = { vw, margins: [node.left, vw - node.right], boxes };
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, layout }); document.body.append(pre);
+const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, layout }); document.body.append(pre);
 JS
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null; }
@@ -105,9 +111,10 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
     bad = lambda key: [b["id"] for b in L["boxes"] if not b[key]]
     expect(L["boxes"] and not bad("full"), f"at {name}px every row spans its file box's scrollable width: {bad('full')}")
     expect(not bad("gutter"), f"at {name}px line numbers and the start of the code are in view: {bad('gutter')}")
-    if name != "900":
-        expect(not [b for b in L["boxes"] if b["scrolls"]], f"at {name}px no file box scrolls: {[b['id'] for b in L['boxes'] if b['scrolls']]}")
-        expect(max(b["longest"] for b in L["boxes"]) == 120, "the example has 120-character lines")
+    if name != "900":  # words.py's 450-character line may scroll; it is over the 120 limit
+        scrolls = [b["id"] for b in L["boxes"] if b["scrolls"] and b["longest"] <= 120]
+        expect(not scrolls, f"at {name}px no file box with lines of 120 characters or fewer scrolls: {scrolls}")
+        expect(120 in [b["longest"] for b in L["boxes"]], "the example has 120-character lines")
     else:
         expect([b for b in L["boxes"] if b["scrolls"]], "at 900px the 120-character lines scroll")
 L = probe_of(dom)["layout"]
@@ -169,6 +176,28 @@ g = probe["generated"]
 expect(g["load"] == {"hidden": True, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
        and not g["opened"]["hidden"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
        and g["rows"][-1] == 'banner = "</script><b>tables raw</b>"', f"the button shows and hides a generated file's diff: {g}")
+# Changed words in A2's words.py: (a) a tail added, (b) a middle word, (c) equal runs of 3, (d) runs of 2 and 3 paired by
+# similarity, (e) a rewrite under the 30% guard, (f) markup in the text, a whitespace-only change, (g) a line over 400 tokens.
+big = "big = [" + "1, " * 150
+expected = [("d", "tail = 1.28", []), ("a", "tail = 1.28,  # mmol/L", [",  # mmol/L"]),
+            ("d", 'colour = "red kryptonite glow"', ["red"]), ("a", 'colour = "green kryptonite glow"', ["green"]),
+            ("d", "alpha = 1", ["1"]), ("d", "beta = 2", ["2"]), ("d", "gamma = 3", ["3"]),
+            ("a", "alpha = 10", ["10"]), ("a", "beta = 20", ["20"]), ("a", "gamma = 30", ["30"]),
+            ("d", "def unobtainium_hum(level):", []), ("d", "    return level / 4.0", ["4.0"]),
+            ("a", "def unobtainium_hum(level, scale):", [", scale"]), ("a", "    # a new comment line", []), ("a", "    return level / scale", ["scale"]),
+            ("d", "speed = fast(kryptonite)", []), ("a", "return [x for x in unobtainium_list if x.glows]", []),
+            ("d", 'label = "<b>&amp; old</b>"', ["old"]), ("a", 'label = "<b>&amp; new</b>"', ["new"]),
+            ("d", "x = 1", [" "]), ("a", "x  = 1", ["  "]), ("d", big + "0]", []), ("a", big + "1]", [])]
+words = probe["words"]
+got = [(w["sign"], w["text"], [s[0] for s in w["spans"]]) for w in words]
+expect(got == expected, "changed words are exactly the expected spans, and each row's text is unchanged:\n" +
+       "\n".join(f"{g} != {e}" for g, e in zip(got, expected) if g != e))
+expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30]],
+       f"row ids are unchanged: {[w['id'] for w in words]}")
+strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
+expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for s in w["spans"]), "changed words have the strong tint and an underline")
+expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
+expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")

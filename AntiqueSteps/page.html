@@ -18,6 +18,7 @@
 --brass:#c9a24a;--brass-hi:#f3dc94;--brass-lo:#7d5a1d;--gilt:#f1d48a;
 --leather:#4a3220;--ok:#2e5a38;--warn:#7c2a22;--idle:#5a4634;
 --add:light-dark(#d4ebc0,#23401d);--del:light-dark(#f4cfc4,#4e231d);
+--add-strong:light-dark(#aed892,#2f6526);--del-strong:light-dark(#e8a593,#7d2f24);
 --ribbon:light-dark(#8e1f2b,#b2343f);--focus:#ffd257}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -92,6 +93,9 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
 .row .s{font-weight:600;text-align:center;white-space:nowrap}
 .row.a{background:var(--add)}.row.d{background:var(--del)}
+/* Changed words in a paired line: the stronger tint, and an underline so it is not colour alone. */
+.row .w{text-decoration:underline 2px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}
+.row.a .w{background:var(--add-strong)}.row.d .w{background:var(--del-strong)}
 /* Moved lines keep the removed/added colours; the ⇢ and the left band mark them as moved. */
 .row.m{box-shadow:inset 4px 0 0 var(--soft)}
 .row.m .s::after{content:"⇢"}
@@ -131,7 +135,7 @@ footer{padding:10px 0 40px;font-size:16px;color:var(--on-wood-soft)}
 <p id="none" class="paper" style="padding:14px 18px" hidden>No branches are ticked. Tick one in the catalogue above to read its commits and diff.</p>
 <div id="review"></div>
 </main>
-<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch from where they meet, or, for a branch with several parents, against the merge of them. Red lines were removed, green lines added. Lines with a ⇢ and a band on the left moved unchanged, and a ribbon runs from where they were (red) to where they go (green).</div></footer>
+<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch from where they meet, or, for a branch with several parents, against the merge of them. Red lines were removed, green lines added. In a changed line, the words that changed are a darker red or green, underlined. Lines with a ⇢ and a band on the left moved unchanged, and a ribbon runs from where they were (red) to where they go (green).</div></footer>
 <!--DATA-->
 <script>
 {
@@ -146,6 +150,30 @@ document.getElementById('title').textContent=D.title;document.getElementById('in
 const cls={'+':'a','-':'d',' ':'',h:'h'},sign={'+':'+','-':'−',' ':'',h:''};
 const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.text)}</aside>`;
 const sets=[];
+// Changed words. Tokens are words, whitespace runs and single punctuation; L[i][j] is the LCS length of x[i..] and y[j..].
+const toks=s=>s.match(/\w+|\s+|[^\w\s]/g)??[];
+const lcs=(x,y)=>{const L=Array.from({length:x.length+1},()=>new Uint16Array(y.length+1));
+ for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);return L};
+const sim=(a,b)=>{const x=toks(a),y=toks(b);return x.length>400||y.length>400?0:lcs(x,y)[0][0]/Math.max(x.length,y.length,1)};
+// [ranges of a, ranges of b]: [start, end) character ranges of the tokens outside the LCS, adjacent ones merged.
+// null when either line is over 400 tokens or they share under 30% of the longer one's tokens: a rewrite is just tinted.
+const wordDiff=(a,b)=>{const x=toks(a),y=toks(b);if(x.length>400||y.length>400)return null;
+ const L=lcs(x,y),kx=new Set(),ky=new Set();if(L[0][0]<.3*Math.max(x.length,y.length))return null;
+ for(let i=0,j=0;i<x.length&&j<y.length;)if(x[i]===y[j]){kx.add(i++);ky.add(j++)}else if(L[i+1][j]>=L[i][j+1])i++;else j++;
+ const ranges=(t,kept)=>{const out=[];let at=0;
+  t.forEach((s,i)=>{if(!kept.has(i)){if(out.at(-1)?.[1]===at)out.at(-1)[1]+=s.length;else out.push([at,at+s.length])}at+=s.length});return out};
+ return [ranges(x,kx),ranges(y,ky)]};
+// In each block of removed then added rows (moved rows left out), pair line i with line i when the runs are the same
+// length, else greedily by similarity of at least 0.5, and mark each pair's changed words on its rows (r.w).
+// shortcut: the greedy pairing compares every removed line with every added one; cap the block if huge blocks get slow.
+const markWords=f=>{for(let i=0;i<f.rows.length;){if(f.rows[i].k!=='-'){i++;continue}
+ let j=i,e;while(f.rows[j]?.k==='-')j++;for(e=j;f.rows[e]?.k==='+';)e++;
+ const del=f.rows.slice(i,j).filter(r=>!r.mv),add=f.rows.slice(j,e).filter(r=>!r.mv),used=new Set();
+ const pairs=del.length===add.length?del.map((d,x)=>[d,add[x]]):del.flatMap(d=>add.map(a=>[sim(d.t,a.t),d,a])).filter(p=>p[0]>=.5)
+  .sort((p,q)=>q[0]-p[0]).filter(([,d,a])=>!used.has(d)&&!used.has(a)&&used.add(d).add(a)).map(([,d,a])=>[d,a]);
+ for(const [d,a] of pairs){const w=wordDiff(d.t,a.t);if(w)[d.w,a.w]=w}
+ i=e}};
+const marked=r=>{let at=0,s='';for(const [a,b] of r.w){s+=esc(r.t.slice(at,a))+`<span class="w">${esc(r.t.slice(a,b))}</span>`;at=b}return s+esc(r.t.slice(at))};
 // ?order=original keeps git's file order in moved-code columns; check.sh uses it to measure what the greedy order saves.
 const ORIGINAL_ORDER=new URLSearchParams(location.search).get('order')==='original';
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
@@ -153,6 +181,7 @@ const ORIGINAL_ORDER=new URLSearchParams(location.search).get('order')==='origin
 // generated: paths of generated files, shown collapsed and left out of move detection.
 const diffset=(id,text,notes=[],blobs={},generated=[])=>{
  const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f));
+ files.forEach(f=>gen(f)||markWords(f));
  if(!files.length)return '<p class="empty">No file changes.</p>';
  // g: hidden lines this row toggles, shown `where` (above or below) it
  const row=(f,fi,r,rid,ri,g,where)=>{
@@ -160,7 +189,7 @@ const diffset=(id,text,notes=[],blobs={},generated=[])=>{
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
   `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
-  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${esc(r.t)}</pre>`)+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${r.w?marked(r):esc(r.t)}</pre>`)+
   `<button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  const file=(f,fi)=>{const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let end=0,off=0,html='';
