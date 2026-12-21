@@ -28,7 +28,8 @@ Write `stack.json` anywhere; keep it outside this folder when it describes a rea
 ```
 
 - `repo` is absolute or relative to `stack.json`. `main` is the ref that root nodes (no `parents`) build on.
-- `id`: ASCII letters, digits and hyphens. It prefixes every line's element id, so keep it stable.
+- `id`: ASCII letters, digits and hyphens, unique. It prefixes every line's element id, so keep it stable.
+- `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
 - `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
 - A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff FIRST_PARENT...BRANCH`, so a merge node diffs against its first parent.
 - Each commit's diff is against its first parent, so a merge commit shows what it brought in.
