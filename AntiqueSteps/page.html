@@ -238,14 +238,16 @@ document.getElementById('review').innerHTML=R.map(n=>{
 
 // Stack diagram: a column per depth, the base ref first; each branch a leather-bound book on a shelf.
 const W=150,H=66,GX=60,GY=34,depth={};
-// shortcut: an edge that skips a column runs straight through it; route around books if stacks get that shape.
 const d=n=>depth[n.id]??=n.parents?.length?Math.max(...n.parents.map(p=>d(byId[p])))+1:1;
 D.nodes.forEach(d);
 const cols=[[null]];D.nodes.forEach(n=>(cols[depth[n.id]]??=[]).push(n));
 const BW=Math.max(W,D.main.length*7.4+24),rows=Math.max(...cols.map(c=>c.length)),pos={};
 cols.forEach((c,ci)=>c.forEach((n,ri)=>pos[n?n.id:'']={x:ci?BW+GX+(ci-1)*(W+GX):0,y:GY/2+((rows-c.length)/2+ri)*(H+GY)}));
-const w=BW+(cols.length-1)*(W+GX),h=rows*(H+GY);
-const edge=(a,b)=>{const p=pos[a],q=pos[b],x1=p.x+(a?W:BW),y1=p.y+H/2,y2=q.y+H/2,xm=q.x-GX/2;return `<path class="edge" d="M${x1} ${y1}H${xm}V${y2}H${q.x-2}" marker-end="url(#ah)"/>`};
+// An edge that skips a column runs along a lane below the rows, so it never crosses a book.
+const lane=rows*(H+GY)+4,skips=D.nodes.some(n=>n.parents?.some(p=>depth[n.id]-depth[p]>1));
+const w=BW+(cols.length-1)*(W+GX),h=rows*(H+GY)+(skips?12:0);
+const edge=(a,b)=>{const p=pos[a],q=pos[b],x1=p.x+(a?W:BW),y1=p.y+H/2,y2=q.y+H/2,xm=q.x-GX/2;
+ return `<path class="edge" d="M${x1} ${y1}${a&&depth[b]-depth[a]>1?`H${x1+GX/2}V${lane}`:''}H${xm}V${y2}H${q.x-2}" marker-end="url(#ah)"/>`};
 const dg=document.getElementById('diagram');
 dg.setAttribute('viewBox',`0 0 ${w} ${h}`);dg.setAttribute('width',w);dg.setAttribute('height',h);
 dg.setAttribute('aria-label',D.nodes.map(n=>`${n.id} (${[n.pending&&'pending',stateOf(n)].filter(Boolean).join(', ')||'no state'}) ${n.parents?.length?'builds on '+n.parents.join(' and '):'starts from '+D.main}`).join('; '));
