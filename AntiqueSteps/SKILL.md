@@ -53,7 +53,7 @@ python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
 
 The page is self-contained: local fonts only (a Palatino-style serif stack), no network requests.
 
-build.py reads the repo but never runs commands from its config: diffs use `--no-ext-diff --no-textconv`.
+build.py runs no external diff or textconv commands: diffs use `--no-ext-diff --no-textconv`.
 
 `--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
 
@@ -82,3 +82,7 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 - Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
 - Read comments later with `read_comments`. An anchor's element id is `NODE-all-fFILE-rROW` for the node's whole diff and `NODE-SHA12-fFILE-rROW` for one commit's diff, where `SHA12` is the commit hash's first 12 characters.
 - After new commits, rebuild and republish the same artifact. Diffs that did not change keep their line ids, so comments stay anchored.
+
+## Limits
+
+- A node with several parents is diffed against `git merge-tree` of their branches, which runs any merge drivers configured on this machine (`merge.<name>.driver` for files with a `merge=<name>` attribute). If one matters, unset it for the build (it may be in the repo's, your global or the system config), or build from a fresh clone on a machine without it.
