@@ -50,6 +50,8 @@ Optional `notes.json`, plain text, shown as pinned notes under their lines in th
 python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
 ```
 
+The page is self-contained: local fonts only (a Palatino-style serif stack), no network requests.
+
 build.py reads the repo but never runs commands from its config: diffs use `--no-ext-diff --no-textconv`.
 
 `--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.

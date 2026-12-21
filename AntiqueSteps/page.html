@@ -5,11 +5,11 @@
 <title><!--TITLE--></title>
 <meta name="claude:search" content="A code review page for a stack of git branches, styled as an antique wood-panelled library. A diagram shows each branch as a leather-bound book with its short hash and state; tick the branches to review and read their commits and diffs on parchment, with removed lines in red and added lines in green, and moved code joined by a red-to-green ribbon. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Crimson+Pro:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 /* Light is a daylight reading room, dark a lamplit library at night; both stay wood and parchment. */
 :root{color-scheme:light dark;
+/* Local fonts only, so the page makes no network request: an old book face, else Georgia. */
+--serif:Palatino,'Palatino Linotype','Book Antiqua',Georgia,serif;
 --wood1:light-dark(#7a4d27,#2b170b);--wood2:light-dark(#8e5c30,#3a2010);--seam:light-dark(#4a2c12,#120904);
 --grain:light-dark(#00000014,#00000040);--grain2:light-dark(#ffffff0d,#ffffff08);--lamp:light-dark(#fff3d04d,#ffb44a38);
 --on-wood:light-dark(#fff6e2,#f3e2bd);--on-wood-soft:light-dark(#f1dfbd,#cdb68c);
@@ -23,13 +23,13 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{color:var(--on-wood);font:18px/1.55 'Crimson Pro',Georgia,serif;font-variant-numeric:lining-nums;overflow-x:clip;
+body{color:var(--on-wood);font:18px/1.55 var(--serif);font-variant-numeric:lining-nums;overflow-x:clip;
  background:radial-gradient(ellipse 80% 45% at 50% 0,var(--lamp),transparent 70%) fixed,
  repeating-linear-gradient(90deg,var(--seam) 0 3px,transparent 3px 260px),
  repeating-linear-gradient(91deg,var(--grain) 0 1px,transparent 1px 9px,var(--grain2) 9px 11px,transparent 11px 23px),
  repeating-linear-gradient(89.3deg,transparent 0 37px,var(--grain) 37px 40px,transparent 40px 71px),
  linear-gradient(90deg,var(--wood1),var(--wood2) 50%,var(--wood1))}
-h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;font-weight:700;line-height:1.1;margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0}
 h1{font-size:clamp(34px,5vw,56px)}
 h2{font-size:30px}
 h3{font-size:23px;margin:22px 0 8px}
@@ -50,7 +50,7 @@ body>header p{max-width:70ch;color:var(--on-wood-soft)}
 .book.idle .cover{stroke:var(--gilt);stroke-dasharray:5 4;stroke-width:1.5}
 .book .band{fill:url(#brass)}
 .book text,.base text{fill:var(--gilt);text-anchor:middle}
-.t1{font:700 19px 'Cormorant Garamond',serif;font-variant-numeric:lining-nums}.t2{font:12px 'IBM Plex Mono',monospace}.t3{font:600 13px 'Crimson Pro',serif;letter-spacing:.04em}
+.t1{font:700 19px var(--serif);font-variant-numeric:lining-nums}.t2{font:12px 'IBM Plex Mono',monospace}.t3{font:600 13px var(--serif);letter-spacing:.04em}
 .book.off>:not(.ring){opacity:.38;filter:grayscale(1)}
 .book{cursor:pointer}.book:focus-visible{outline:none}
 .ring{fill:none;stroke:none;stroke-width:3}.book:hover .ring{stroke:var(--soft)}.book:focus-visible .ring{stroke:var(--ink)}
@@ -85,7 +85,7 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .files{display:grid;gap:16px}
 .file{background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
 .file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
-.file h4 em{font:600 13px 'Crimson Pro',serif;font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
+.file h4 em{font:600 13px var(--serif);font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
 /* One grid track as wide as the widest row (or the box), so every row's tint reaches the edge when the box scrolls. */
 .code{overflow-x:auto;display:grid}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
 .row{display:grid;grid-template-columns:3em 3em 2.2em minmax(max-content,1fr) 40px;align-items:center;font:13px/1.6 'IBM Plex Mono',monospace}
@@ -101,16 +101,16 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .row.m .s::after{content:"⇢"}
 .row.h{background:var(--paper);color:var(--soft);font-style:italic}
 .row pre.gap{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.row pre.gap:hover,.row pre.gap:focus-visible{color:var(--ink)}
-.row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px 'Crimson Pro',serif;cursor:pointer;opacity:0;justify-self:center;position:sticky;right:5px}
+.row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px var(--serif);cursor:pointer;opacity:0;justify-self:center;position:sticky;right:5px}
 .row:hover button,.row button:focus-visible{opacity:1}
 @media(hover:none){.row button{opacity:.85}}
 /* A folded generated file: its counts and a brass button to show its diff. */
 .file h4 .counts{font-weight:400;color:var(--soft);margin-left:8px}
-.show-gen{margin-left:12px;padding:2px 12px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:600 14px 'Crimson Pro',serif;cursor:pointer}
-.tag{font:600 14px 'Crimson Pro',serif;background:var(--leather);color:var(--gilt);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
+.show-gen{margin-left:12px;padding:2px 12px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:600 14px var(--serif);cursor:pointer}
+.tag{font:600 14px var(--serif);background:var(--leather);color:var(--gilt);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
 .ribbon-arrow{fill:none;stroke:var(--soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--soft)}
 /* A margin note: parchment slip pinned with brass, marked with a bookmark ribbon. */
-.note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px 8px 30px;background:var(--paper);border:1px solid var(--edge);box-shadow:2px 3px 6px #0004;font:16px/1.45 'Crimson Pro',serif;transform:rotate(-.3deg)}
+.note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px 8px 30px;background:var(--paper);border:1px solid var(--edge);box-shadow:2px 3px 6px #0004;font:16px/1.45 var(--serif);transform:rotate(-.3deg)}
 .note::before{content:"";position:absolute;left:8px;top:-4px;width:12px;height:calc(100% + 12px);background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
 .note::after{content:"";position:absolute;right:10px;top:-6px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--brass-hi),var(--brass) 50%,var(--brass-lo))}
 .loose{margin:10px 0}.loose .note{margin-left:0}

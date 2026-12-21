@@ -134,9 +134,9 @@ render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" <<'PY'
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/index.html" <<'PY'
 import html, json, re, sys
-dom, original, wide, narrow = (open(p).read() for p in sys.argv[1:5])
+dom, original, wide, narrow, built = (open(p).read() for p in sys.argv[1:6])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
 def expect(ok, what):
@@ -247,5 +247,9 @@ expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of 
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
+# The page loads nothing from the network: no remote link, script, image, @import or url() outside the diff data.
+page = re.sub(r'<script type="application/json" id="data">.*?</script>', "", built, flags=re.S)
+remote = re.findall(r'<(?:link|script|img)\b[^>]*(?:href|src)=["\']?https?:[^>]*>|@import[^;]*|url\(\s*["\']?https?:[^)]*\)', page, re.I)
+expect(not remote, f"the page loads nothing from the network: {remote}")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
 PY
