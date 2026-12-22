@@ -1,6 +1,6 @@
 // The cheap checks every theme must pass, in light and dark, in chromium: node themes.js PAGE.html [--theme ID] [--shots DIR]
 // PAGE.html is a built example page (tests/themes.sh builds one and runs this). Each theme is picked through the page's own picker, then:
-//  - text: 4.5:1 for every piece of text on a line (added, removed, context, hunk header), note, heading, book, picker, button, chip, file name, commit,
+//  - text: 4.5:1 for every piece of text on a line (added, removed, context, hunk header), note, comment (draft, submitted, composer, outdated box; the page gets a db stub and comments from commentfx.js), heading, book, picker, button, chip, file name, commit,
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
