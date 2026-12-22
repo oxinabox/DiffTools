@@ -1,6 +1,6 @@
 // Regression dump: node styles.js PAGE.html OUTDIR [--hide SELECTOR] [--widths 900,1366,1920]
 // For each width and colour scheme, and for each node's book in turn, writes OUTDIR/<width>-<scheme>-<node>.json (the computed style of every
-// element and of its ::before and ::after, keyed by the element's path: {els: {path: n}, styles: [the distinct computed styles]}) and .png (a
+// element and of its ::before and ::after, without custom properties (--x: a refactor renames them; what they paint is in the other properties), keyed by the element's path: {els: {path: n}, styles: [the distinct computed styles]}) and .png (a
 // screenshot of the whole page). compare.sh diffs two such
 // directories, built from two commits of the page. --hide: elements matching SELECTOR are left out of the dump and made invisible in the
 // screenshot (they must not move anything: the theme picker is absolutely positioned), so a page that has them compares with one that has not.
@@ -13,7 +13,7 @@ if (!page || !out) { console.error("usage: styles.js PAGE.html OUTDIR [--hide SE
 // Elements with the same style share one entry of `styles` (a page has hundreds of rows alike), which keeps the dump small.
 const dump = `((hide) => {
   const els = {}, styles = [], seen = new Map(), key = el => { const p = []; for (let e = el; e && e !== document; e = e.parentElement) p.unshift(e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + ":" + ([...(e.parentElement?.children || [])].indexOf(e) + 1)); return p.join(">"); };
-  const id = cs => { const o = {}; for (const n of cs) o[n] = cs.getPropertyValue(n); const s = JSON.stringify(o); if (!seen.has(s)) { seen.set(s, styles.length); styles.push(o); } return seen.get(s); };
+  const id = cs => { const o = {}; for (const n of cs) if (!n.startsWith("--")) o[n] = cs.getPropertyValue(n); const s = JSON.stringify(o); if (!seen.has(s)) { seen.set(s, styles.length); styles.push(o); } return seen.get(s); };
   for (const el of document.querySelectorAll("*")) {
     if (hide && el.closest(hide)) continue;
     const k = key(el); els[k] = id(getComputedStyle(el));
