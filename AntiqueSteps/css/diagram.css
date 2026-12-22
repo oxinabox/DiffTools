@@ -17,6 +17,10 @@
 button.book{cursor:pointer}button.book:hover{box-shadow:var(--book-hover-shadow)}
 /* The chosen book is lifted out of the row and takes its own shadow (a ring, a glow: the theme's choice). */
 button.book.sel{transform:translateY(-8px);box-shadow:var(--book-sel-shadow)}
+/* A book's own box-shadow would replace the global :focus-visible halo (base.css), so a focused book keeps its shadow and adds the halo. */
+button.book:focus-visible{box-shadow:var(--book-shadow),0 0 0 6px var(--focus-halo)}
+button.book:hover:focus-visible{box-shadow:var(--book-hover-shadow),0 0 0 6px var(--focus-halo)}
+button.book.sel:focus-visible{box-shadow:var(--book-sel-shadow),0 0 0 6px var(--focus-halo)}
 /* A pending step: an empty outline of a book, labelled "pending", not a control. */
 .book.pending{background:var(--surface-alt);color:var(--ink);border:2px dashed var(--ink-soft);box-shadow:none}
 .book.pending .id,.book.pending .st{color:var(--ink)}

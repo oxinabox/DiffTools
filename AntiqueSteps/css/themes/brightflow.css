@@ -14,7 +14,7 @@
 --panel-bg:radial-gradient(circle,light-dark(#ffffff70,#ffffff14) 2px,#0000 2.5px) 0 0/24px 24px,light-dark(#ffd23f,#0f2447);--border:3px solid var(--line);--radius:18px;
 --panel-shadow:0 8px 0 var(--line),0 16px 26px #0003;--file-shadow:0 6px 0 var(--line),0 12px 18px #0003;--note-shadow:0 4px 0 var(--line);
 --surface:light-dark(#ffffff,#17345c);--surface-alt:light-dark(#d4f0fc,#21477a);--ink:light-dark(#14213d,#f3f6ff);--ink-soft:light-dark(#36435f,#c0cce6);
---focus:light-dark(#ff5d5d,#ffd23f);--focus-halo:light-dark(#ffffff,#000000);
+--focus:light-dark(#4b1fb8,#ffd23f);--focus-halo:light-dark(#ffffff,#000000);
 --add-bg:light-dark(#aef0a0,#1d5a31);--del-bg:light-dark(#ffa0a0,#5a1f2a);--add-word:light-dark(#6fdc5f,#247043);--del-word:light-dark(#ff7a7a,#8a2a38);
 --syn-k:light-dark(#4a1285,#eadbff);--syn-s:light-dark(#08401c,#cff7d8);--syn-c:light-dark(#30364a,#dde4f6);
 --syn-n:light-dark(#5e2000,#ffecc4);--syn-b:light-dark(#003c48,#bff2fa);--syn-f:light-dark(#17288a,#e2eaff);
