@@ -1,7 +1,7 @@
 // Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
-let DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0;
+let DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const left=()=>unsent(S.drafts,S.subs);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
@@ -31,13 +31,14 @@ const paintComments=()=>{
  document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
+ if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
  if(painted?.node!==node||painted.sig!==sig){painted={node,sig};
   document.querySelectorAll('.cmts').forEach(x=>x.remove());
   const keep=out.querySelector('.composer');out.replaceChildren(...(keep?[keep]:[]));
   const mine=[...left().map(d=>({...d,draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
   for(const c of mine){const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
    if(r)at.set(r.el,[...at.get(r.el)??[],c]);else lost.push({...c,outdated:true})}
-  at.forEach((cs,row)=>{put(row,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);need.add(reveal_(row))});
+  at.forEach((cs,row)=>{put(row,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);if(cs.some(c=>!revealed.has(c.id+'|'+row.id)))need.add(reveal_(row));cs.forEach(c=>revealed.add(c.id+'|'+row.id))});   // opened once: a reader who then closes it keeps it closed
   if(lost.length)put(out,'afterbegin',html`<h3>Outdated comments</h3><p class="empty">The line these were made on has changed or is gone in this version.</p>${lost.map(c=>card(c,DB?.author))}`)}
  // the open composer: under its row (after the row's comments), or at the end of the outdated box when its line is gone
  const c=S.compose?.node===S.sel?S.compose:null,ds=c&&diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
