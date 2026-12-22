@@ -17,6 +17,8 @@
   $("book-B1").click(); await tick(); $(b1).open = true; await tick(); out.away = state(); $(b1).open = false; await tick();   // toggling B1's commit must not drop A1's
   $("book-A1").click(); await tick(); out.back = state();
   $(a1).open = false; await tick(); out.closed = state();   // closing a commit drops it from the snapshot
+  window.__start({ sel: "A1", theme: "paperink" }); out.themed = state();   // a saved theme comes back, on the page root and in the picker
+  $("theme").value = "library"; $("theme").dispatchEvent(new Event("change")); out.picked = state();   // choosing one in the picker changes the snapshot
   window.scrollTo(0, 1500); out.y0 = scrollY; $(commit("A1", 1)).open = true; await tick(); out.y1 = scrollY;   // opening a commit must not scroll the page
   const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);
 })();

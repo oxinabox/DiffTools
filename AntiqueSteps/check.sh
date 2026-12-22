@@ -2,7 +2,7 @@
 # Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
-# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot, hidden lines, pending steps, that
+# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js), hidden lines, pending steps, that
 # book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
@@ -192,6 +192,8 @@ PY
 
 # Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
 node tests/keys.js "$tmp/index.html"
+# Every theme in css/themes/, light and dark: contrast, add/remove tints, signs, the chosen book, no sideways scroll, no network, reduced motion.
+node tests/themes.js "$tmp/index.html"
 cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js tests/under.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
@@ -220,6 +222,8 @@ expect(hot["away"], state("B1", [a1, b1], [b1]), "switching node keeps the other
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
 expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a commit does not scroll the page back up to the diagram ({hot['y0']} -> {hot['y1']}; the browser may move it down to keep what is on screen)")
 expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
+expect(hot["themed"], state("A1", [], [], "paperink"), "a saved theme comes back: on the page root, in the picker and in the snapshot")
+expect(hot["picked"], state("A1", [], [], "library"), "choosing a theme in the picker changes the page root and the snapshot")
 PY
 
 # A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
