@@ -97,7 +97,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await b.open(page, 1366);
     const all = (await b.ev(`JSON.parse(document.getElementById("data").textContent)`)), themes = all.themes.map(t => t.id).filter(t => !only || t === only);
     const nodes = await b.ev(`[...document.querySelectorAll("#diagram button.book")].map(x => x.id.slice(5))`);
-    if (only && !themes.length) { console.error(`themes.js: no theme '${only}'; the page has ${all.themes.map(t => t.id).join(", ")}`); process.exit(2); }
+    if (only && !themes.length) throw new Error(`no theme '${only}'; the page has ${all.themes.map(t => t.id).join(", ")}`);   // not process.exit: finally must close chromium
     if (shots) fs.mkdirSync(shots, { recursive: true });
     for (const theme of themes) {
       checked.push(theme);

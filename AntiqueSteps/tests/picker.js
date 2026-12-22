@@ -11,7 +11,7 @@ if (!name) { console.error("usage: picker.js PAGE.html THEME_ID DISPLAY_NAME"); 
     const got = await b.ev(`({ attr: document.documentElement.dataset.theme, value: document.getElementById("theme").value,
       shown: document.getElementById("theme").selectedOptions[0]?.textContent })`);
     const want = { attr: id, value: id, shown: name };
-    if (JSON.stringify(got) !== JSON.stringify(want)) { console.error(`AntiqueSteps picker.js: a stack.json theme is opened but the picker says otherwise: ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); process.exit(1); }
+    if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`a stack.json theme is opened but the picker says otherwise: ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);   // not process.exit: finally must close chromium
     console.log(`picker ok: ${name}`);
   } finally { await b.close(); }
 })().catch(e => { console.error("AntiqueSteps picker.js: " + e.message); process.exit(1); });
