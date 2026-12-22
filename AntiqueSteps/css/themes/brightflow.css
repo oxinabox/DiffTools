@@ -6,7 +6,7 @@
 --cl:light-dark(#ffffffe0,#0000);--st:light-dark(#0000,#ffffffcc);--st2:light-dark(#0000,#ffd23fb0);--ct:0 0/560px 340px;
 --font-text:Nunito,'Trebuchet MS',ui-rounded,system-ui,sans-serif;--font-head:ui-rounded,'SF Pro Rounded','Arial Rounded MT Bold','Chalkboard SE','Comic Neue','Comic Sans MS',Nunito,sans-serif;--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
 /* sky with clouds by day; navy with stars by night */
---page-bg:radial-gradient(circle at 90px 88px,var(--cl) 28px,#0000 29px) var(--ct),radial-gradient(circle at 128px 70px,var(--cl) 38px,#0000 39px) var(--ct),radial-gradient(circle at 168px 88px,var(--cl) 30px,#0000 31px) var(--ct),linear-gradient(var(--cl),var(--cl)) 90px 88px/78px 30px no-repeat,
+--page-bg:radial-gradient(circle at 90px 88px,var(--cl) 28px,#0000 29px) var(--ct),radial-gradient(circle at 128px 70px,var(--cl) 38px,#0000 39px) var(--ct),radial-gradient(circle at 168px 88px,var(--cl) 30px,#0000 31px) var(--ct),
  radial-gradient(circle at 390px 232px,var(--cl) 20px,#0000 21px) var(--ct),radial-gradient(circle at 418px 220px,var(--cl) 28px,#0000 29px) var(--ct),radial-gradient(circle at 448px 232px,var(--cl) 21px,#0000 22px) var(--ct),
  radial-gradient(2px 2px at 30px 40px,var(--st),#0000) 0 0/230px 190px,radial-gradient(1.5px 1.5px at 120px 130px,var(--st2),#0000) 0 0/310px 240px,radial-gradient(1.5px 1.5px at 70px 90px,var(--st),#0000) 0 0/170px 150px,
  linear-gradient(light-dark(#4cc9f0,#0b1a36),light-dark(#8fe0fa,#14346a)) no-repeat,light-dark(#8fe0fa,#14346a);
@@ -33,7 +33,7 @@
 [data-theme="brightflow"] h2,[data-theme="brightflow"] h3{text-decoration:underline wavy var(--tom) 2px;text-underline-offset:7px;text-decoration-skip-ink:none}
 [data-theme="brightflow"] section.node>header h2{text-decoration:none}
 /* The shelf is a grassy bank of bushes under the diagram. */
-[data-theme="brightflow"] .shelf::after{content:"";display:block;height:26px;margin:12px -6px 0;background:radial-gradient(circle at 22px 28px,#4fd37a 0 21px,#0000 22px) 0 0/44px 26px repeat-x,radial-gradient(circle at 44px 30px,#2fb862 0 20px,#0000 21px) 0 4px/44px 26px repeat-x}
+[data-theme="brightflow"] .shelf::after{content:"";display:block;height:26px;margin:12px -6px 0;background:radial-gradient(circle at 22px 28px,#4fd37a 0 21px,#0000 22px) 0 0/44px 26px repeat-x,radial-gradient(circle at 22px 30px,#2fb862 0 20px,#0000 21px) 22px 4px/44px 26px repeat-x}
 [data-theme="brightflow"] .row button{height:22px;line-height:1}
 /* Books are blobs with a gloss; the chosen one wears a red ring. */
 [data-theme="brightflow"] .book.pending{border-radius:var(--book-radius)}
