@@ -34,7 +34,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 - A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the skeleton; `css/` and `js/` hold its styles and script).
 - The page is one self-contained HTML file with local fonts only, so it makes no network requests.
-- The page has an old-library look: wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment.
+- The page has an old-library look by default (theme `library`): wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment. Other looks are one CSS file each in `AntiqueSteps/css/themes/` (`paperink` is the second): a picker in the header chooses, `"theme"` in `stack.json` sets the default, and every theme is checked for contrast and layout in light and dark. A theme's author follows "Themes: adding one" in [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md); the token list is `AntiqueSteps/css/tokens.md`.
 - The page shows one node at a time. Each node is a book in the stack diagram that carries its title, state, short hash and summary; pressing a book (a click, or Space or Enter) selects it, and the selected book is pulled out, ringed and bookmarked. Below the diagram are that node's own commits, each opening to its diff, and its whole diff against its parent branch (or the merge of its parents). Only the selected node is built into the page. `build.py --node ID` picks the node shown first (default: the first with a branch); the reader's choice survives republishing.
 - A node with no branch yet is a pending step: it shows in the diagram as an outlined book that is not a button, with no code to review.
 - Generated files, by `.gitattributes` `linguist-generated` or rules ported from GitHub Linguist (MIT, see `AntiqueSteps/LICENSE-linguist`), are folded behind a button and left out of move detection.
@@ -50,12 +50,12 @@ Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `Antique
 How it is laid out:
 
 - `build.py` assembles the page and runs the build; `stack.py` checks `stack.json`; `gitread.py` reads git; `syntax.py` highlights with Pygments; `layout.py` works out each file box's preferred width.
-- `js/` holds the page script as plain-script modules that `build.py` joins into one inline script, in the order listed there. `line.js`, `files.js` and `stack.js` are pure (words changed, hidden lines and file order, the diagram's layout and which node to show); `store.js` holds the view state; `render.js`, `diagram.js`, `ribbons.js` and `ui.js` touch the page. `css/` is joined the same way.
+- `css/` holds the structural styles (tokens only) and `css/themes/` the looks; `modules.py` reads the files `build.py` joins. `js/` holds the page script as plain-script modules that `build.py` joins into one inline script, in the order listed there. `line.js`, `files.js` and `stack.js` are pure (words changed, hidden lines and file order, the diagram's layout and which node to show); `store.js` holds the view state; `render.js`, `diagram.js`, `ribbons.js` and `ui.js` touch the page. `css/` is joined the same way.
 - `shared/diff.js` (parse, find moves) is inlined into both BrightFlow's and AntiqueSteps' pages.
 
 Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git fixtures, only there):
 
 ```bash
 node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout, which node shows first
-cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, file box widths, contrast, no network, linguist, syntax
+cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, file box widths, theme files, no network, linguist, syntax
 ```
