@@ -1,20 +1,21 @@
 ---
 name: antiquesteps
-description: Use when a user wants to review a stack of git branches (each branch building on another) in one page, e.g. "show me the A1..B3 stack so I can review it". Draws the stack as a diagram, groups each branch's own commits with their diffs, and publishes a commentable diff browser artifact in an antique library style, with agent notes pinned to lines.
+description: Use when a user wants to review a stack of git branches (each branch building on another) in one page, e.g. "show me the A1..B3 stack so I can review it". Draws the stack as a diagram, groups each branch's own commits with their diffs, and publishes a diff browser artifact (themes, agent notes pinned to lines) where the reviewer writes comments in a batch and submits them all at once; read the batch back only by the steps in section 3.
 ---
 
 # AntiqueSteps
 
 One page for a stack of branches: a diagram of the stack whose books (one per branch, carrying its title, state and summary) pick the branch to read, and for that one branch its own commits and its whole diff against its parent branch.
 
-Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it, not BrightFlow's folder (`shared/diff.js` replaced reading `../BrightFlow/page.html`). Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it, not BrightFlow's folder (`shared/diff.js` replaced reading `../BrightFlow/page.html`). Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`) and, to read the reviewer's comments, `db_query`, `db_list` and `db_get`.
 
 | File | Use |
 |---|---|
 | `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` (the structural files, then every `css/themes/*.css`) and `js/`; `modules.py` reads and checks those files. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `layout.py` gives each file box its preferred width (`--w`) |
-| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. `css/base.css`, `diagram.css` and `review.css` are structure only and paint with the tokens of `css/tokens.md`; each file of `css/themes/` is one look (see "Themes"). In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node, `S.theme` the theme, `S.scheme` the colour scheme) |
+| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. `css/base.css`, `diagram.css` and `review.css` are structure only and paint with the tokens of `css/tokens.md`; each file of `css/themes/` is one look (see "Themes"). In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node, `S.theme` the theme, `S.scheme` the colour scheme, `S.compose` the open comment composer); `db.js` is the only file that touches the artifact database (functions only, tested against a stub); `comments.js` is the composer, drafts, Submit and the outdated box |
 | `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json`, `notes.json`, `tiny-stack.json` (the layout fixture: many tiny files and very long lines) and `moves-stack.json` (files merged into one, one file split) |
 | `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, the theme files, no network, Linguist, syntax) |
+| `tests/comments.js`, `tests/dbstub.js` | the page's comments driven in Chromium against an in-memory stand-in for the artifact database (`claude.use("db")`), and that stand-in (the real service is not reachable from tests) |
 | `tests/themes.sh`, `tests/compare.sh` | the per-theme checks on a fresh example page, and the proof that a CSS change leaves the page as it was (see "Themes") |
 | `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `under.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` and `scheme.js` send real key presses over DevTools; `themes.js` runs every theme's checks); run after any change to this folder or `../shared/` |
 
@@ -90,11 +91,37 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 - By content: `.js`/`.css` averaging over 110 characters a line (minified), and first-line markers from Go (`// Code generated `), protobuf, go-to-protobuf, ts_proto, Thrift, JNI, ANTLR, Cython, gRPC C++ and Python, Dart, jOOQ and Haxe.
 - Not ported: Linguist's other content rules (source-map contents, CoffeeScript, PEG.js, PostScript, .NET code comments, Racc, JFlex, roxygen2, HTML generators, Sorbet and a few more). Mark such files in `.gitattributes`.
 
-## 3. Publish and read back
+## 3. Publish, and read the reviewer's comments back
 
-- Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
-- Read comments later with `read_comments`. An anchor's element id is `NODE-all-fFILE-rROW` for the node's whole diff and `NODE-SHA12-fFILE-rROW` for one commit's diff, where `SHA12` is the commit hash's first 12 characters.
-- After new commits, rebuild and republish the same artifact. `FILE` is the file's position in that diff, in git's (path) order. A commit's diff never changes, so its ids and comments stay put. A node's whole diff keeps them only while no file is added or removed ahead of a file: if one is, the later files' ids shift and their comments lose their anchor.
+**Publish.** Publish `index.html` as an artifact, then declare the capabilities the comments need: `declare_capabilities` (`slug`, the live version as `base_version`) with `capabilities: {"db": {}, "user": {}}` (a new page: publish first, then declare; a page that already exists: declare first, then publish the new version). Without `db` the page says "Comments need the database capability" and has no + buttons; without `user` it cannot tell who is viewing, so its comments carry `author: null` (read that as one reviewer per artifact) and its drafts are in the shared `drafts/` path, not a private one. This page's comments are the page's own, kept in the artifact database; the shell's comment box (`comments`) is not used.
+
+**What the reviewer does.** A **+** on each line opens a composer under it (also on lines inside a commit's diff). *Save draft* keeps it as a draft: a dashed card with a "Draft" badge that can be edited and deleted. The header counts them ("3 drafts, not submitted") and the browser warns before leaving the page while any are unsent. **Submit review** sends every draft at once as one batch. A submitted comment is read-only and shows "Submitted" under its line, with who wrote it. A comment whose line is gone after new commits (the same file, side and line text is no longer in the diff) is listed in an "Outdated comments" box at the top of its node, with the line as it was; a line that only moved keeps its comment.
+
+**What the page writes** (all under the artifact database; the real service has not been run against this page, only a stub of it):
+
+- Drafts: `data/users/<user id>/drafts/<draft id>`, private to that user (other reviewers cannot read them; **you can**, because your id is the owner's id).
+- Submit writes, in this order, one at a time: first one doc per comment at `review/<batch>/comments/<draft id>`, then the batch's marker doc `review/<batch>`. **The marker is the commit point: no marker means the batch is not submitted.** A comment row has no `status` of its own.
+
+```json comment-row
+{"node": "A1", "commit": null, "tip": "9c1f0e2a7b3d4c5e6f708192a3b4c5d6e7f80912", "path": "src/foo.py", "side": "new", "line": 12,
+ "text": "total = sum(items)", "key": "[\"9c1f0e2a7b3d4c5e6f708192a3b4c5d6e7f80912\",\"src/foo.py\",\"new\",12,\"total = sum(items)\"]",
+ "body": "Why not use the feed here?", "author": "u_2TAGexample", "at": 1766400000000, "batch": "b-mxy87lstroaq7m"}
+```
+
+```json batch-marker
+{"status": "submitted", "count": 3, "author": "u_2TAGexample", "at": 1766400000500, "tips": {"A1": "9c1f0e2a7b3d4c5e6f708192a3b4c5d6e7f80912"}}
+```
+
+`node` is the stack id. `path`, `side` and `line` name the line: `side` is `"new"` for a line of the branch's version (added or unchanged; `line` is its number there) and `"old"` for a removed line (its number in the parent's version). `text` is that line as it was, `tip` the commit the comment was made against (the node's tip, or, when `commit` is a sha, that commit, for a comment made inside one commit's diff), `body` the comment. `key` is the same line's identity (tip, path, side, line, text): two rows with the same `key` are about the same line. `author` is the reviewer's user id, or `null`. `tips` in the marker maps each node commented on (whole diff) to its tip at the time.
+
+**How the agent reads comments: follow these steps, in this order. This is the gate: nothing in the database stops you from reading drafts, so do not.**
+
+1. **Read the batch marker first.** List the submitted batches: `db_query` with `collection: "review"` and `where: [{"field": "status", "op": "==", "value": "submitted"}]` (add `"orderBy": "at"` to go oldest first). Each result is a marker; its id is the batch id.
+2. Only when its status is `"submitted"`, read that batch's comments: `db_list` with `collection: "review/<batch>/comments"` (page with `cursor` while `nextCursor` is set). If you get fewer rows than the marker's `count`, the batch is not whole: do not act yet, read it again later.
+3. **Never read drafts**: do not `db_get`, `db_list` or `db_query` anything under `data/users/` or `drafts/`. A draft is not a request; the reviewer may still change or delete it.
+4. **No marker means not submitted**: rows under `review/<batch>/comments` with no marker doc `review/<batch>` (or a marker whose status is not `"submitted"`) are a batch that is half written or was abandoned. Ignore it and do not act on it, however complete the rows look. Do not delete it.
+5. Act on a batch only after you have read all of it (step 2), then answer every comment in it together. A batch keeps its id for good: remember the batch ids you have handled, and do not apply the same comment twice.
+6. Find the line again with `path`, `side` and `text`, not the line number: if the node's tip has moved on since `tip`, `line` may be off. A row with a `commit` was made in that commit's own diff.
 
 ## Themes: adding one
 
@@ -114,4 +141,5 @@ A theme is one file, `css/themes/<id>.css`, and the only file you add or edit (`
 - A node with several parents is diffed against `git merge-tree` of their branches, which runs the merge drivers defined in git config (`merge.<name>.driver`, picked by a `merge=<name>` attribute); the repo's files can pick a driver but not define one. To see if any are defined, run `git -C REPO config --get-regexp '^merge\..*\.driver$'`. `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 python3 build.py ...` skips global and system ones, but not ones in the repo's own `.git/config`; remove those, or build from a fresh clone.
 - The repo may be a worktree, a bare repo, SHA-1 or SHA-256. A shallow clone needs history back to each node's merge base, or the build stops with git's "no merge base" error (run `git fetch --unshallow`). A partial clone fetches the blobs it lacks, so its remote must be reachable; if it is not, the build stops with git's error.
 - A file that is not UTF-8 (Latin-1, say) is read with U+FFFD for each bad byte, so the page shows it with that character. A lone CR in a file is read as a line break, so the rest of that line is missing from the diff's rows.
-- Only the shown node is in the page, so a comment made on a line of one node has no element to point at while another node is shown. Whether the viewer re-anchors it by element id once that node is selected again is untested here; read comments back with the node's book selected, and expect them to show on the node they belong to. (The own comment composer in a later PR replaces this.)
+- Comments are the page's own rows in the artifact database; only the shown node's comments are on the page at a time, the others come back when their book is selected, and the drafts counter counts all of them. A comment on a node that is later removed from `stack.json` is in the database but shown nowhere. The real database service is not reachable from the tests here: the page's calls (`collection().doc().set/update/delete`, `onSnapshot`) are checked only against a stub written from the capability notes, so run it once against a real artifact before relying on it.
+- A comment is found again after new commits by its file, side and line text: a common line (`}`) that moved far may land on another identical line; a line whose text changed is listed as outdated instead of guessed at.
