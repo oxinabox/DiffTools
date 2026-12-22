@@ -87,7 +87,7 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
  try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));ds.forEach(d=>{sentIds.add(d.id);delete ack[d.id]});attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
- catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written: press Submit to try again (it reuses the same batch, so nothing is sent twice).`});return}
+ catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
  await Promise.allSettled(ds.map(d=>DB.dropDraft(d.id)));set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{
