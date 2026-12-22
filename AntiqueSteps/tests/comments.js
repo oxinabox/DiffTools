@@ -435,6 +435,19 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.deepEqual((await draftsOf()).map(d => d.body), ["Second text."]);
     }
 
+    // ---- the same, but the second text is saved WHILE the Submit runs: it is a new draft and is not deleted by the Submit's cleanup
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await ev(`__db.failAfter(1)`);
+    await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "First text.");
+    await click(".composer .save"); await until(`document.getElementById("err").textContent.startsWith("Could not save")`, "the lost answer is reported");
+    await until(`!document.getElementById("submit").disabled`, "Submit is on"); await ev(`__db.slow("^review/", 600)`); await click("#submit");
+    await sleep(150); await type(".composer textarea", "Second text."); await click(".composer .save");
+    await until(`document.querySelector(".cmt.draft p")?.textContent === "Second text."`, "the second text shows as a draft", 3000);
+    await until(`__db.log.some(w => w.op === "delete")`, "the Submit is over", 6000); await sleep(300);
+    assert.deepEqual((await draftsOf()).map(d => d.body), ["Second text."], "the Submit's cleanup did not delete the new draft");
+    assert.equal(await text("#count"), "1 draft, not submitted");
+    assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.body), ["First text."], "and the batch holds only the first text");
+
     // ---- keyboard focus stays near the row when the composer closes (Save, Cancel, and the edit of a draft)
     const rid1 = await rowId("a", 0);
     await click(`#${rid1} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Focus me.");
