@@ -2,6 +2,8 @@
 // add / edit / edit the same draft again / edit it back to what it was / delete / delete the draft last touched / cancel, which with the Save inside add and edit covers save and cancel while a
 // save runs) and presses Submit at a few moments; once the batch has landed, the comments it holds must be exactly the drafts the reviewer had made by the click
 // (and those the page showed at the click). If the page refuses the click, it is tried again once the db is quiet. The pairs are generated, not picked.
+// A second kind of action is another tab: it rewords or deletes the draft the reviewer last touched, straight in the db. The page cannot know until a snapshot says so,
+// so for those pairs Submit is pressed late, after the lag and after an acknowledgement's life (3 s): then the page must show, and Submit send, what the db holds.
 // Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
 // be older than what the page already knows). Several browsers share the jobs.
 // node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
@@ -9,17 +11,18 @@ const assert = require("node:assert/strict"), { launch } = require("./cdp"), fx 
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: sequences.js PAGE.html"); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms)), q = JSON.stringify;
-const WORKERS = 4;
+const WORKERS = 4, LATE = 3700;
 // per mode: the stub's options, how its writes are slowed (run in the page), the ms between the two actions, and when Submit is pressed (ms after the first action).
 // In "ack before snapshot" the first write's snapshot (older than the second action) arrives `gap` ms before the second's: Submit at its middle is in that window.
 const MODES = {
   "fixed latency": { opts: {}, setup: `__db.slow(".", 100)`, gap: 60, moments: [90, 200] },
-  "random latency": { opts: {}, setup: `__db.jitter(7, 100)`, gap: 60, moments: [110] },
+  "random latency": { opts: {}, setup: `__db.jitter(7, 100)`, gap: 60, moments: [110], noOther: true },
   "ack before snapshot": { opts: { snapshotLag: 300 }, setup: `__db.slow(".", 50)`, gap: 200, moments: [230, 450] },
 };
 const typeSave = t => `(e => { e.value = ${q(t)}; e.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); return true; })(document.querySelector(".composer textarea"))`;
 const card = body => `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === ${q(body)})`;
 const edit = (body, to) => `(c => { if (!c || document.querySelector(".composer")) return false; c.querySelector(".edit").click(); return !!document.querySelector(".composer textarea") && ${typeSave(to)}; })(${card(body)})`;
+const other = (body, act) => `(e => { if (!e) return false; ${act}; return true; })(Object.entries(__db.docs("data/users/u1/drafts/")).find(([p, d]) => d.body === ${q(body)}))`;
 const del = body => `(c => c ? (c.querySelector(".del").click(), true) : false)(${card(body)})`;
 // An action given the model {bodies, touched, before} (`before`: the text the last touched draft had before its last edit) and a number k for new texts: null (it cannot be done now), or {js, to}: what to run in the page (it answers whether the
 // page took it) and the model after. `touched` is the draft last added or edited, `keep` the first draft, `other` the second.
@@ -32,9 +35,15 @@ const ACTIONS = {
   "edit back": m => m.touched && m.before && m.bodies.includes(m.touched) && { js: edit(m.touched, m.before), to: { bodies: m.bodies.map(b => b === m.touched ? m.before : b), touched: m.before, before: m.touched } },
   delete: m => m.bodies.includes("other") && { js: del("other"), to: { ...m, bodies: m.bodies.filter(b => b !== "other") } },
   "delete the last touched": m => m.touched && m.bodies.includes(m.touched) && { js: del(m.touched), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
+  // another tab, on the draft last touched here (only once its write is in the db: `go` says whether it was)
+  "other tab rewords it": (m, k) => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.put(e[0], { ...e[1], body: "X${k}" })`), to: { bodies: m.bodies.map(b => b === m.touched ? "X" + k : b), touched: "X" + k, before: m.touched } },
+  "other tab deletes it": m => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.remove(e[0])`), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
   cancel: m => ({ js: `(c => { c?.click(); return false; })(document.querySelector(".composer .cancel"))`, to: m }),   // while a save runs the page must not drop the edit
 };
-const PAIRS = Object.keys(ACTIONS).flatMap(a => Object.keys(ACTIONS).map(b => [a, b]));
+const isExt = n => /^other tab/.test(n);
+// another tab acts second, after a write that makes or changes the draft it acts on
+const WRITES = ["add", "edit", "edit again", "edit back"];
+const PAIRS = Object.keys(ACTIONS).filter(a => !isExt(a)).flatMap(a => Object.keys(ACTIONS).filter(b => !isExt(b) || WRITES.includes(a)).map(b => [a, b]));
 const sorted = l => [...l].sort();
 
 (async () => {
@@ -46,7 +55,7 @@ const sorted = l => [...l].sort();
   const row = (id, body, w, n) => ({ [`data/users/u1/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
   const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2) };
 
-  const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.flatMap(pair => m.moments.map(T => ({ mode, pair, T }))));
+  const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).map(T => ({ mode, pair, T }))));
   const total = jobs.length; let failure = null;
   const worker = async () => {
     const b = await launch(), ev = b.ev; let script;
@@ -66,7 +75,7 @@ const sorted = l => [...l].sort();
             if (r.en && !frozen) { frozen = [...model.bodies]; shown = r.shown; }
           };
           await Promise.all([
-            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(MODES[mode].gap); const a = ACTIONS[name](model, i + 1); if (a && await ev(a.js)) model = a.to; } })(),
+            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ACTIONS[name](model, i + 1); if (a && await ev(a.js)) model = a.to; } })(),
             (async () => { await sleep(T); await attempt(); })(),
           ]);
           await quiet();
