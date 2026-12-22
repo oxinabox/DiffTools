@@ -1,7 +1,7 @@
 /* Comments (comments.js): the composer, drafts and submitted comments set under their line, the outdated box, and the header's counter and Submit.
    Structure only, painted with the tokens of css/tokens.md; a draft differs from a submitted comment by its badge and its dashed border, not by colour alone. */
 #batch{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:12px;font:600 16px var(--font-text);color:var(--page-ink)}
-#submit,.cmt button,.composer button{padding:2px 14px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:600 14px var(--font-text);cursor:pointer}
+#submit,#retry,.cmt button,.composer button{padding:2px 14px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:600 14px var(--font-text);cursor:pointer}
 .composer button:disabled,#submit:disabled{opacity:.55;cursor:default}
 #err:not(:empty)::before{content:"Problem: "}
 html[data-db="none"] .row button.add{display:none}

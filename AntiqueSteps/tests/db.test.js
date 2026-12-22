@@ -131,3 +131,27 @@ test("watchShared shows every submitted batch, 45 of them: the newest 40 are lis
   for (let i = 0; i < 20; i++) await tick();
   assert.equal(got.length, 46); assert.ok(s.watching() <= 41, "still: " + s.watching());
 });
+
+const many = n => { const seed = {}; for (let i = 1; i <= n; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; } return seed; };
+
+test("an older batch's first answer from the cache (empty) is not taken as final: all 45 batches come", async () => {
+  const { h } = await opened({ seed: many(45), cacheFirst: true }, 500); let got = [], failed = -1;
+  h.watchShared((l, n, f) => { got = l; failed = f; });
+  for (let i = 0; i < 200 && got.length < 45; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(got.length, 45, "batches 1-5, which are read once, are there although each first answered empty from the cache");
+  assert.equal(failed, 0);
+});
+
+test("an older batch whose read never answers is reported, the others still come, and retry() asks for it again", async () => {
+  const { h, s } = await opened({ seed: many(45), hangRead: "^review/b5/comments$" }, 80); let got = [], failed = -1, errs = [];
+  const w = h.watchShared((l, n, f) => { got = l; failed = f; }, e => errs.push(e));
+  for (let i = 0; i < 100 && (got.length < 44 || failed < 1); i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(got.length, 44, "every batch but the one that hung (older ones after it too)");
+  assert.ok(!got.some(c => c.batch === "b5"));
+  assert.equal(failed, 1, "and the page is told one batch could not be loaded"); assert.deepEqual(errs, []);
+  s.hangRead(null); w.retry();
+  for (let i = 0; i < 100 && got.length < 45; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(got.length, 45); assert.equal(failed, 0, "after a retry that worked, nothing is reported");
+  s.hangRead("^review/b5/comments$"); w.retry(); // nothing failed now: retry asks for nothing
+  await tick(); assert.equal(failed, 0);
+});

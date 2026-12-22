@@ -6,9 +6,11 @@
 //   uid: the `user` capability's id (null: no `user` capability); seed: {path: data} to start with; hot: the viewer's hot reload (snapshot/ready) is present, and hotData is the state it hands back to ready();
 //   noDb: claude.use("db") gives null (not declared, or signed out); hang: claude.use("db") never answers (offline).
 //   userError: "throw" or "hang": claude.use("user") rejects, or never answers.   userId: the capability is there but id() gives "null", "empty" (""), "undef", or rejects ("reject"), or never answers ("hang").
+//   cacheFirst: a listener's first snapshot is an empty one with metadata.fromCache true (as an offline cache may give), the real one follows 20 ms later with fromCache false.
+//   hangRead: a regex; a collection whose path matches never answers (hangRead(null) on the stub lets later listeners through).
 //   jitter(seed, max): every write waits a seeded random 0..max ms (the same seed, the same waits).   inflight(): writes started and not finished.   slow(pattern, ms): later writes to a path matching the regex wait ms first.
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
-function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null } = {}) {
+function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
   let failing = 0, slows = [], jit = null, inflight = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -31,14 +33,17 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
     get: async () => ({ exists: store.has(path), data: () => structuredClone(store.get(path)) }) });
   const collection = coll => ({ doc: id => doc(coll + "/" + id), add: async d => { const id = "a" + (++added); await write("set", coll + "/" + id, d); return doc(coll + "/" + id); },
     onSnapshot(fn) {
-      const send = () => fn({ docs: [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) })) });
-      watchers.push({ coll, send }); queueMicrotask(send); return () => watchers.splice(watchers.findIndex(w => w.send === send), 1);
+      if (hangRead && new RegExp(hangRead).test(coll)) return () => {};
+      const send = () => fn({ metadata: { fromCache: false }, docs: [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) })) });
+      watchers.push({ coll, send });
+      if (cacheFirst) { queueMicrotask(() => fn({ metadata: { fromCache: true }, docs: [] })); setTimeout(() => { if (watchers.some(w => w.send === send)) send(); }, 20); } else queueMicrotask(send);
+      return () => watchers.splice(watchers.findIndex(w => w.send === send), 1);
     } });
   let added = 0;
   const db = { collection, doc };
   const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? (userError === "throw" ? Promise.reject(new Error("stub: user capability failed")) : userError === "hang" ? new Promise(() => {}) : Promise.resolve(userId ? { id: () => userId === "reject" ? Promise.reject(new Error("stub: no id")) : userId === "hang" ? new Promise(() => {}) : Promise.resolve({ null: null, empty: "", undef: undefined }[userId]) } : uid ? { id: async () => uid } : null)) : Promise.resolve(null) };
   if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; f(hotData ?? {}); } };
-  const stub = { claude, log, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, watching: () => watchers.length, inflight: () => inflight,
+  const stub = { claude, log, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, watching: () => watchers.length, inflight: () => inflight, hangRead: p => { hangRead = p; },
     jitter: (seed, max) => { let a = seed; jit = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 * max; }; }, slow: (pattern, ms) => { slows.push({ re: new RegExp(pattern), ms }); },
     docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };
   return stub;
