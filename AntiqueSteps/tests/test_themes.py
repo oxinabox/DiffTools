@@ -131,6 +131,14 @@ class Readable(unittest.TestCase):
             low = [(path.name, a, b, scheme, round(ratio(t[a][scheme], t[b][scheme]), 2)) for a, b in pairs for scheme in (0, 1) if ratio(t[a][scheme], t[b][scheme]) < 4.5]
             self.assertEqual(low, [])
 
+    def test_the_focus_ring_has_3_to_1_contrast_with_its_halo_in_both_schemes(self):
+        # WCAG 1.4.11: the ring is read against what is next to it; the halo is what sits next to it on any colour (diagram.css gives books the halo too).
+        for path in THEMES:
+            t = root_tokens(path)
+            ring, halo = COLOUR.fullmatch(t["--focus"]).groups(), COLOUR.fullmatch(t["--focus-halo"]).groups()
+            for scheme in (0, 1):
+                self.assertGreaterEqual(ratio(ring[scheme], halo[scheme]), 3, f"{path.name} scheme {scheme}: --focus and --focus-halo")
+
     def test_added_and_removed_lines_differ_in_lightness_by_at_least_8_in_both_schemes(self):
         for path in THEMES:
             t = root_tokens(path)
