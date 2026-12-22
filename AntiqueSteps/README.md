@@ -14,4 +14,40 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 *The same page at 900px: the boxes fall back to one column and the ribbons run down the left edge.*
 
+## Themes
+
+The page has eight looks, each one CSS file in `css/themes/`. A picker in the header chooses, and `"theme"` in `stack.json` sets the default (`library`). Below, the example stack in each, at 1366px, light; `docs/theme-<id>-light-dark.png` holds a light and dark sheet of each. `SKILL.md` explains how to add one.
+
+![Library (default) theme](docs/theme-library.png)
+
+*Library (default): wood panelling, leather books on a shelf, brass fittings, parchment.*
+
+![BrightFlow theme](docs/theme-brightflow.png)
+
+*BrightFlow: a bright picture book: candy colours, thick outlines, cartoon blob books.*
+
+![Ocean theme](docs/theme-ocean.png)
+
+*Ocean: scale-wave water, shell-shaped books, rope borders, thought-bubble notes.*
+
+![Board Games theme](docs/theme-boardgames.png)
+
+*Board Games: a games night: pawn-coloured boxes on a checkered table, dice and a meeple.*
+
+![Chickens theme](docs/theme-chickens.png)
+
+*Chickens: the farmyard: straw, cream and barn red, coop-shaped books, a hen and a straw rope.*
+
+![Nocturne theme](docs/theme-nocturne.png)
+
+*Nocturne: calm and low-glare for night: charcoal and periwinkle, faint stars, a crescent moon.*
+
+![Paper and Ink theme](docs/theme-paperink.png)
+
+*Paper and Ink: plain paper and black ink, hairline rules, one blue pen.*
+
+![Signal theme](docs/theme-signal.png)
+
+*Signal: high contrast and colour-blind safe: added blue, removed orange and hatched, big signs.*
+
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.
