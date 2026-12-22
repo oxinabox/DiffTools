@@ -7,12 +7,13 @@ const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between. `sentIds` are
 // drafts whose batch's marker was acknowledged, hidden the same way until the submitted rows show up (so a second Submit cannot send them again).
 const ack={},sentIds=new Set();let rawD=[];
-const merge=l=>{const m=new Map(l.map(d=>[d.id,d]));
- for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(r===null?!d:d&&d.body===r.body)delete ack[id];else r===null?m.delete(id):m.set(id,r)}
+// `snap`: l is a snapshot that just arrived; only such a list can say a write is in (an older list may agree with it by chance: add then delete, or edit and back).
+const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
+ for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(snap&&(r===null?!d:d&&d.body===r.body))delete ack[id];else r===null?m.delete(id):m.set(id,r)}
  return [...m.values()]};
 const left=()=>unsent(S.drafts,S.subs).filter(d=>!sentIds.has(d.id));
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
-const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;if(id){ack[id]=row===undefined?null:row;set({drafts:merge(rawD)})}return r}finally{set({pending:S.pending-1})}};
+const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;if(id){ack[id]=row===undefined?null:row;set({drafts:merge(rawD,false)})}return r}finally{set({pending:S.pending-1})}};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
 const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
  {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
@@ -82,7 +83,7 @@ const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;rawD=l;set({drafts:merge(l),skipped:skipD+skipS})},fail);retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
+ set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS})},fail);retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{
