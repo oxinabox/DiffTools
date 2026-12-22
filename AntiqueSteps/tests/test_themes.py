@@ -24,7 +24,7 @@ def tokens():
 def blocks(text):
     """[(prelude, body)] of the top-level rules of `text` (comments removed first); quotes and parentheses may hold braces and semicolons."""
     text, out, depth, start, quote = re.sub(r"/\*.*?\*/", "", text, flags=re.S), [], 0, 0, None
-    for i, c in enumerate(text):
+    for i, c in enumerate(text):   # a stray } or an unclosed { would blind the scope check for every later rule, so both fail loudly
         if quote:
             quote = None if c == quote else quote
         elif c in "\"'":
@@ -35,9 +35,13 @@ def blocks(text):
                 prelude, body_at = text[start:i].strip(), i + 1
         elif c == "}":
             depth -= 1
+            if depth < 0:
+                raise ValueError(f"stray }} at character {i}")
             if depth == 0:
                 out.append((prelude, text[body_at:i]))
                 start = i + 1
+    if depth:
+        raise ValueError("a { is never closed")
     return out
 
 
@@ -141,6 +145,12 @@ class Readable(unittest.TestCase):
             for scheme in (0, 1):
                 self.assertGreaterEqual(ratio(ring[scheme], halo[scheme]), 3, f"{path.name} scheme {scheme}: --focus and --focus-halo")
 
+    def test_unbalanced_braces_are_refused_not_skipped(self):
+        for bad in ("a{}\n}\nbody{color:red}", "a{}\nb{"):
+            with self.assertRaises(ValueError, msg=bad):
+                blocks(bad)
+        self.assertEqual(blocks('a{content:"}"}\nb{x:y}'), [("a", 'content:"}"'), ("b", "x:y")])
+
     def test_a_book_shadow_is_never_plain_none(self):
         # diagram.css puts the focus halo after these in a shadow list, and `none, 0 0 0 6px x` is invalid: the whole shadow, halo included, would be dropped.
         for path in THEMES:
@@ -156,6 +166,12 @@ class Readable(unittest.TestCase):
                 if (path.stem, scheme) in SAME_GREY:
                     continue
                 self.assertGreaterEqual(abs(lightness(add[scheme]) - lightness(dele[scheme])), 8, f"{path.name} scheme {scheme}: add and remove are one grey to a colour-blind reader")
+
+    def test_the_dark_scheme_is_darker_than_the_light_one(self):
+        # a dark half that copies the light half would pass every other check
+        for path in THEMES:
+            light, dark = COLOUR.fullmatch(root_tokens(path)["--surface"]).groups()
+            self.assertGreater(lightness(light) - lightness(dark), 20, f"{path.name}: --surface should be clearly darker in dark ({light} / {dark})")
 
 
 if __name__ == "__main__":
