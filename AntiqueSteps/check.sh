@@ -352,6 +352,10 @@ for w in (900, 1366, 1920, 2400):
     for node, u in U.items():
         expect(u["rows"] > 20 and not u["covered"], f"at {w}px nothing but its own row is painted over the code of {node} ({u['rows']} rows): {u['covered'][:3]}")
     expect(w == 900 or any(U["M1"]["inTheWay"]), f"at {w}px a ribbon in M1 reaches a box that is not its own: {U['M1']['inTheWay']}")
+    for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
+        rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
+        gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
+        expect(gaps and all(abs(g - 16) <= 1 for g in gaps), f"at {w}px rows of boxes in {node} are 16px apart: {gaps}")
     tops = U["S1"]["tops"]  # the split's five boxes: the hub and its four pieces float, except in one column at 900px
     expect((len(set(tops)) < len(tops)) == (w > 900) and (w == 900 or len(set(tops)) <= 3), f"at {w}px the pieces of a split share rows unless the window is narrow: {tops}")
 L = probe["layout"]
