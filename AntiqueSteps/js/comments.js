@@ -1,7 +1,7 @@
 // Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
-let DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
+let retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const left=()=>unsent(S.drafts,S.subs);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
@@ -28,6 +28,8 @@ const paintComments=()=>{
   (n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
  document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
+ document.getElementById('older').hidden=!S.older;
+ document.getElementById('oldertext').textContent=`The comments of ${S.older} older batch${S.older>1?'es':''} could not be loaded.`;
  document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
@@ -63,7 +65,7 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  const key=JSON.stringify(ds.map(d=>[d.id,d.body]));if(attempt?.key!==key)attempt={key,id:rid()};
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
- const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit; do not leave the page.'}),15000);
+ const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
  try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
  catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Nothing is submitted and your drafts are kept: press Submit to try again.`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
@@ -72,7 +74,7 @@ const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;set({drafts:l,skipped:skipD+skipS})},fail);DB.watchShared((l,n)=>{skipS=n;set({subs:l,skipped:skipD+skipS})},fail)};
+ set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;set({drafts:l,skipped:skipD+skipS})},fail);retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{
@@ -93,6 +95,7 @@ const wireComments=()=>{
  review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
+ document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
  // Leaving with drafts not submitted asks first; with none, not.
  addEventListener('beforeunload',e=>{if(left().length){e.preventDefault();e.returnValue=''}});
  };

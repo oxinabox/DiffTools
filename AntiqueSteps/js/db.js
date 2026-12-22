@@ -28,17 +28,22 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   dropDraft:id=>write(db.doc(`${mine}/${id}`).delete()),
   // Every submitted batch's rows, all together. A doc of `review` is a marker; a batch is read only once its marker says submitted. Rows of a submitted batch
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
-  watchShared(fn,err){const by={},skipped={},live=new Map(),seen=new Set(),later=[];let reading=false;
-   const emit=()=>fn(Object.values(by).flat(),Object.values(skipped).reduce((a,b)=>a+b,0)),got_=(id,c)=>{[by[id],skipped[id]]=ids(c)},drop=off=>typeof off==='function'&&off();
-   const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,got=false;
-    const next=()=>{reading=false;pump()};
-    off=db.collection(`review/${id}/comments`).onSnapshot(c=>{if(got)return;got=true;got_(id,c);emit();off?drop(off):queueMicrotask(()=>drop(off));next()},e=>{if(!got){got=true;err?.(e);next()}})};
+  // An older read counts only when its snapshot is not from the cache (a cached one may be empty or old) and arrives within `ms`; one that does not is
+  // reported (third argument of fn: how many batches could not be loaded) and the next is read; retry() asks for those again.
+  watchShared(fn,err){const by={},skipped={},live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false;
+   const emit=()=>fn(Object.values(by).flat(),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size),got_=(id,c)=>{[by[id],skipped[id]]=ids(c)},drop=off=>typeof off==='function'&&off();
+   const cached=c=>(c.metadata?.fromCache??c.fromCache)===true;
+   const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,done=false;
+    const end=ok=>{if(done)return;done=true;clearTimeout(t);off?drop(off):queueMicrotask(()=>drop(off));if(ok)failed.delete(id);else failed.add(id);reading=false;emit();pump()},
+     t=setTimeout(()=>end(false),ms);
+    off=db.collection(`review/${id}/comments`).onSnapshot(c=>{if(done||cached(c))return;got_(id,c);end(true)},e=>{err?.(e);end(false)})};
    db.collection('review').onSnapshot(s=>{
     const sent=s.docs.filter(d=>d.data().status==='submitted').sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
     for(const [id,off] of live)if(!keep.some(d=>d.id===id)){drop(off);live.delete(id)}   // pushed out of the newest: its rows stay shown
     for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);
      if(keep.includes(d))live.set(d.id,db.collection(`review/${d.id}/comments`).onSnapshot(c=>{got_(d.id,c);emit()},err));else later.push(d.id)}
-    pump();emit()},err)},
+    pump();emit()},err);
+   return {retry(){later.push(...failed);failed.clear();emit();pump()}}},
   // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
   async submit({rows,marker}){for(const r of rows)await write(db.doc(r.path).set(r.data));await db.doc(marker.path).set(marker.data)}}};

@@ -353,11 +353,14 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
 
     // a marker write that takes seconds: the page waits (no second batch, nothing changes under it), and says nothing failed
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
-    await draft("a", 0, "Slow marker."); await ev(`__db.slow("^review/[^/]+$", 1500)`);
+    await draft("a", 0, "Slow marker."); await ev(`__db.slow("^review/[^/]+$", 16000)`);
     await click("#submit"); await sleep(400);
     assert.deepEqual([await ev(`document.getElementById("submit").disabled`), await text("#err")], [true, ""], "busy, with nothing reported as failed");
     await click(".cmt.draft .edit"); assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0);
+    await until(`document.getElementById("err").textContent.startsWith("Still waiting")`, "the 15 s note", 16000);
+    assert.match(await text("#err"), /drafts are saved and stay until it does/); assert.equal(Object.keys(await docs(DRAFTS)).length, 1, "the draft is still in the db while the marker is out");
     await until(`document.querySelector(".cmt.sent")`, "the slow marker lands", 6000);
+    assert.equal(await text("#err"), "", "and the note goes");
     assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");
 
     // ---- a composer with text on another node: + takes you to it; one whose node is gone is dropped, so + never goes dead
@@ -411,14 +414,27 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     // ---- 45 submitted batches already there: every one of them is shown (the oldest too), and a new submit adds to them
     const many = {}; for (let i = 1; i <= 45; i++) { many["review/old" + i] = { status: "submitted", count: 1, at: i }; many[`review/old${i}/comments/r`] = { node: "A1", commit: null, tip: "t", path: "gone.py", side: "new", line: i, text: "line " + i, key: "k", body: "old batch " + i, batch: "old" + i, author: "u2", at: i }; }
     many["review/old1/comments/bad"] = { node: 5 };   // one row of the wrong shape among them
-    await fresh({ seed: many }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
-    await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "all 45 batches' comments", 10000);
+    await fresh({ seed: many, cacheFirst: true }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "all 45 batches' comments (the older ones' first answers came empty from the cache)", 10000);
+    assert.equal(await ev(`document.getElementById("older").hidden`), true);
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .cmt p")].some(p => p.textContent === "old batch 1")`), true, "the oldest batch is there");
     assert.equal(await text("#err"), "", "and no error");
     assert.match(await text("#note"), /^1 comment row /);
     await draft("a", 0, "The 46th batch."); assert.match(await text("#note"), /^1 comment row /, "a save does not clear the note"); await click("#submit");
     await until(`document.querySelectorAll(".cmt.sent").length === 46`, "the new batch is added to the 45", 6000);
     assert.equal(await ev(`document.querySelector(".cmts .cmt.sent p")?.textContent`), "The 46th batch.");
+
+    // ---- an older batch whose read never answers: the page says so after 10 s, shows the rest, and Retry asks again
+    await fresh({ seed: many, hangRead: "^review/old3/comments$" }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await until(`document.querySelectorAll("#outdated .cmt.sent").length >= 42`, "the batches read before the one that hangs", 6000);
+    assert.equal(await ev(`document.getElementById("older").hidden`), true, "no complaint before the 10 s are over");
+    await until(`!document.getElementById("older").hidden`, "the note about the older batch", 14000);
+    assert.match(await text("#oldertext"), /^The comments of 1 older batch could not be loaded\.$/);
+    await until(`document.querySelectorAll("#outdated .cmt.sent").length === 44`, "and the others after it", 3000);
+    await draft("a", 0, "A save later."); assert.equal(await ev(`document.getElementById("older").hidden`), false, "a save does not clear it");
+    await ev(`__db.hangRead(null)`); await click("#retry");
+    await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "the batch after Retry", 4000);
+    assert.equal(await ev(`document.getElementById("older").hidden`), true);
 
     // ---- a user capability that fails does not turn the drafts private path into the shared one
     await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");
