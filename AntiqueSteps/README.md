@@ -18,7 +18,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 The page has eight looks, each one CSS file in `css/themes/`. A picker in the header chooses, and `"theme"` in `stack.json` sets the default (`library`). Below, the example stack in each, at 1366px, light; `docs/theme-<id>-light-dark.png` holds a light and dark sheet of each. `SKILL.md` explains how to add one.
 
-The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side strip) have less room for text than a plain box, so they show a summary of at most 2 and 3 lines; the whole title and summary are in the node's tooltip (its `title` attribute) and in the node's panel below.
+The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side strip) have less room for text than a plain box, so they show a summary of at most 2 and 3 lines, and `chickens` also cuts the state to one line. The whole title and summary are in the node's tooltip (its `title` attribute); a node with a branch also has them in its panel below, which a pending step lacks (its state is only in the diagram).
 
 ![Library (default) theme](docs/theme-library.png)
 
