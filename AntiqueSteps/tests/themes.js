@@ -4,7 +4,8 @@
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
-//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text at 390 and 480; - no http(s) request or URL;
+//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text (a long title) at 390 to 900px; - a book focused from the keyboard has its halo;
+//  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion.
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
 const fs = require("fs"), path = require("path"), { launch } = require("./cdp");
@@ -127,6 +128,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           }
           for (const r of worst.values()) fail(where, `node ${n}: ${r.name}: <${r.what}> text has contrast ${r.ratio.toFixed(2)}:1, under ${PINNED[theme]?.[r.name] ?? MIN_CONTRAST}:1`);
         }
+        // a book focused from the keyboard draws the halo (diagram.css appends it to the book's shadow list, which an invalid token such as a plain none would void)
+        await b.ev(`document.activeElement.blur()`);
+        await b.cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await b.cmd("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+        const halo = [await b.ev(`(() => { const e = document.getElementById("book-${nodes[0]}"); e.focus(); return e.matches(":focus-visible"); })()`)];
+        await sleep(700);   // the shadow transitions
+        halo.push(await b.ev(`getComputedStyle(document.getElementById("book-${nodes[0]}")).boxShadow`));
+        if (!halo[0]) fail(where, "the keyboard focus of a book did not match :focus-visible, so the halo could not be checked");
+        else if (!/ 0px 0px 0px 6px/.test(halo[1])) fail(where, `a focused book has no 6px halo in its box-shadow: ${halo[1].slice(0, 120)}`);
         for (const [name] of GROUPS) if (!seenGroups.has(name)) fail(where, `no ${name} text was measured: the example has none, or its text is hidden`);
         if (f.tint === null) fail(where, "no added or removed line to measure");
         else if (f.tint < (PINNED[theme]?.tint ?? MIN_TINT)) fail(where, `added and removed lines differ by only ${f.tint.toFixed(1)} L* (need ${PINNED[theme]?.tint ?? MIN_TINT}): they are one grey to a colour-blind reader`);
