@@ -11,11 +11,12 @@ Everything is in this folder except the diff parser and move finder, `../shared/
 
 | File | Use |
 |---|---|
-| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` and `js/`. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `layout.py` gives each file box its preferred width (`--w`) |
-| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node) |
+| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` (the structural files, then every `css/themes/*.css`) and `js/`; `modules.py` reads and checks those files. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `layout.py` gives each file box its preferred width (`--w`) |
+| `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. `css/base.css`, `diagram.css` and `review.css` are structure only and paint with the tokens of `css/tokens.md`; each file of `css/themes/` is one look (see "Themes"). In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node, `S.theme` the theme) |
 | `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json`, `notes.json` and `tiny-stack.json` (the layout fixture: many tiny files and very long lines) |
-| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, contrast, no network, Linguist, syntax) |
-| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools); run after any change to this folder or `../shared/` |
+| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, the theme files, no network, Linguist, syntax) |
+| `tests/themes.sh`, `tests/compare.sh` | the per-theme checks on a fresh example page, and the proof that a CSS change leaves the page as it was (see "Themes") |
+| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools; `themes.js` runs every theme's checks); run after any change to this folder or `../shared/` |
 
 ## 1. Describe the stack
 
@@ -34,6 +35,7 @@ Write `stack.json` anywhere; keep it outside this folder when it describes a rea
 - `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
 - Parents must not form a cycle (a node its own ancestor); build.py refuses one and names the nodes on it.
 - A node with no `branch` is a pending step: drawn in the diagram as an outlined "pending" book that cannot be selected, with no commits or diff. Its parents may be pending; a node with a branch may not have a pending parent.
+- Optional `"theme"`: the id of the theme the page opens in (a file of `css/themes/`; the default is `library`). An unknown id stops the build and lists the valid ones. The reader can pick another in the page header; the choice is kept like the selection.
 - `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
 - A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff PARENT...BRANCH`; a node with several parents diffs against the tree `git merge-tree --write-tree` makes from their branches (conflict markers included), so it shows only what the node adds. Needs git 2.42+.
 - Each commit's diff is against its first parent, so a merge commit shows what it brought in.
@@ -93,6 +95,18 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 - Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
 - Read comments later with `read_comments`. An anchor's element id is `NODE-all-fFILE-rROW` for the node's whole diff and `NODE-SHA12-fFILE-rROW` for one commit's diff, where `SHA12` is the commit hash's first 12 characters.
 - After new commits, rebuild and republish the same artifact. `FILE` is the file's position in that diff, in git's (path) order. A commit's diff never changes, so its ids and comments stay put. A node's whole diff keeps them only while no file is added or removed ahead of a file: if one is, the later files' ids shift and their comments lose their anchor.
+
+## Themes: adding one
+
+A theme is one file, `css/themes/<id>.css`, and the only file you add or edit (`id`: lowercase letters, digits, hyphens). `build.py` finds it by listing the folder, so nothing is registered; `library` (the default) and `paperink` are the examples to copy.
+
+- **Line 1** is the display name the picker shows: `/* Ocean */`.
+- **Tokens**: `:root[data-theme="<id>"]{ ... }` declares every token in the table of [`css/tokens.md`](css/tokens.md), the one list (a missing one fails `tests/test_themes.py`). A *colour* token is written `light-dark(#rrggbb, #rrggbb)` (light, then dark) with six hex digits each; an *any* token may be any CSS (gradients, shadows, `var(--other)`, your own `--helpers`). The structural files paint only with tokens, so a token is the way to change their look.
+- **Decoration** beyond tokens (a pattern, a spine, a bubble, an animation) goes in the same file as rules whose every selector starts `[data-theme="<id>"]`, e.g. `[data-theme="ocean"] .note::before{...}`. Do not edit `base.css`, `diagram.css`, `review.css`, `tokens.md`, `page.html` or `js/`.
+- **Offline, small**: at most 10 KB; no `http://`, `https://`, `@import` or `</style` (the build refuses the file and names it), no font or image files: system font stacks, gradients, and inline SVG data URIs (write the SVG's namespace as `http%3A//www.w3.org/2000/svg`). Put any animation inside `@media(prefers-reduced-motion:no-preference){...}`.
+- **Keep**: the + and − signs, the red/green rows, and the bar on moved lines (they are structure); each theme needs at least two decorative touches beyond colour.
+- **Checks** (both light and dark; `library` alone is pinned to its old look where it falls short): `tests/test_themes.py` reads the CSS text (every token, the name line, size, no URL or `@import`, scoped selectors, syntax and chip contrast, add and remove tints at least 8 L* apart). `tests/themes.js` opens the page in Chromium, picks the theme through the picker and measures: 4.5:1 for every text on a row (added, removed, context, hunk header), note, heading, book, picker, button, chip, file name, commit, page text and plate, against the real pixels behind it; the +/− signs and the moved-line bar; the chosen book differs from the others; no sideways scroll at 900, 1366 and 1920; no network request or URL; no animation running under reduced motion.
+- **Run one theme and look at it**: `AntiqueSteps/tests/themes.sh ID /tmp/shots` builds the example, checks only `ID` and writes `/tmp/shots/ID-900-light.png`, `-900-dark`, `-1366-light`, `-1366-dark`. Open them (a tall page: look at the top, the books, a diff with a note, the footer). `check.sh` runs every theme, so run it before you hand in; `tests/compare.sh [REF]` (it builds REF and this checkout and compares every element's computed style) proves a change to the structural CSS leaves `library` as it was.
 
 ## Limits
 
