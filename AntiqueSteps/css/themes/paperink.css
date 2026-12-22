@@ -13,7 +13,7 @@
 --syn-k:light-dark(#2c2f8f,#cbd6ff);--syn-s:light-dark(#0f4f2a,#a6e0b5);--syn-c:light-dark(#3d3b35,#d0d0d0);
 --syn-n:light-dark(#6b2a00,#ffd0a0);--syn-b:light-dark(#0a4a55,#a3e3ee);--syn-f:light-dark(#4a1f6e,#e0c4fa);
 --book-ink:light-dark(#1a1a1a,#e6e6e6);--book-bg-ok:light-dark(#dbe8d6,#1f3324);--book-bg-warn:light-dark(#f3d9cf,#4a2a24);--book-bg-idle:light-dark(#e6e3da,#2a2a2a);
---book-deco:none;--book-border:1px solid light-dark(#1a1a1a,#e6e6e6);--book-radius:2px;--book-shadow:none;
+--book-deco:none;--book-border:1px solid light-dark(#1a1a1a,#e6e6e6);--book-radius:2px;--book-shadow:0 0 #0000;
 --book-hover-shadow:0 0 0 2px var(--ink-soft);--book-sel-shadow:0 0 0 3px var(--page-accent);
 --stand-top:light-dark(#8f8b7e,#6a6a6a);--stand-bottom:light-dark(#8f8b7e,#6a6a6a);
 --plate-edge:light-dark(#1a1a1a,#e6e6e6);--plate-shine:light-dark(#e6e3da,#262626);--plate-body:light-dark(#e6e3da,#262626);--plate-ink:light-dark(#1a1a1a,#e6e6e6);

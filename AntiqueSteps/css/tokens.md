@@ -46,9 +46,9 @@ A structural file (`base.css`, `diagram.css`, `review.css`) paints only with the
 | `--book-deco` | any | `background` layers painted over a book's colour: gradients, patterns, or `none` |
 | `--book-border` | any | `border` of a book |
 | `--book-radius` | any | corner radius of a book |
-| `--book-shadow` | any | `box-shadow` of a book |
-| `--book-hover-shadow` | any | `box-shadow` of a book under the pointer |
-| `--book-sel-shadow` | any | `box-shadow` of the chosen book; with the lift it must make the chosen book stand out |
+| `--book-shadow` | any | `box-shadow` of a book (never plain `none`: write `0 0 #0000`, since the focus halo is added after it in a list) |
+| `--book-hover-shadow` | any | `box-shadow` of a book under the pointer (never plain `none`) |
+| `--book-sel-shadow` | any | `box-shadow` of the chosen book; with the lift it must make the chosen book stand out (never plain `none`) |
 | `--stand-top` | colour | the top of the bar a book stands on (the diagram's svg) |
 | `--stand-bottom` | colour | the bottom of that bar |
 | `--plate-edge` | colour | the base plate's outline and ends (the diagram's svg) |
