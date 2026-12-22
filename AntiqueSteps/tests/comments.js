@@ -286,6 +286,100 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await until(`document.querySelector(".cmt.draft")`, "a draft saved from the keyboard");
     assert.deepEqual((await draftsOf()).map(d => d.body), ["typed with the keyboard"]);
 
+
+    // ---- what a row says is data, never markup: hostile text in every field of a shared row and a draft shows as text, and a row of the wrong shape is not shown
+    const HOSTILE = '<img src=x onerror="window.__pwn=1"> & <script>window.__pwn=2</script>';
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    const real = await ev(`(r => ({ id: r.id, path: r.dataset.path, side: r.dataset.side, line: +r.dataset.line, text: r.querySelector("pre").textContent }))(${ROW("a", 0)})`);
+    const shared = (id, extra) => ev(`__db.put("review/hx/comments/${id}", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "ok", batch: "hx", author: "u2", at: 5, ...${q(extra)} })`);
+    await shared("placed", { body: HOSTILE, author: HOSTILE });   // lands on its row: body and author shown
+    await shared("lost", { path: HOSTILE, text: HOSTILE, body: "lost one", author: "u3" });   // outdated: path and the quoted text shown
+    await shared("badside", { side: '<img src=x onerror="window.__pwn=3">' }); await shared("badline", { line: '<img src=x onerror="window.__pwn=4">' }); await shared("badtype", { body: { a: 1 } });
+    await ev(`__db.put("data/users/u1/drafts/hd", { node: "A1", commit: null, tip: "t", path: ${q(HOSTILE)}, side: "new", line: 1, text: ${q(HOSTILE)}, key: "k", body: ${q(HOSTILE)}, author: "u1", at: 6 })`);
+    await ev(`__db.put("review/hx", { status: "submitted", count: 5, author: "u2", at: 5, tips: {} })`);
+    await until(`document.querySelectorAll(".cmt").length === 3`, "the three well-formed comments");
+    await sleep(300);
+    assert.equal(await ev(`window.__pwn`), undefined, "no script from a row ran");
+    assert.equal(await ev(`document.querySelectorAll(".cmt img, .cmt script, #outdated img, #outdated script, .composer img, #err img").length`), 0, "and none became an element");
+    const shown = await ev(`[...document.querySelectorAll(".cmt")].map(c => [c.querySelector(".who").textContent, c.querySelector("p").textContent, c.querySelector(".quote")?.textContent ?? null, c.querySelector("blockquote code")?.textContent ?? null])`);
+    assert.ok(shown.some(c => c[0].includes(HOSTILE) && c[1] === HOSTILE), "a hostile body and author are shown as the text they are");
+    assert.ok(shown.some(c => c[1] === "lost one" && c[2] === HOSTILE && c[3].startsWith(HOSTILE + ":")), "a hostile path and quoted line too");
+    assert.match(await text("#err"), /3 comment rows .*ignored/, "the three rows of the wrong shape are not shown, and the reader is told");
+    await click(".cmt.draft .edit"); await until(`document.querySelector(".composer")`, "the hostile draft opens to edit");
+    assert.equal(await ev(`document.querySelectorAll(".composer img, .composer script").length`), 0);
+    assert.equal(await ev(`window.__pwn`), undefined); await click(".composer .cancel");
+
+    // ---- Edit, Delete and Submit do not race: nothing changes under a running Submit, and a draft being edited is not sent as it was
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "First wording."); await draft("d", 0, "Other draft.");
+    await ev(`__db.slow("^review/", 150)`);
+    await click("#submit");
+    await click(".cmt.draft .edit"); await click(".cmt.draft:last-child .del");
+    assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0, "Edit does nothing while a Submit runs");
+    assert.match(await text("#err"), /submit is running/);
+    await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the submit finished");
+    assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.body).sort(), ["First wording.", "Other draft."], "both comments were sent as they were; the delete did not remove one");
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "Old text."); await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "editing");
+    await type(".composer textarea", "New text, not saved yet");
+    assert.equal(await ev(`document.getElementById("submit").disabled`), true, "Submit waits while a draft is open in Edit");
+    assert.match(await text("#count"), /finish the edit first/);
+    await click(".composer .cancel"); assert.equal(await ev(`document.getElementById("submit").disabled`), false);
+
+    // ---- a composer with text on another node: + takes you to it; one whose node is gone is dropped, so + never goes dead
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "keep me");
+    await click("#book-A2"); await until(`document.querySelector("section.node").id === "node-A2"`, "A2");
+    await click(`section.node .row button.add`);
+    await until(`document.querySelector("section.node").id === "node-A1"`, "taken back to the composer's node");
+    assert.equal(await ev(`document.querySelector(".composer textarea").value`), "keep me");
+    await fresh({ hot: true, hotData: { sel: "A1", compose: { node: "ZZ", commit: null, tip: "t", path: "x", side: "new", line: 1, text: "x", body: "gone node", edit: null } } });
+    await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "a + that works after a restored composer of a node that is gone");
+
+    // ---- Save draft twice quickly makes one draft
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await ev(`__db.slow("^data/users", 150)`);
+    await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "once");
+    await ev(`(f => { f.requestSubmit(); f.requestSubmit(); })(document.querySelector(".composer"))`);
+    await until(`!document.querySelector(".composer")`, "saved"); await sleep(300);
+    assert.equal((await draftsOf()).length, 1, "a double click on Save draft is one draft");
+
+    // ---- a composer restored after a republish records where its line is now, and a key that agrees
+    await fresh();
+    const where = await ev(`(r => ({ id: r.id, path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, tip: document.querySelector("#A1-all").dataset.tip }))(${ROW("a", 0)})`);
+    await fresh({ hot: true, hotData: { sel: "A1", compose: { node: "A1", commit: null, tip: "OLDTIP", path: where.path, side: "new", line: where.line + 500, text: where.text, body: "restored", edit: null } } });
+    await until(`document.querySelector(".composer textarea")`, "the restored composer");
+    await click(".composer .save"); await until(`document.querySelector(".cmt.draft")`, "saved");
+    const rec = (await draftsOf())[0];
+    assert.deepEqual([rec.tip, rec.line, rec.key], [where.tip, where.line, JSON.stringify([where.tip, where.path, "side" in rec ? rec.side : "new", where.line, where.text])], "tip, line and key all describe the line it was placed on");
+
+    // ---- a comment is never out of sight: a closed commit and a folded generated file open for it
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    const sha2 = await ev(`JSON.parse(document.getElementById("data").textContent).nodes.find(n => n.id === "A1").commits[0].sha`);
+    const cr = await ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, id: r.id }))(document.querySelector('.diffset[data-commit="${sha2}"] .row[data-side="new"]'))`);
+    await ev(`__db.put("review/vx/comments/c1", { node: "A1", commit: ${q(sha2)}, tip: ${q(sha2)}, path: ${q(cr.path)}, side: "new", line: ${cr.line}, text: ${q(cr.text)}, key: "k", body: "in a closed commit", batch: "vx", author: "u2", at: 1 })`);
+    await ev(`__db.put("review/vx", { status: "submitted", count: 1, author: "u2", at: 1, tips: {} })`);
+    await until(`document.querySelector(".cmt")`, "the comment");
+    await until(`document.getElementById(${q(cr.id)}).checkVisibility()`, "the commit holding it opens");
+    await click("#book-B1"); await until(`document.querySelector("section.node").id === "node-B1"`, "B1");
+    const gen = await ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, id: r.id, btn: r.closest(".code").id }))(document.querySelector("#B1-all .code[hidden] .row[data-side='new']"))`);
+    assert.equal(await ev(`document.getElementById(${q(gen.id)}).checkVisibility()`), false, "the generated file's rows start folded");
+    await ev(`__db.put("review/vx/comments/c2", { node: "B1", commit: null, tip: "t", path: ${q(gen.path)}, side: "new", line: ${gen.line}, text: ${q(gen.text)}, key: "k", body: "in a folded generated file", batch: "vx", author: "u2", at: 2 })`);
+    await until(`document.getElementById(${q(gen.id)}).checkVisibility()`, "the generated file opens for it");
+    assert.match(await ev(`document.querySelector('[aria-controls="${gen.btn}"]').textContent`), /^Hide/, "and its button says so");
+
+    // ---- 40 submitted batches already there: a new submit still shows, and the page says older ones are not shown
+    const many = {}; for (let i = 1; i <= 40; i++) many["review/old" + i] = { status: "submitted", count: 0, at: i };
+    await fresh({ seed: many }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "The 41st batch."); await click("#submit");
+    await until(`document.querySelector(".cmt.sent p")?.textContent === "The 41st batch."`, "the newest batch is shown, not dropped");
+    assert.match(await text("#err"), /newest 40/);
+
+    // ---- a user capability that fails does not turn the drafts private path into the shared one
+    await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");
+    assert.match(await text("#err"), /user capability failed/); assert.deepEqual(await ev(`__db.log`), []);
+
     // ---- no db capability: a visible note, no dead + buttons
     await fresh({ noDb: true });
     await until(`document.documentElement.dataset.db === "none"`, "the no-db state");

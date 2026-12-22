@@ -20,13 +20,15 @@ Every code line has a **+** that opens the page's own composer. A comment stays 
 
 ![A draft, a submitted comment and the composer, in the Library theme](docs/comments-draft-submitted.png)
 
-A draft on an added line and the composer open with text typed but not saved (kept across a republish).
+*In the Library theme: a draft on a removed line, and under the next lines a submitted comment (read-only, with its author).*
 
 ![The composer under a line, with a draft above it](docs/comments-composer.png)
 
-A comment whose line changed or is gone after new commits is listed in an "Outdated comments" box with the line as it was (Ocean theme, dark).
+*A draft on an added line, and the composer open with text typed but not saved (kept across a republish).*
 
 ![The outdated comments box in the Ocean theme](docs/comments-outdated-ocean.png)
+
+*In the Ocean theme, dark: a comment whose line changed or is gone after new commits is listed with the line as it was, never dropped.*
 
 ## Themes
 
