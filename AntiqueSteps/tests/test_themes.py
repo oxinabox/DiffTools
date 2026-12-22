@@ -102,7 +102,7 @@ class Contract(unittest.TestCase):
         for path in THEMES:
             text = path.read_text()
             self.assertLessEqual(len(text.encode()), 10 * 1024, f"{path.name} is over 10 KB")
-            self.assertNotRegex(text, r"(?i)url\(\s*(?![\"']?(?:data:|#))|image-set\(|\bsrc\(|\bimage\(|cross-fade\(|@import|https?://|</style", path.name)
+            self.assertNotRegex(text, r"(?i)url\(\s*(?![\"']?(?:data:|#))|image-set\(|\bsrc\(|\bimage\(|cross-fade\(|\\\\|@import|https?://|</style", path.name)
             self.check_scoped(path, blocks(text))
 
     def check_scoped(self, path, rules):
