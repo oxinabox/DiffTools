@@ -332,6 +332,15 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.match(await text("#count"), /finish the edit first/);
     await click(".composer .cancel"); assert.equal(await ev(`document.getElementById("submit").disabled`), false);
 
+    // a marker write that takes seconds: the page waits (no second batch, nothing changes under it), and says nothing failed
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "Slow marker."); await ev(`__db.slow("^review/[^/]+$", 1500)`);
+    await click("#submit"); await sleep(400);
+    assert.deepEqual([await ev(`document.getElementById("submit").disabled`), await text("#err")], [true, ""], "busy, with nothing reported as failed");
+    await click(".cmt.draft .edit"); assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0);
+    await until(`document.querySelector(".cmt.sent")`, "the slow marker lands", 6000);
+    assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");
+
     // ---- a composer with text on another node: + takes you to it; one whose node is gone is dropped, so + never goes dead
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "keep me");
