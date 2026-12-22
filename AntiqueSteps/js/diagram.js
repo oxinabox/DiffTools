@@ -14,8 +14,8 @@ const diagram=dg=>{const {pos,BW,w,h,edge}=layout(D.nodes,D.main.length);
  const path=(a,b)=>`<path class="edge" d="${edge(a,b)}" marker-end="url(#ah)"/>`;
  dg.style.width=w+'px';dg.style.height=h+'px';
  dg.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
-<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d5a1d"/><stop offset=".45" stop-color="#f3dc94"/><stop offset=".6" stop-color="#c9a24a"/><stop offset="1" stop-color="#7d5a1d"/></linearGradient>
-<linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8703a"/><stop offset="1" stop-color="#3a2210"/></linearGradient></defs>`+
+<linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--plate-edge)"/><stop offset=".45" style="stop-color:var(--plate-shine)"/><stop offset=".6" style="stop-color:var(--plate-body)"/><stop offset="1" style="stop-color:var(--plate-edge)"/></linearGradient>
+<linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--stand-top)"/><stop offset="1" style="stop-color:var(--stand-bottom)"/></linearGradient></defs>`+
  D.nodes.flatMap(n=>n.parents?.length?n.parents.map(p=>path(p,n.id)):[path('',n.id)]).join('')+
  `<g class="base"><rect x="0" y="${pos[''].y+H/2-22}" width="${BW}" height="44" rx="4"/><text class="t3" x="${BW/2}" y="${pos[''].y+H/2-4}">base</text><text class="t2" x="${BW/2}" y="${pos[''].y+H/2+13}">${esc(D.main)}</text></g>`+
  D.nodes.map(n=>`<rect class="plank" x="${pos[n.id].x-6}" y="${pos[n.id].y+H}" width="${W+12}" height="7" rx="1"/>`).join('')+`</svg>`+
