@@ -2,8 +2,8 @@
 # Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
-# click-to-toggle on the diagram, the hot snapshot, hidden lines, pending steps, and that 120-character lines fit at 1366px
-# and 1920px wide.
+# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot, hidden lines, pending steps, that
+# book text fits its book, and that 120-character lines fit at 1366px and 1920px wide.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -26,7 +26,7 @@ git -C "$tmp/repo" config diff.external "$tmp/driver.sh" && git -C "$tmp/repo" c
 # global config's attributes file marks every .py file generated; only the committed .gitattributes may decide.
 printf '* diff=conv\n* linguist-generated\n' >"$tmp/repo/.git/info/attributes"
 echo '*.py linguist-generated' >"$tmp/global-attributes" && printf '[core]\n\tattributesFile = %s\n' "$tmp/global-attributes" >"$tmp/global-config"
-GIT_CONFIG_GLOBAL="$tmp/global-config" GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
+GIT_CONFIG_GLOBAL="$tmp/global-config" GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json"
 python3 - "$tmp/index.html" <<'PY'
 import sys
 from tests.page_data import data_of
@@ -146,13 +146,16 @@ git -C "$tmp/subs/sub" checkout -q HEAD~1 && git -C "$tmp/subs" commit -qam "Add
 git -C "$tmp/subs/sub" checkout -q main && git -C "$tmp/subs" commit -qam "Move sub on"
 git -C "$tmp/subs" checkout -qb s2 && git -C "$tmp/subs" rm -q sub && git -C "$tmp/subs" commit -qm "Remove sub"
 echo '{"repo": "subs", "main": "main", "nodes": [{"id": "S1", "branch": "s1"}, {"id": "S2", "branch": "s2", "parents": ["S1"]}]}' >"$tmp/subs.json"
-python3 build.py "$tmp/subs.json" "$tmp/subs.html"
-dump "$tmp/subs.html" | python3 -c '
+# One node is shown at a time: S1 by default, S2 with --node.
+for node in S1 S2; do
+    python3 build.py "$tmp/subs.json" "$tmp/subs.html" --node $node
+    dump "$tmp/subs.html" | python3 -c '
 import re, sys
 boxes = re.findall(r"<div class=\"file\"><h4>sub<em>.*?</div></div>", sys.stdin.read())
 rows = [b.count("<pre>Subproject commit ") for b in boxes]
 # commits of S1: +1, then -1 +1; whole S1: +1; commit and whole of S2: -1 each
-assert rows == [1, 2, 1, 1, 1] and not any("hidden line" in b for b in boxes), f"AntiqueSteps check failed: submodule rows {rows}"'
+assert rows == {"S1": [1, 2, 1], "S2": [1, 1]}["'$node'"] and not any("hidden line" in b for b in boxes), f"AntiqueSteps check failed: submodule rows of '$node' {rows}"'
+done
 
 # Stacks build.py must refuse. The rules are unit-tested in test_stack.py; here, that the CLI is wired to them (a duplicate
 # id), and a path git quotes, which needs a repo.
@@ -162,6 +165,12 @@ fails() { # STACK_JSON EXPECTED_MESSAGE [BUILD_OPTIONS...]
     grep -qF -- "$2" "$tmp/bad.err" || { echo "AntiqueSteps check failed: expected '$2', got: $(cat "$tmp/bad.err")" >&2; exit 1; }
 }
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "feeds-a1"}, {"id": "A1", "branch": "feeds-a2"}]}' "node ids must be unique"
+# one node shows at a time: a list is refused, naming --node (and so is the old --nodes, whose usage line names --node); a pending or unknown id too
+two='{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "feeds-a1"}, {"id": "B2", "branch": "feeds-a2"}, {"id": "P"}]}'
+fails "$two" "--node takes one node id, not a list ('A1,B2')" --node A1,B2
+fails "$two" "[--node NODE]" --nodes A1,B2
+fails "$two" "--node has an unknown or pending id 'P'" --node P
+fails "$two" "--node has an unknown or pending id 'Z'" --node Z
 git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-empty -m start
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
@@ -179,128 +188,98 @@ l = data_of(sys.argv[1])
 got = ["\n+caf\ufffd" in l["nodes"][0]["diff"], list(l["blobs"].values())]
 assert got == [True, ["caf\ufffd\n"]], f"AntiqueSteps check failed: a Latin-1 file builds, with U+FFFD for its bad byte: {got}"
 PY
-# Clicks and keys on the diagram's books, run after the page script; it logs each node's state into #probe.
-cat >"$tmp/probe.js" <<'JS'
-const st = id => { const bk = document.getElementById("book-" + id);
-  return { box: document.querySelector(`#catalogue input[value="${id}"]`).checked, hidden: document.getElementById("node-" + id).hidden,
-           off: bk.classList.contains("off"), aria: bk.getAttribute("aria-checked"), focus: document.activeElement.id } };
-const click = id => document.getElementById("book-" + id).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-const key = (id, k) => { const bk = document.getElementById("book-" + id); bk.focus(); bk.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })) };
-const log = [];
-click("A1"); log.push(st("A1")); click("A1"); log.push(st("A1"));
-key("A2", " "); log.push(st("A2")); key("A2", "Enter"); log.push(st("A2"));
-const bg = s => getComputedStyle(document.querySelector("#A1-all " + s)).backgroundColor;
-const colours = { movedFrom: bg(".row.m.d"), removed: bg(".row.d:not(.m)"), movedTo: bg(".row.m.a"), added: bg(".row.a:not(.m)") };
-// Hidden lines: A2's catalogue.py (f0) hides new lines 10-22 above its second hunk header (r10), and 30-31 below.
-const $ = id => document.getElementById(id);
-const head = $("A2-all-f0-r10").querySelector("pre.gap"), gap = $("A2-all-f0-g10");
-const own = () => [...document.querySelectorAll("#A2-all .row")].filter(r => !r.closest(".gaprows")).map(r => r.id);
-const shown = () => ({ hidden: gap.hidden, visible: $("A2-all").innerText.includes("entry_12"), expanded: head.getAttribute("aria-expanded"), focus: document.activeElement === head });
-const press = k => { head.focus(); head.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); return shown() };
-const reveal = { label: head.textContent, load: shown() }, ownBefore = own();
-head.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-reveal.opened = shown();
-reveal.rows = [...gap.querySelectorAll(".row")].map(r => [...[...r.children].slice(0, 4).map(c => c.textContent), r.id]);
-reveal.ownSame = JSON.stringify(own()) === JSON.stringify(ownBefore) && ownBefore.length > 0;
-head.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-reveal.closed = shown();
-reveal.enter = press("Enter"); reveal.space = press(" ");
-reveal.below = { hidden: $("A2-all-f0-g30").hidden, note: $("A2-all-f0-g30").textContent.includes("opens the lines hidden") };
-// A1's lib/alpha.py (f1) hides lines above the code that moves; showing them moves the code, so the ribbon must follow.
-const ribbonOnRow = () => { const box = $("A1-all").getBoundingClientRect(), y = $("A1-all-f1-r0").closest(".file").querySelector(".row.m.d").getBoundingClientRect().top - box.top;
-  return { y, onRow: [...document.querySelectorAll("#A1-all path.ribbon")].some(p => Math.abs(+p.getAttribute("d").match(/^M[\d.]+ ([\d.]+)/)[1] - y) < 1) } };
-reveal.ribbonBefore = ribbonOnRow();
-$("A1-all-f1-r0").querySelector("pre.gap").dispatchEvent(new MouseEvent("click", { bubbles: true }));
-reveal.ribbonAfter = ribbonOnRow();
-// B1's tables.gen.txt is generated: folded at load, and its button shows and hides its rows.
-const genBox = [...document.querySelectorAll("#B1-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "tables.gen.txt");
-const genButton = genBox.querySelector("button.show-gen"), genCode = genBox.querySelector(".code");
-const genState = () => ({ hidden: genCode.hidden, expanded: genButton.getAttribute("aria-expanded"), label: genButton.textContent });
-const generated = { load: genState() };
-genButton.click(); generated.opened = genState(); generated.rows = [...genCode.querySelectorAll(".row pre")].map(p => p.textContent);
-genButton.click(); generated.closed = genState();
-// A2's words.py: each changed row's code text, and its changed-word spans with their backgrounds.
-const wordsBox = [...document.querySelectorAll("#A2-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "words.py");
-const words = [...wordsBox.querySelectorAll(".row.a, .row.d")].map(r => { const p = r.querySelector("pre"), css = e => getComputedStyle(e);
-  return { id: r.id, sign: r.className.slice(-1), text: p.textContent, pre: css(p).backgroundColor, others: [...p.querySelectorAll(":not(span.w)")].filter(e => css(e).backgroundColor !== "rgba(0, 0, 0, 0)").length,
-           wSyntax: p.querySelectorAll("span.w > span[class^=t-]").length,
-           lone: [...p.querySelectorAll("*")].concat(p).some(e => [...e.childNodes].some(t => t.nodeType === 3 && /\p{Cs}/u.test(t.data))),
-           spans: [...p.querySelectorAll("span.w")].map(s => [s.textContent, css(s).backgroundColor, css(s).textDecorationLine]) } });
-const movedWords = document.querySelectorAll(".row.m .w").length;
-// Syntax classes of A2's zeta.jl, zeta.dyad and zz.kryptonite rows, hidden ones included: [id, sign, text, runs], where runs is the
-// class letter of each character's nearest t-* span ('.' if none), run-length coded, e.g. "k8.14c26".
-const syntax = [...document.querySelectorAll("#A2-all .file")].filter(f => ["zeta.jl", "zeta.dyad", "zz.kryptonite"].includes(f.querySelector("h4").firstChild.textContent))
-  .flatMap(f => [...f.querySelectorAll(".row")].filter(r => !r.classList.contains("h")).map(r => { const p = r.querySelector("pre");
-    const walk = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), texts = [];
-    while (walk.nextNode()) texts.push(walk.currentNode);
-    const letters = texts.map(t => (t.parentElement.closest("pre [class^=t-]")?.className.slice(2) ?? ".").repeat(t.data.length)).join("");
-    return [r.id, r.className.slice(-1), p.textContent, letters.replace(/(.)\1*/g, m => m[0] + m.length)] }));
-// Layout, with every commit diff and every hidden line shown: does each box fit its lines, do rows span the box's
-// scrollable width, and are the line numbers and the start of the code in view at scrollLeft 0?
-document.querySelectorAll("details").forEach(d => d.open = true);
-document.querySelectorAll('pre.gap[aria-expanded="false"]').forEach(g => g.click());
-const vw = document.documentElement.clientWidth, node = $("node-A1").getBoundingClientRect();
-const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent).map(c => {
-  const rows = [...c.querySelectorAll(".row")].filter(r => r.offsetParent), box = c.getBoundingClientRect(), first = rows[0];
-  const n = first.querySelector(".n").getBoundingClientRect(), s = first.querySelector(".s").getBoundingClientRect(), code = first.querySelector("pre").getBoundingClientRect();
-  return { id: first.id, scrolls: c.scrollWidth > c.clientWidth, full: rows.every(r => r.offsetWidth === c.scrollWidth),
-           gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right, longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)),
-           // each line's text, hunk labels included, fits its cell, and the + button sits right of the cell
-           clear: rows.every(r => { const p = r.querySelector("pre"); return p.scrollWidth <= p.clientWidth && r.querySelector("button").getBoundingClientRect().left >= p.getBoundingClientRect().right - .5 }) } });
-const layout = { vw, margins: [node.left, vw - node.right], boxes };
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, syntax, layout }); document.body.append(pre);
-JS
-# The viewer's hot reload: the page hands over its snapshot function and a ready callback; the saved state comes back
-# after a republish. The stub keeps both, and the probe plays the viewer: restore, change, read the snapshot.
-cat >"$tmp/hotprobe.js" <<'JS'
-(async () => {
-  const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r));
-  const state = () => ({ snap: window.__snap(), boxes: [...document.querySelectorAll("#catalogue input")].filter(b => b.checked).map(b => b.value),
-                         shown: [...document.querySelectorAll("section.node")].filter(n => !n.hidden).map(n => n.id), open: [...document.querySelectorAll("details[open]")].map(e => e.id) });
-  const [first, second] = [...document.querySelectorAll("#node-B1 details")].map(e => e.id), out = { first, second };
-  window.__start({ sel: ["C1", "B1", "ZZ"], open: [first, "c-gone-123"] }); out.restored = state();
-  $(first).open = false; await tick();
-  $("book-A1").dispatchEvent(new MouseEvent("click", { bubbles: true })); out.closed = state();
-  $(second).open = true; await tick(); out.opened = state();
-  const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);
-})();
-JS
-sed 's#<head>#<head><script>window.claude = { hot: { snapshot(f) { window.__snap = f }, ready(f) { window.__start = f } } }</script>#; s#</body>#<script src="hotprobe.js"></script></body>#' "$tmp/index.html" >"$tmp/hot.html"
+
+# Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
+node tests/keys.js "$tmp/index.html"
+cp tests/probe.js tests/hotprobe.js tests/fit.js "$tmp"
+
+# --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
+# page's snapshot function and ready callback, and hotprobe.js plays the viewer. B1 is --node's value, so an unknown id falls to B1.
+python3 build.py "$tmp/stack.json" "$tmp/node-b1.html" --notes "$tmp/notes.json" --node B1
+dump "$tmp/node-b1.html" >"$tmp/node-b1-dom.html"
+sed 's#<head>#<head><script>window.claude = { hot: { snapshot(f) { window.__snap = f }, ready(f) { window.__start = f } } }</script>#; s#</body>#<script src="hotprobe.js"></script></body>#' "$tmp/node-b1.html" >"$tmp/hot.html"
 dump "$tmp/hot.html" >"$tmp/hot-dom.html"
-python3 - "$tmp/hot-dom.html" <<'PY'
+python3 - "$tmp/node-b1-dom.html" "$tmp/hot-dom.html" <<'PY'
 import html, json, re, sys
-hot = json.loads(html.unescape(re.search(r'<pre id="hot">(.*?)</pre>', open(sys.argv[1]).read(), re.S).group(1)))
-first, second = hot["first"], hot["second"]
-want = lambda sel, open_: {"snap": {"sel": sel, "open": open_}, "boxes": sel, "shown": [f"node-{n}" for n in sel], "open": open_}
-got = [hot["restored"], hot["closed"], hot["opened"]]
-# nodes come back in the diagram's order, unknown ids and commits that are gone are dropped; a click adds A1 and a closed commit stays closed
-exp = [want(["B1", "C1"], [first]), want(["A1", "B1", "C1"], []), want(["A1", "B1", "C1"], [second])]
-assert got == exp, f"AntiqueSteps check failed: the hot snapshot restores and follows the selection and open commits: {got} != {exp}"
+dom, hot = open(sys.argv[1]).read(), json.loads(html.unescape(re.search(r'<pre id="hot">(.*?)</pre>', open(sys.argv[2]).read(), re.S).group(1)))
+def expect(got, want, what):
+    if got != want:
+        sys.exit(f"AntiqueSteps check failed: {what}: {got} != {want}")
+state = lambda node, snap_open, dom_open: {"snap": {"sel": node, "open": snap_open}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open}
+expect(re.findall(r'<section [^>]*id="(node-[\w-]+)"', dom), ["node-B1"], "--node B1 builds only B1 into the page")
+expect(re.findall(r'id="(book-[\w-]+)"[^>]*aria-pressed="true"', dom), ["book-B1"], "--node B1 presses only B1's book")
+b1, a1 = hot["b1"], hot["a1"]
+expect(hot["restored"], state("C1", [b1], []), "the saved node is shown; B1's open commit is kept, though C1 has no such commit on screen; a commit that is gone is dropped")
+expect(hot["unknown"], state("B1", [b1], [b1]), "an unknown saved id falls back to --node's node, and an open commit shows open")
+expect(hot["oldPage"], state("B1", [], []), "a selection saved as a list, by an older page, is not a known node")
+expect(hot["clicked"], state("A1", [], []), "clicking a book changes the snapshot's node")
+expect(hot["opened"], state("A1", [a1], [a1]), "opening a commit changes the snapshot's open commits")
+expect(hot["away"], state("B1", [a1, b1], [b1]), "switching node keeps the other node's open commits in the snapshot, even as a commit of the new node is toggled")
+expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
+expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a commit does not scroll the page back up to the diagram ({hot['y0']} -> {hot['y1']}; the browser may move it down to keep what is on screen)")
+expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 PY
-sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
+
+# A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
+echo '{"repo": "renames", "main": "main", "nodes": [{"id": "P0", "title": "Later"}, {"id": "R", "branch": "r"}]}' >"$tmp/firstpending.json"
+python3 build.py "$tmp/firstpending.json" "$tmp/firstpending.html"
+dump "$tmp/firstpending.html" | python3 -c '
+import re, sys
+dom = sys.stdin.read()
+got = [re.findall(r"<section [^>]*id=\"(node-[\w-]+)\"", dom), re.findall(r"id=\"(book-[\w-]+)\"[^>]*aria-pressed=\"true\"", dom)]
+assert got == [["node-R"], ["book-R"]], f"AntiqueSteps check failed: with the first node pending, the first node with a branch is shown: {got}"'
+
+# Only the selected node is built: S changes one line of a small file and T, on S, every other line of a 3000-line file, about 4500
+# rows a diff (and as many hidden context rows). With S shown, none of T's rows or ids are in the page; with T shown they are, so the check is not vacuous.
+git -C "$tmp" init -q -b main big && seq 1 3000 | sed 's/^/line /' >"$tmp/big/big.txt" && seq 1 5 >"$tmp/big/small.txt" && git -C "$tmp/big" add -A && git -C "$tmp/big" commit -qm base
+git -C "$tmp/big" checkout -qb s && sed -i '1s/.*/first/' "$tmp/big/small.txt" && git -C "$tmp/big" commit -qam one
+git -C "$tmp/big" checkout -qb t && sed -i '2~2s/^line/changed/' "$tmp/big/big.txt" && git -C "$tmp/big" commit -qam many
+echo '{"repo": "big", "main": "main", "nodes": [{"id": "S", "branch": "s"}, {"id": "T", "branch": "t", "parents": ["S"]}]}' >"$tmp/big.json"
+python3 build.py "$tmp/big.json" "$tmp/big-s.html" && python3 build.py "$tmp/big.json" "$tmp/big-t.html" --node T
+dump "$tmp/big-s.html" >"$tmp/big-s-dom.html" && dump "$tmp/big-t.html" >"$tmp/big-t-dom.html"
+python3 - "$tmp/big-s-dom.html" "$tmp/big-t-dom.html" <<'PY'
+import re, sys
+s, t = (open(p).read() for p in sys.argv[1:3])
+rows = lambda d: len(re.findall(r'<div class="row ', d))
+got = [rows(s), len(re.findall(r'id="T-', s)), rows(t) >= 3000, len(re.findall(r'id="S-', t))]
+assert got[0] < 50 and got[1:] == [0, True, 0], f"AntiqueSteps check failed: only the selected node's rows are in the page: S shown has {got[0]} rows and {got[1]} T ids; T shown has 3000+ rows {got[2]}, S ids {got[3]}"
+PY
+
+sed -i 's#</body>#<script src="fit.js"></script><script src="probe.js"></script></body>#' "$tmp/index.html"
 render() { dump "$tmp/index.html$2" --hide-scrollbars --window-size="$1",1000 ||
     { echo "AntiqueSteps check failed: Chromium crashed rendering the page at $1px (a lone surrogate in the DOM is one cause)" >&2; exit 1; }; }
 render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
-# A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo.
+# A selected book that starts off-screen in the wide diagram is scrolled into view (C1 is in the third column; the window is 600px wide).
+python3 build.py "$tmp/stack.json" "$tmp/c1.html" --notes "$tmp/notes.json" --node C1
+sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/c1.html"
+dump "$tmp/c1.html" --window-size=600,900 >"$tmp/c1-dom.html"
+# A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo. Its books carry
+# long titles, summaries and states, and the fit check (tests/fit.js) measures them at two widths.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
-dump "$tmp/skip.html" >"$tmp/skip-dom.html"
+sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/skip.html"
+dump "$tmp/skip.html" --window-size=1366,900 >"$tmp/skip-dom.html"
+dump "$tmp/skip.html" --window-size=900,900 >"$tmp/skip-narrow-dom.html"
 # Node ids that are also names on every JavaScript object (toString, constructor, hasOwnProperty).
 python3 build.py example/proto-stack.json "$tmp/proto.html"
-dump "$tmp/proto.html" >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" <<'PY'
+sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
+dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" <<'PY'
 import html, json, re, sys
 from tests.page_data import data_of
-dom, original, wide, narrow, skip, proto = (open(p).read() for p in sys.argv[1:7])
-def section(node):
-    return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
+dom, original, wide, narrow, skip, proto, skip_narrow, c1_narrow = (open(p).read() for p in sys.argv[1:9])
 def expect(ok, what):
     if not ok:
         sys.exit(f"AntiqueSteps check failed: {what}")
 def probe_of(d):
     return json.loads(html.unescape(re.search(r'<pre id="probe">(.*?)</pre>', d).group(1)))
+def books_of(d):
+    return json.loads(html.unescape(re.search(r'<pre id="books">(.*?)</pre>', d).group(1)))
+probe = probe_of(dom)
+# only one node is in the DOM at a time, so probe.js kept each node's HTML as it first showed it
+section = lambda node: probe["html"][node]
 # 120-character lines fit at 1366 and 1920 in every diff view; narrower, boxes scroll and rows still span them.
 for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
     L = probe_of(d)["layout"]
@@ -315,22 +294,37 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
         expect(not covered, f"at {name}px no line or hunk label is cut off or under its + button: {covered}")
     else:
         expect([b for b in L["boxes"] if b["scrolls"]], "at 900px the 120-character lines scroll")
-L = probe_of(dom)["layout"]
+L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
     expect(f'id="book-{node}"' in dom, f"diagram has {node}")
-expect(re.search(r'class="book [a-z]+ off" id="book-B1"', dom), "unselected B1 is greyed in the diagram")
-expect(re.search(r'id="node-B1"[^>]*hidden', dom) and not re.search(r'id="node-A1"[^>]*hidden', dom), "only selected nodes are shown")
+# Select one: exactly one book pressed and one node section in the DOM, after load and after each click, and it is the clicked node's.
+log = probe["log"]
+one = lambda node: {"pressed": [f"book-{node}"], "sections": [f"node-{node}"]}
+expect({k: log["initial"][k] for k in ("pressed", "sections")} == one("A1"), f"at load the first node with a branch is the only one shown and pressed: {log['initial']}")
+expect(log["sameNodeAfterClickingTheSelected"], "clicking the selected book changes nothing (it is not rebuilt, not toggled off)")
+# clicks on A2 twice, C1, then the pending D and E (nothing happens), then B1
+want = [("A2", "A2"), ("A2", "A2"), ("C1", "C1"), ("D", "C1"), ("E", "C1"), ("B1", "B1")]
+got = [(id, next(iter(s["pressed"])).removeprefix("book-")) for id, s in log["steps"]]
+expect(got == want and all({k: s[k] for k in ("pressed", "sections")} == one(want[i][1]) for i, (_, s) in enumerate(log["steps"])), f"after each click one book is pressed, one node is built, and a pending book does not select: {log['steps']}")
+expect(log["focusKept"] == "book-A2", "a clicked book keeps focus")
+# Books with a branch are buttons in the tab order; pending ones are plain boxes with no tab stop. (Space and Enter: tests/keys.js.)
+expect(log["tabStops"] == ["book-A1", "book-A2", "book-B1", "book-C1"] and all(log["tags"][t] == "BUTTON" for t in log["tabStops"]), f"the tab stops are the buttons: {log['tabStops']} {log['tags']}")
 for node in ["D", "E"]:
-    book = re.search(rf'<g [^>]*id="book-{node}"[^>]*>', dom).group(0)
-    expect('class="book pending"' in book and "role=" not in book and "tabindex" not in book, f"pending {node} is a plain pending book: {book}")
-    expect(not re.search(rf'id="(node-{node}|c-{node}-|{node}-)', dom), f"pending {node} has no section, commits or diff rows")
-# E's state is 'pending': the pending book and catalogue line say it once
-bookE = re.search(r'<g [^>]*id="book-E"[\s\S]*?</g>', dom).group(0)
-expect(bookE.count('>pending</text>') == 1, f"E's book says pending once: {bookE}")
-expect(re.search(r'<span class="state"></span> pending: no branch yet', dom), "E's catalogue line says pending once")
-boxes = re.findall(r'<input type="checkbox" value="([^"$]+)"', dom)
-expect(boxes == ["A1", "A2", "B1", "C1"], f"only the nodes with branches have tick boxes: {boxes}")
+    expect(log["tags"][f"book-{node}"] == "DIV" and re.search(rf'<div class="book pending" id="book-{node}"[^>]*>', dom), f"pending {node} is a plain pending book, not a button")
+    expect(not re.search(rf'id="(node-{node}|c-{node}-|{node}-)', dom + "".join(probe["html"].values())), f"pending {node} has no section, commits or diff rows")
+expect(books_of(c1_narrow)["selectedInView"] and books_of(dom)["selectedInView"], "the selected book is scrolled into view in the diagram, even when it starts off-screen at 600px")
+# Each book carries its node's title, state and summary (the page-wide fit and the pending words: books_of below, and in skip/proto).
+stack = data_of(sys.argv[1])["nodes"]
+fit = books_of(dom)
+expect(not fit["bad"], f"every book's text is inside its book: {fit['bad']}")
+for n in stack:
+    t = fit["texts"][n["id"]]
+    expect([t["ttl"], t["sum"], t["st"]] == [n.get("title") or n.get("branch"), n.get("summary", ""), "" if n["pending"] and n.get("state") == "pending" else n.get("state", "")], f"book {n['id']} carries its title, summary and state: {t}")
+# E's state is 'pending': its book says pending once (where the hash goes) and leaves the state empty; D says pending and its state
+pending = lambda node: re.search(rf'id="book-{node}"[^>]*>(<span class="id">{node}</span><code>pending</code><span class="st">(.*?)</span>)', dom)
+expect(pending("E") and pending("E").group(2) == "" and pending("D").group(2) == "next", "pending books say pending once, with their state if it adds something")
+expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone")
 a1, c1 = section("A1"), section("C1")
 expect(a1.count('<details id="c-A1-') == 3, "A1 groups its three commits")
 expect(c1.count('<details id="c-C1-') == 2, "C1 groups its merge and its own commit, not A2's or B1's")
@@ -352,14 +346,8 @@ expect('style="stop-color:var(--del)"' in a1 and 'style="stop-color:var(--add)"'
 expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")
-probe = probe_of(dom)
 c = probe["colours"]
 expect(c["movedFrom"] == c["removed"] != c["movedTo"] == c["added"], f"moved lines use the removed and added colours: {c}")
-unticked = {"box": False, "hidden": True, "off": True, "aria": "false"}
-ticked = {"box": True, "hidden": False, "off": False, "aria": "true"}
-log = probe["log"]
-expect([{k: s[k] for k in ticked} for s in log] == [unticked, ticked, unticked, ticked], f"clicking a book, then Space and Enter on it, toggles its node: {log}")
-expect(log[2]["focus"] == log[3]["focus"] == "book-A2", "a book keeps focus when toggled")
 r = probe["reveal"]
 expect(r["label"].endswith("· 13 hidden lines above") and r["load"]["hidden"] and not r["load"]["visible"] and r["load"]["expanded"] == "false", f"hidden lines are hidden at load: {r['load']}")
 entry = lambda old: {15: 'banner = "</script><b>not markup</b>"',
@@ -384,7 +372,7 @@ expect(not [t for t in data["blobs"].values() if "tables raw" in t or "Code gene
 gb1 = whole("B1")
 expect(gb1.count("<em>generated</em>") == 3 and "3 generated files hidden" in section("B1"), "B1 folds its three generated files and says so")
 expect("row m" not in gb1 and 'class="ribbon"' not in gb1, "alpha.py's header moving into a generated file is not a move")
-expect("&lt;/script&gt;&lt;b&gt;tables raw&lt;/b&gt;" in gb1 and "<b>tables raw</b>" not in dom, "generated lines are escaped")
+expect("&lt;/script&gt;&lt;b&gt;tables raw&lt;/b&gt;" in gb1 and "<b>tables raw</b>" not in dom + "".join(probe["html"].values()), "generated lines are escaped")
 g = probe["generated"]
 expect(g["load"] == {"hidden": True, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
        and not g["opened"]["hidden"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
@@ -418,11 +406,15 @@ wrong = {key: syn.get(key) for key, r in expected_syntax.items() if syn.get(key)
 expect(not wrong, f"syntax classes, as (row, class runs): {wrong}")
 expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of a surrogate pair")
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
-arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
+arrows = [int(probe_of(d)["out"]["arrows"]) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
-# The stacks with a skipping edge and with node ids like toString still draw a book each (their layout is unit-tested in stack.test.js).
-for name, d, books in [("skip-stack.json", skip, 4), ("proto-stack.json", proto, 3)]:
-    drawn = len(re.findall(r'<rect class="cover" x="[\d.]+"', d))
-    expect(drawn == books, f"{name} draws {books} books: {drawn}")
+# The stacks with a skipping edge and with node ids like toString still draw a book each (their layout is unit-tested in stack.test.js);
+# all their steps are pending, so no node is built and the page says so. Their books have long titles, summaries and states (an
+# unbreakable word among them): the text must stay inside each book, at 1366px and, for skip, 900px.
+for name, d, books in [("skip-stack.json", skip, 4), ("proto-stack.json", proto, 3), ("skip-stack.json at 900px", skip_narrow, 4)]:
+    drawn = len(re.findall(r'<div class="book pending" id="book-', d))
+    expect(drawn == books and "<button" not in d.split('id="review"')[0].split('id="diagram"')[1], f"{name} draws {books} pending books, none a button: {drawn}")
+    expect(not books_of(d)["bad"], f"{name}: every book's text is inside its book: {books_of(d)['bad']}")
+    expect(not re.search(r'<p id="none"[^>]*hidden', d), f"{name}: with nothing to review, the page says so")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
 PY

@@ -39,3 +39,14 @@ test("layout: ids that are names on every JavaScript object each get a book in t
   assert.equal(new Set(xs).size, 3);
   assert.ok(xs.every(x => Number.isFinite(x)));
 });
+
+test("pickNode: the first wish that names a node with a branch, else the first such node, else nothing", () => {
+  const { pickNode } = load(["pickNode"], "AntiqueSteps/js/stack.js");
+  const ids = ["A1", "A2", "B1"];
+  assert.equal(pickNode(ids, "B1", "A2"), "B1");
+  assert.equal(pickNode(ids, "ZZ", "A2"), "A2", "an unknown saved id falls to the next wish");
+  assert.equal(pickNode(ids, undefined, null, "ZZ"), "A1", "no wish is known: the first node");
+  assert.equal(pickNode(ids), "A1");
+  assert.equal(pickNode([], "A1"), null, "a stack of pending steps has nothing to select");
+  assert.equal(pickNode(["toString"], "constructor"), "toString");
+});
