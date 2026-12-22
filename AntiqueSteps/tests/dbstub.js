@@ -10,10 +10,11 @@
 //   snapshotLag: ms; after a write, listeners get its snapshot (the docs as they were when it landed, so a later write's answer can come before an earlier write's snapshot) this much AFTER
 //   the write's own answer (0: the snapshot comes first, as it does when a service sends it before the ack).
 //   readDelay: {pattern, ms}: the real first snapshot of a collection whose path matches comes ms late.
+//   failRead: a regex; a listener on a matching collection gets an error at once instead of a snapshot (failRead(null) lets later ones through).
 //   hangRead: a regex; a collection whose path matches never answers (hangRead(null) on the stub lets later listeners through).
 //   jitter(seed, max): every write waits a seeded random 0..max ms (the same seed, the same waits).   inflight(): writes started and not finished.   slow(pattern, ms): later writes to a path matching the regex wait ms first.
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
-function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0, readDelay = null } = {}) {
+function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0, readDelay = null, failRead = null } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
   let failing = 0, failingAfter = 0, slows = [], jit = null, inflight = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -37,7 +38,8 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
   const doc = path => ({ id: path.split("/").at(-1), set: d => write("set", path, d), update: d => write("update", path, d), delete: () => write("delete", path),
     get: async () => ({ exists: store.has(path), data: () => structuredClone(store.get(path)) }) });
   const collection = coll => ({ doc: id => doc(coll + "/" + id), add: async d => { const id = "a" + (++added); await write("set", coll + "/" + id, d); return doc(coll + "/" + id); },
-    onSnapshot(fn) {
+    onSnapshot(fn, errFn) {
+      if (failRead && new RegExp(failRead).test(coll)) { queueMicrotask(() => errFn?.(new Error("stub: read refused"))); return () => {}; }
       if (hangRead && new RegExp(hangRead).test(coll)) return () => {};
       const build = () => [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) }));
       const send = docs => fn({ metadata: { fromCache: false }, docs: docs ?? build() });
@@ -51,7 +53,7 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
   const db = { collection, doc };
   const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? (userError === "throw" ? Promise.reject(new Error("stub: user capability failed")) : userError === "hang" ? new Promise(() => {}) : Promise.resolve(userId ? { id: () => userId === "reject" ? Promise.reject(new Error("stub: no id")) : userId === "hang" ? new Promise(() => {}) : Promise.resolve({ null: null, empty: "", undef: undefined }[userId]) } : uid ? { id: async () => uid } : null)) : Promise.resolve(null) };
   if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; f(hotData ?? {}); } };
-  const stub = { claude, log, remove: p => { store.delete(p); notify(p); }, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, failAfter: n => { failingAfter = n; }, watching: () => watchers.length, inflight: () => inflight, hangRead: p => { hangRead = p; },
+  const stub = { claude, log, remove: p => { store.delete(p); notify(p); }, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, failAfter: n => { failingAfter = n; }, watching: () => watchers.length, inflight: () => inflight, hangRead: p => { hangRead = p; }, failRead: p => { failRead = p; },
     jitter: (seed, max) => { let a = seed; jit = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 * max; }; }, slow: (pattern, ms) => { slows.push({ re: new RegExp(pattern), ms }); },
     docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };
   return stub;
