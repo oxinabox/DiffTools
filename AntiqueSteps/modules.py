@@ -5,8 +5,9 @@ from pathlib import Path
 
 THEMES = Path(__file__).parent / "css" / "themes"
 DEFAULT = "library"
-# A theme file is offline and cannot end the <style> element: no remote URL, no @import (an SVG data URI writes its xmlns as http%3A//...).
-REFUSED = r"(?i)</style|https?://|@import"
+# A theme file is offline and cannot end the <style> element: no remote URL, no @import, and no url() that is not a data: URI or a #fragment
+# (so not //host/x either, which is https on an https page). An SVG data URI writes its xmlns as http%3A//...
+REFUSED = r"(?i)</style|https?://|@import|url\(\s*(?![\"']?(?:data:|#))"
 
 
 def modules(paths, closing):
