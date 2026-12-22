@@ -192,7 +192,7 @@ PY
 
 # Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
 node tests/keys.js "$tmp/index.html"
-cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js "$tmp"
+cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js tests/under.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
 # page's snapshot function and ready callback, and hotprobe.js plays the viewer. B1 is --node's value, so an unknown id falls to B1.
@@ -258,6 +258,10 @@ render 2400 "" >"$tmp/huge.html"
 python3 build.py "$tmp/tiny-stack.json" "$tmp/tiny.html"
 sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script></body>#' "$tmp/tiny.html"
 for w in 900 1366 1920; do dump "$tmp/tiny.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/tiny-$w.html"; done
+# Its merge node: two files move their code into a third, so a ribbon has a box in its way, which it must pass behind.
+python3 build.py "$tmp/tiny-stack.json" "$tmp/under.html" --node M1
+sed -i 's#</body>#<script src="under.js"></script></body>#' "$tmp/under.html"
+for w in 1366 1920 2400; do dump "$tmp/under.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/under-$w.html"; done
 # A selected book that starts off-screen in the wide diagram is scrolled into view (C1 is in the third column; the window is 600px wide).
 python3 build.py "$tmp/stack.json" "$tmp/c1.html" --notes "$tmp/notes.json" --node C1
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/c1.html"
@@ -341,6 +345,13 @@ for w in (900, 1366, 1920):
     shared = rows_of(list(box.values()))
     expect(bool(shared) == (w > 900) and (w < 1920 or any(len(r) > 2 for r in shared)), f"at {w}px tiny files share rows only when the width allows: {[[b['id'] for b in r] for r in shared]}")
     expect(not [b for b in box.values() if b["right"] > T["vw"]], f"at {w}px no box reaches past the window")
+# Ribbons are drawn behind the boxes: the svg is unstacked (z-index auto) and comes before .files, which is positioned, so a ribbon
+# never covers code. In the merge node a ribbon does reach a box that is not its own, so the check is not vacuous.
+for w in (1366, 1920, 2400):
+    U = json.loads(html.unescape(re.search(r'<pre id="under"[^>]*>(.*?)</pre>', open(f"{sys.argv[9]}/under-{w}.html").read()).group(1)))
+    for d in U["sets"]:
+        expect(d["svgZ"] == "auto" and d["svgFirst"] and d["filesPos"] == "relative", f"at {w}px the ribbons are painted behind the file boxes: {d}")
+    expect(any(n for d in U["sets"] for n in d["inTheWay"]), f"at {w}px a ribbon in the merge node reaches a box that is not its own: {U['sets']}")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:

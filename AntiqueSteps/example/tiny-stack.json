@@ -1,10 +1,14 @@
 {
  "title": "Layout fixture",
- "intro": "One branch with many tiny files, a 200-character line, a file of one very long line, and two files of long lines: how the file boxes float, wrap and scroll. Same repo as the feed example (make_repo.sh).",
+ "intro": "One branch with many tiny files, a 200-character line, a file of one very long line, and two files of long lines: how the file boxes float, wrap and scroll. Same repo as the feed example (make_repo.sh). M0 and M1 are for the ribbons: two files move their code into a third.",
  "repo": "repo",
  "main": "main",
  "nodes": [
   {"id": "T1", "title": "Tiny files and long lines", "branch": "feeds-t1", "state": "in review", "tone": "warn",
-   "summary": "Ten tiny files, one with a 200-character line, a file of one 600-character line, and two files of long lines."}
+   "summary": "Ten tiny files, one with a 200-character line, a file of one 600-character line, and two files of long lines."},
+  {"id": "M0", "title": "Two users", "branch": "feeds-m0", "parents": [], "state": "in review", "tone": "warn",
+   "summary": "Adds two files that use the same helpers."},
+  {"id": "M1", "title": "Merge the helpers", "branch": "feeds-m1", "parents": ["M0"], "state": "in review", "tone": "warn",
+   "summary": "Each user's helpers move into one file, so a ribbon has a third box in its way."}
  ]
 }

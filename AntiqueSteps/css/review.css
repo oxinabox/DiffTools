@@ -10,11 +10,11 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .commits summary code{color:var(--soft)}
 .commits time{color:var(--soft);font-size:15px;margin-left:auto}
 .diffset{position:relative;margin:10px 0}.diffset.moves{padding-left:44px}
-.diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
+.diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none}
 /* Floating boxes in a wrapping row. --w (build.py, layout.py) is a box's preferred width in ch of its own monospace font: a box
    takes it, grows to fill a row, and wraps to the next row when it does not fit. Its few longer lines scroll inside it (.code). */
-.files{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
-.diffset.moves .files{column-gap:44px}.brk{flex:0 0 100%;height:0;margin-top:-16px}
+.files{position:relative;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.diffset.moves .files{column-gap:44px}.brk{flex:0 0 100%;height:0}
 .file{flex:1 1 var(--w,90ch);max-width:100%;container-type:inline-size;font:13px/1.6 'IBM Plex Mono',monospace;background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
 .file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
 .file h4 em{font:600 13px var(--serif);font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}

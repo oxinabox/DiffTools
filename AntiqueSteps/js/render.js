@@ -42,7 +42,7 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={})=>{
  moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
  if(moves.length)sets.push({id,moves});
  // A file code moves between starts a new row unless it is linked to the file before it, so each pair (or chain) sits side by side, not split across rows.
- // shortcut: a chain wider than one row still wraps, and its ribbon then runs through the gutter across other boxes; upgrade by routing through the row gaps.
+ // shortcut: a chain wider than one row still wraps, and its ribbon then runs through the gutter behind other boxes; upgrade by routing through the row gaps.
  const order=fileOrder(files.length,moves,ORIGINAL_ORDER),link=new Set(moves.flatMap(m=>[m.from[0]+' '+m.to[0],m.to[0]+' '+m.from[0]])),
   breaks=new Set(ORIGINAL_ORDER?[]:order.filter((i,k)=>k&&moves.some(m=>m.from[0]===i||m.to[0]===i)&&!link.has(order[k-1]+' '+i)));
  return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${order.map(i=>(breaks.has(i)?'<div class="brk"></div>':'')+file(files[i],i)).join('')}</div></div>`};
