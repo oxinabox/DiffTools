@@ -5,6 +5,8 @@
 # and with this checkout's, against that same repo (make_repo.sh's commit ids differ from run to run), then for every width x light/dark x node
 # compares the computed style of every element (styles.js) and the screenshot, byte for byte. The theme picker is left out (--hide '#picker').
 # Exits 1 and lists what differs, else prints "identical". RENAMES="old=new,..." names what the change renamed (e.g. an svg gradient id).
+# Two more knobs for differences the change makes on purpose: PARENT_SED="s#old#new#" edits the parent's built page (text it reworded);
+# IGNORE="regex" skips elements whose path matches (e.g. 'span:6$' for the books' invisible .sr). Everything else must still be identical.
 # Computed style must match exactly; screenshots must match byte for byte or differ by render noise only (<= 32 of 255 per channel; needs Pillow to measure).
 # About a minute per width. Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
@@ -20,12 +22,13 @@ for side in parent here; do
     dir=$tmp/parent/AntiqueSteps; [ $side = here ] && dir=$here
     for s in stack tiny-stack; do
         python3 "$dir/build.py" "$tmp/$s.json" "$tmp/$side-$s.html" --notes "$tmp/notes.json"
+        [ $side = parent ] && [ -n "${PARENT_SED:-}" ] && sed -i -e "$PARENT_SED" "$tmp/$side-$s.html"
         node "$here/tests/styles.js" "$tmp/$side-$s.html" "$tmp/out-$side/$s" --hide '#picker' --widths "$widths"
     done
 done
-python3 - "$tmp" "${RENAMES:-}" <<'PY'
-import json, os, sys
-tmp, renames, bad, noisy, n = sys.argv[1], [r.split("=") for r in sys.argv[2].split(",") if r], [], [], 0
+python3 - "$tmp" "${RENAMES:-}" "${IGNORE:-}" <<'PY'
+import json, os, re, sys
+tmp, renames, ignore, bad, noisy, n = sys.argv[1], [r.split("=") for r in sys.argv[2].split(",") if r], sys.argv[3], [], [], 0
 try:
     from PIL import Image, ImageChops
 except ImportError:
@@ -44,7 +47,7 @@ for s in ("stack", "tiny-stack"):
         for k in sorted(set(a["els"]) | set(b["els"])):
             sa = a["styles"][a["els"][k]] if k in a["els"] else None
             sb = b["styles"][b["els"][k]] if k in b["els"] else None
-            if sa != sb:
+            if sa != sb and not (ignore and re.search(ignore, k)):
                 bad.append(f"{s} {name}: {k}: " + ("missing in one" if sa is None or sb is None else
                            ", ".join(f"{p}: {sa.get(p)!r} -> {sb.get(p)!r}" for p in sorted(set(sa) | set(sb)) if sa.get(p) != sb.get(p))))
         pa, pb = load("parent", "png"), load("here", "png")
