@@ -7,7 +7,7 @@ const { spawn } = require("child_process"), fs = require("fs"), os = require("os
 exports.launch = async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "as-cdp-"));
   const chrome = spawn(process.env.CHROMIUM || "chromium", ["--headless", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"],
-    { stdio: ["ignore", "ignore", "pipe"], detached: true });
+    { stdio: ["ignore", "ignore", "pipe"], detached: true, env: { ...process.env, TMPDIR: dir } });   // TMPDIR: its org.chromium.* scratch folder goes with the profile
   // Chromium's helper processes keep writing into the profile after the main one exits: kill the whole group, then remove the profile (best effort).
   const close = async () => { try { process.kill(-chrome.pid); } catch {} await new Promise(r => setTimeout(r, 300)); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} };
   // Whatever ends the script (process.exit, an uncaught error, a normal end) kills the browser's whole process group and removes its profile, synchronously.
@@ -16,6 +16,7 @@ exports.launch = async () => {
   const url = await new Promise((res, rej) => {
     let buf = ""; chrome.stderr.on("data", c => { buf += c; const m = buf.match(/DevTools listening on (ws:\S+)/); if (m) res(m[1]); });
     chrome.on("exit", () => rej(new Error("chromium exited before it was ready")));
+    setTimeout(() => rej(new Error("chromium gave no DevTools address in 30 s")), 30000).unref();
   });
   const ws = new WebSocket(url), pending = new Map(), listeners = []; let next = 0;
   await new Promise(r => ws.addEventListener("open", r));
@@ -24,7 +25,10 @@ exports.launch = async () => {
     if (m.id) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(m.error.message)) : p.res(m.result); }
     else listeners.filter(l => l.method === m.method).forEach(l => l.fn(m.params));
   });
-  const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const id = ++next; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+  // a browser that dies mid-run must fail the script, not leave promises that never settle (node would then exit 0)
+  let closed = false;
+  ws.addEventListener("close", () => { closed = true; for (const p of pending.values()) p.rej(new Error("chromium closed the DevTools connection")); pending.clear(); });
+  const send = (method, params = {}, sessionId) => new Promise((res, rej) => { if (closed) return rej(new Error("chromium closed the DevTools connection")); const id = ++next; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId })); });
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const cmd = (method, params) => send(method, params, sessionId), on = (method, fn) => listeners.push({ method, fn });
@@ -34,7 +38,9 @@ exports.launch = async () => {
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
-  const media = async (name, value) => cmd("Emulation.setEmulatedMedia", { features: [{ name, value }] });
+  // setEmulatedMedia replaces the whole list, so every feature set so far is sent each time
+  const features = {};
+  const media = async (name, value) => { features[name] = value; return cmd("Emulation.setEmulatedMedia", { features: Object.entries(features).map(([name, value]) => ({ name, value })) }); };
   return {
     cmd, on, ev, close,
     // loads the page at a viewport size and waits for its load event (the page script is inline, so it has run by then)
