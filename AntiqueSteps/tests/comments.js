@@ -375,12 +375,15 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await until(`document.getElementById(${q(gen.id)}).checkVisibility()`, "the generated file opens for it");
     assert.match(await ev(`document.querySelector('[aria-controls="${gen.btn}"]').textContent`), /^Hide/, "and its button says so");
 
-    // ---- 40 submitted batches already there: a new submit still shows, and the page says older ones are not shown
-    const many = {}; for (let i = 1; i <= 40; i++) many["review/old" + i] = { status: "submitted", count: 0, at: i };
+    // ---- 45 submitted batches already there: every one of them is shown (the oldest too), and a new submit adds to them
+    const many = {}; for (let i = 1; i <= 45; i++) { many["review/old" + i] = { status: "submitted", count: 1, at: i }; many[`review/old${i}/comments/r`] = { node: "A1", commit: null, tip: "t", path: "gone.py", side: "new", line: i, text: "line " + i, key: "k", body: "old batch " + i, batch: "old" + i, author: "u2", at: i }; }
     await fresh({ seed: many }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
-    await draft("a", 0, "The 41st batch."); await click("#submit");
-    await until(`document.querySelector(".cmt.sent p")?.textContent === "The 41st batch."`, "the newest batch is shown, not dropped");
-    assert.match(await text("#err"), /newest 40/);
+    await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "all 45 batches' comments", 10000);
+    assert.equal(await ev(`[...document.querySelectorAll("#outdated .cmt p")].some(p => p.textContent === "old batch 1")`), true, "the oldest batch is there");
+    assert.equal(await text("#err"), "", "and nothing says some are missing");
+    await draft("a", 0, "The 46th batch."); await click("#submit");
+    await until(`document.querySelectorAll(".cmt.sent").length === 46`, "the new batch is added to the 45", 6000);
+    assert.equal(await ev(`document.querySelector(".cmts .cmt.sent p")?.textContent`), "The 46th batch.");
 
     // ---- a user capability that fails does not turn the drafts private path into the shared one
     await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");

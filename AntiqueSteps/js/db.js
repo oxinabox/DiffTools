@@ -5,7 +5,7 @@
 //   marker  review/<batch>                     {status: "submitted", ...}, written last: no marker means the batch is not submitted
 // A doc anyone with write access can put there is data, never markup: a row of the wrong shape is ignored, and the page told how many.
 // shortcut: no `user` capability means no id to make a private path from, so drafts go under `drafts/` (shared) and records carry author null;
-// upgrade by declaring `user`. Only the newest 40 submitted batches are listened to (a page may hold 64 subscriptions); older ones are not shown, and the page says so.
+// upgrade by declaring `user`. The newest 40 submitted batches are listened to live, older ones read once (a page may hold 64 subscriptions); a batch whose marker is later deleted stays shown until reload.
 const BATCHES=40;
 const within=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(what+' did not answer')),ms))]);
 // The handle the page uses, or null when there is no db capability (not declared, signed out) or it does not answer in `ms`.
@@ -25,13 +25,19 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   putDraft:(id,data)=>write(db.doc(`${mine}/${id}`).set(data)),
   editDraft:(id,body)=>write(db.doc(`${mine}/${id}`).update({body})),
   dropDraft:id=>write(db.doc(`${mine}/${id}`).delete()),
-  // Every submitted batch's rows, all together. A doc of `review` is a marker; its rows are listened to only once it says submitted, for the newest BATCHES markers.
-  watchShared(fn,err){const by={},open=new Map(),emit=()=>fn(Object.values(by).flat());
+  // Every submitted batch's rows, all together. A doc of `review` is a marker; a batch is read only once its marker says submitted. Rows of a submitted batch
+  // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
+  watchShared(fn,err){const by={},live=new Map(),seen=new Set(),later=[];let reading=false;
+   const emit=()=>fn(Object.values(by).flat()),drop=off=>typeof off==='function'&&off();
+   const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,got=false;
+    const next=()=>{reading=false;pump()};
+    off=db.collection(`review/${id}/comments`).onSnapshot(c=>{if(got)return;got=true;by[id]=ids(c,err);emit();off?drop(off):queueMicrotask(()=>drop(off));next()},e=>{if(!got){got=true;err?.(e);next()}})};
    db.collection('review').onSnapshot(s=>{
     const sent=s.docs.filter(d=>d.data().status==='submitted').sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
-    for(const [id,off] of open)if(!keep.some(d=>d.id===id)){if(typeof off==='function')off();open.delete(id);delete by[id]}
-    for(const d of keep)if(!open.has(d.id))open.set(d.id,db.collection(`review/${d.id}/comments`).onSnapshot(c=>{if(open.has(d.id)){by[d.id]=ids(c,err);emit()}},err));
-    if(sent.length>BATCHES)err?.(new Error(`Only the newest ${BATCHES} submitted batches are shown; ${sent.length-BATCHES} older ones are not`));emit()},err)},
+    for(const [id,off] of live)if(!keep.some(d=>d.id===id)){drop(off);live.delete(id)}   // pushed out of the newest: its rows stay shown
+    for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);
+     if(keep.includes(d))live.set(d.id,db.collection(`review/${d.id}/comments`).onSnapshot(c=>{by[d.id]=ids(c,err);emit()},err));else later.push(d.id)}
+    pump();emit()},err)},
   // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
   async submit({rows,marker}){for(const r of rows)await write(db.doc(r.path).set(r.data));await db.doc(marker.path).set(marker.data)}}};
