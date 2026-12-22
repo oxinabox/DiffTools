@@ -102,13 +102,18 @@ class Contract(unittest.TestCase):
         for path in THEMES:
             text = path.read_text()
             self.assertLessEqual(len(text.encode()), 10 * 1024, f"{path.name} is over 10 KB")
-            self.assertNotRegex(text, r"(?i)url\(\s*[\"']?https?:|@import|https?://|</style", path.name)
-            for prelude, body in blocks(text):
-                rules = blocks(body) if prelude.startswith("@media") else [(prelude, body)]
-                for sel, _ in rules:
-                    if not sel.startswith("@"):
-                        stray = [s for s in sel.split(",") if not s.strip().startswith(f'[data-theme="{path.stem}"]') and s.strip() != f':root[data-theme="{path.stem}"]']
-                        self.assertEqual(stray, [], f'{path.name}: every selector starts with [data-theme="{path.stem}"]')
+            self.assertNotRegex(text, r"(?i)url\(\s*(?![\"']?(?:data:|#))|@import|https?://|</style", path.name)
+            self.check_scoped(path, blocks(text))
+
+    def check_scoped(self, path, rules):
+        """Every selector, also inside @media, @supports, @container and @layer (not @keyframes), starts with the theme's own attribute."""
+        for sel, body in rules:
+            if sel.startswith("@"):
+                if not sel.startswith("@keyframes"):
+                    self.check_scoped(path, blocks(body))
+                continue
+            stray = [s for s in sel.split(",") if not s.strip().startswith(f'[data-theme="{path.stem}"]') and s.strip() != f':root[data-theme="{path.stem}"]']
+            self.assertEqual(stray, [], f'{path.name}: every selector starts with [data-theme="{path.stem}"]')
 
     def test_structural_css_has_no_look_of_its_own(self):
         for name in ("base", "diagram", "review"):
