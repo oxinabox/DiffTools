@@ -30,7 +30,7 @@ Agents start from [`Diffagram/SKILL.md`](Diffagram/SKILL.md). Run `Diffagram/che
 
 AntiqueSteps lets people and agents review a stack of git branches, where each branch builds on another.
 
-![AntiqueSteps showing a stack of four branches](AntiqueSteps/docs/stack.png)
+![AntiqueSteps showing a stack of branches with one selected](AntiqueSteps/docs/select-stack.png)
 
 - A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the skeleton; `css/` and `js/` hold its styles and script).
 - The page is one self-contained HTML file with local fonts only, so it makes no network requests.
