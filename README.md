@@ -59,3 +59,39 @@ Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git 
 node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout, which node shows first
 cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, file box widths, theme files, no network, linguist, syntax
 ```
+
+### Themes
+
+The same example stack in each of the eight themes (1366px wide, light; `AntiqueSteps/docs/` also holds a light and dark sheet of each):
+
+**Library (default)**
+
+![Library (default) theme](AntiqueSteps/docs/theme-library.png)
+
+**BrightFlow**
+
+![BrightFlow theme](AntiqueSteps/docs/theme-brightflow.png)
+
+**Ocean**
+
+![Ocean theme](AntiqueSteps/docs/theme-ocean.png)
+
+**Board Games**
+
+![Board Games theme](AntiqueSteps/docs/theme-boardgames.png)
+
+**Chickens**
+
+![Chickens theme](AntiqueSteps/docs/theme-chickens.png)
+
+**Nocturne**
+
+![Nocturne theme](AntiqueSteps/docs/theme-nocturne.png)
+
+**Paper and Ink**
+
+![Paper and Ink theme](AntiqueSteps/docs/theme-paperink.png)
+
+**Signal**
+
+![Signal theme](AntiqueSteps/docs/theme-signal.png)
