@@ -1,64 +1,84 @@
-// What Submit sends is what the reviewer did, however slow the db is: against a stub whose writes take time (a fixed wait, and a seeded random one), the reviewer
-// adds, edits, saves, cancels and deletes drafts through the page, and presses Submit at several moments of that. Once the batch has landed, the comments it holds
-// must be exactly the drafts the reviewer had made by the click (and the ones shown at the click). If the page refuses the click, it is tried again once the db is quiet.
-// node sequences.js PAGE.html     Exits 1, saying which sequence, variant and moment failed.
-const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
-const [page] = process.argv.slice(2), stubSource = fs.readFileSync(path.join(__dirname, "dbstub.js"), "utf8");
+// What Submit sends is what the reviewer did, however slow or late the db is. The reviewer makes two actions in a row through the page (every ordered pair of
+// add / edit / edit the same draft again / delete / delete the draft last touched / cancel, which with the Save inside add and edit covers save and cancel while a
+// save runs) and presses Submit at a few moments; once the batch has landed, the comments it holds must be exactly the drafts the reviewer had made by the click
+// (and those the page showed at the click). If the page refuses the click, it is tried again once the db is quiet. The pairs are generated, not picked.
+// Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
+// be older than what the page already knows). Several browsers share the jobs.
+// node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
+const assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
+const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: sequences.js PAGE.html"); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms)), q = JSON.stringify;
-const MS = 300, GAP = 120;
-// per variant: how the stub's writes are slowed (setup, run in the page), the stub's options (snapshotLag: the write is answered, and the snapshot that has it
-// comes 400 ms later), and when Submit is pressed (ms after the first action)
-const VARIANTS = {
-  fixed: { setup: `__db.slow(".", ${MS})`, opts: {}, moments: [0, 150, 350] },
-  jitter: { setup: `__db.jitter(7, ${MS})`, opts: {}, moments: [0, 250] },
-  "ack before snapshot": { setup: `__db.slow(".", 100)`, opts: { snapshotLag: 400 }, moments: [150, 550] },
+const WORKERS = 4;
+// per mode: the stub's options, how its writes are slowed (run in the page), the ms between the two actions, and when Submit is pressed (ms after the first action).
+// In "ack before snapshot" the first write's snapshot (older than the second action) arrives `gap` ms before the second's: Submit at its middle is in that window.
+const MODES = {
+  "fixed latency": { opts: {}, setup: `__db.slow(".", 100)`, gap: 60, moments: [90, 200] },
+  "random latency": { opts: {}, setup: `__db.jitter(7, 100)`, gap: 60, moments: [110] },
+  "ack before snapshot": { opts: { snapshotLag: 300 }, setup: `__db.slow(".", 50)`, gap: 200, moments: [230, 450] },
 };
-// what the reviewer does, as the page's own controls (once a Submit runs the page refuses Edit and Delete, so those do nothing); each changes the model of what the drafts should be
-const OPS = {
-  add: { go: `(r => { r.querySelector("button.add").click(); const t = document.querySelector(".composer textarea"); t.value = "ADDED"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })(${fx.row("a", 2)})`, to: m => [...m, "ADDED"] },
-  edit: { go: `(c => { c?.querySelector(".edit").click(); const t = document.querySelector(".composer textarea"); if (!t) return; t.value = "EDITED"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })([...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "keep"))`, to: m => m.map(b => b === "keep" ? "EDITED" : b) },
-  cancel: { go: `document.querySelector(".composer .cancel")?.click()`, to: m => m },   // while a save is running, the page must not drop the edit
-  editback: { go: `(c => { c?.querySelector(".edit").click(); const t = document.querySelector(".composer textarea"); if (!t) return; t.value = "keep"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })([...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "EDITED"))`, to: m => m.map(b => b === "EDITED" ? "keep" : b) },
-  deladded: { go: `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "ADDED")?.querySelector(".del").click()`, to: m => m.filter(b => b !== "ADDED") },
-  del: { go: `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "DELETED")?.querySelector(".del").click()`, to: m => m.filter(b => b !== "DELETED") },
+const typeSave = t => `(e => { e.value = ${q(t)}; e.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); return true; })(document.querySelector(".composer textarea"))`;
+const card = body => `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === ${q(body)})`;
+const edit = (body, to) => `(c => { if (!c || document.querySelector(".composer")) return false; c.querySelector(".edit").click(); return !!document.querySelector(".composer textarea") && ${typeSave(to)}; })(${card(body)})`;
+const del = body => `(c => c ? (c.querySelector(".del").click(), true) : false)(${card(body)})`;
+// An action given the model {bodies, touched} and a number k for new texts: null (it cannot be done now), or {js, to}: what to run in the page (it answers whether the
+// page took it) and the model after. `touched` is the draft last added or edited, `keep` the first draft, `other` the second.
+const ACTIONS = {
+  add: (m, k) => ({ js: `(r => { if (document.querySelector(".composer")) return false; r.querySelector("button.add").click(); return ${typeSave("N" + k)}; })(${fx.row("a", 2)})`,
+    to: { bodies: [...m.bodies, "N" + k], touched: "N" + k } }),
+  edit: (m, k) => m.bodies.includes("keep") && { js: edit("keep", "E" + k), to: { bodies: m.bodies.map(b => b === "keep" ? "E" + k : b), touched: "E" + k } },
+  "edit again": (m, k) => m.touched && m.bodies.includes(m.touched) && { js: edit(m.touched, "T" + k), to: { bodies: m.bodies.map(b => b === m.touched ? "T" + k : b), touched: "T" + k } },
+  delete: m => m.bodies.includes("other") && { js: del("other"), to: { bodies: m.bodies.filter(b => b !== "other"), touched: m.touched } },
+  "delete the last touched": m => m.touched && m.bodies.includes(m.touched) && { js: del(m.touched), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null } },
+  cancel: m => ({ js: `(c => { c?.click(); return false; })(document.querySelector(".composer .cancel"))`, to: m }),   // while a save runs the page must not drop the edit
 };
-// `only`: the variant it is for (the second action comes after the first one's answer but before its snapshot, which needs a snapshot that lags); `gap`: ms between the actions
-const SEQUENCES = { delete: { ops: ["del"] }, "edit, save, cancel": { ops: ["edit", "cancel"] }, add: { ops: ["add"] }, "add, delete": { ops: ["add", "del"] },
-  "add, delete what was added": { ops: ["add", "deladded"], only: "ack before snapshot", gap: 160 }, "edit, edit back": { ops: ["edit", "editback"], only: "ack before snapshot", gap: 160 } };
+const PAIRS = Object.keys(ACTIONS).flatMap(a => Object.keys(ACTIONS).map(b => [a, b]));
+const sorted = l => [...l].sort();
 
 (async () => {
-  const b = await launch(), ev = b.ev; let script;
-  b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
-  const fresh = async variant => {
-    if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-    script = await fx.install(b, VARIANTS[variant].opts); await b.open(page, 1366);
-    await fx.until(b, `document.documentElement.dataset.db === "ok"`, "the db handle");
-    await fx.comment(b, "a", 0, "keep"); await fx.comment(b, "d", 0, "DELETED");
-    await quiet(); await ev(VARIANTS[variant].setup);
+  const probe = await launch();   // where the first added and the first removed line are, for the two drafts every run starts with
+  await probe.open(page, 1366);
+  const at = k => probe.ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, tip: document.querySelector("#A1-all").dataset.tip, side: r.dataset.side }))(${fx.row(k, 0)})`);
+  const [pa, pd] = [await at("a"), await at("d")];
+  await probe.close();
+  const row = (id, body, w, n) => ({ [`data/users/u1/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
+  const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2) };
+
+  const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.flatMap(pair => m.moments.map(T => ({ mode, pair, T }))));
+  const total = jobs.length; let failure = null;
+  const worker = async () => {
+    const b = await launch(), ev = b.ev; let script;
+    b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
+    const quiet = async () => { for (let ok = 0; ok < 4; await sleep(50)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
+    try {
+      for (let job; !failure && (job = jobs.shift());) {
+        const { mode, pair, T } = job, where = `${pair.join(", then ")}; ${mode}; Submit at ${T} ms`;
+        try {
+          if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+          script = await fx.install(b, { ...MODES[mode].opts, seed }); await b.open(page, 1366);
+          await fx.until(b, `document.querySelectorAll(".cmt.draft").length === 2`, "the two drafts");
+          await quiet(); await ev(MODES[mode].setup);
+          let model = { bodies: ["keep", "other"], touched: "keep" }, frozen = null, shown = null;
+          const attempt = async () => {
+            const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), click: s.disabled || s.click() }))(document.getElementById("submit"))`);
+            if (r.en && !frozen) { frozen = [...model.bodies]; shown = r.shown; }
+          };
+          await Promise.all([
+            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(MODES[mode].gap); const a = ACTIONS[name](model, i + 1); if (a && await ev(a.js)) model = a.to; } })(),
+            (async () => { await sleep(T); await attempt(); })(),
+          ]);
+          await quiet();
+          if (!frozen) { await attempt(); if (!frozen) assert.deepEqual(model.bodies, [], "Submit is enabled once the db is quiet, unless no draft is left"); await quiet(); }
+          const docs = await ev(`__db.docs("review/")`), sent = Object.entries(docs).filter(([p]) => /^review\/[^/]+\/comments\//.test(p)).map(([, d]) => d.body);
+          assert.equal(Object.keys(docs).filter(p => /^review\/[^/]+$/.test(p)).length, frozen ? 1 : 0, frozen ? "one batch" : "no batch when there is nothing to send");
+          frozen ??= []; shown ??= await ev(`[...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent)`);
+          assert.deepEqual(sorted(sent), sorted(frozen), "the batch holds the drafts the reviewer had made at the click");
+          assert.deepEqual(sorted(shown), sorted(frozen), "and those are the drafts that were shown at the click");
+        } catch (e) { failure ||= new Error(where + ": " + e.message); }
+      }
+    } finally { await b.close(); }
   };
-  const quiet = async () => { for (let ok = 0; ok < 4; await sleep(100)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
-  const sorted = l => [...l].sort();
-  try {
-    for (const variant of Object.keys(VARIANTS)) for (const [name, { ops, only, gap = GAP }] of Object.entries(SEQUENCES)) if (!only || only === variant) for (const T of VARIANTS[variant].moments) {
-      const where = `${name}, ${variant} writes, Submit at ${T} ms`;
-      await fresh(variant);
-      let model = ["keep", "DELETED"], frozen = null, shown = null;
-      const attempt = async () => {
-        const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), click: s.disabled || s.click() }))(document.getElementById("submit"))`);
-        if (r.en && !frozen) { frozen = [...model]; shown = r.shown; }
-      };
-      await Promise.all([
-        (async () => { for (const [i, op] of ops.entries()) { await sleep(i ? gap : 0); await ev(OPS[op].go); model = OPS[op].to(model); } })(),
-        (async () => { await sleep(T); await attempt(); })(),
-      ]);
-      await quiet();
-      if (!frozen) { await attempt(); assert.ok(frozen, where + ": Submit is enabled once the db is quiet"); await quiet(); }
-      const docs = await ev(`__db.docs("review/")`), sent = Object.entries(docs).filter(([p]) => /^review\/[^/]+\/comments\//.test(p)).map(([, d]) => d.body);
-      assert.equal(Object.keys(docs).filter(p => /^review\/[^/]+$/.test(p)).length, 1, where + ": one batch");
-      assert.deepEqual(sorted(sent), sorted(frozen), where + ": the batch holds the drafts the reviewer had made at the click");
-      assert.deepEqual(sorted(shown), sorted(frozen), where + ": and those are the drafts that were shown at the click");
-    }
-  } finally { await b.close(); }
-  console.log("sequences ok");
+  await Promise.all(Array.from({ length: WORKERS }, worker));
+  if (failure) throw failure;
+  console.log(`sequences ok (${total} runs)`);
 })().catch(e => { console.error("AntiqueSteps sequences.js: " + e.message); process.exit(1); });
