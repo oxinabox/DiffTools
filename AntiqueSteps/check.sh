@@ -3,7 +3,7 @@
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
 # selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js), hidden lines, pending steps, that
-# book text fits its book, and, at 900, 1366 and 1920px wide, that file boxes float side by side and the few long lines scroll
+# book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
@@ -19,7 +19,7 @@ dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has ru
     "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
 }
 example/make_repo.sh "$tmp/repo" >/dev/null
-cp example/stack.json example/tiny-stack.json example/notes.json "$tmp"
+cp example/stack.json example/tiny-stack.json example/moves-stack.json example/notes.json "$tmp"
 # The repo asks for an external diff and a textconv driver on every file; the build must run neither.
 printf '#!/bin/sh\ntouch "%s/driver-ran"\ncat "$1" 2>/dev/null\nexit 0\n' "$tmp" >"$tmp/driver.sh" && chmod +x "$tmp/driver.sh"
 git -C "$tmp/repo" config diff.external "$tmp/driver.sh" && git -C "$tmp/repo" config diff.conv.textconv "$tmp/driver.sh"
@@ -194,7 +194,7 @@ PY
 node tests/keys.js "$tmp/index.html"
 # Every theme in css/themes/, light and dark: contrast, add/remove tints, signs, the chosen book, no sideways scroll, no network, reduced motion.
 node tests/themes.js "$tmp/index.html"
-cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js "$tmp"
+cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js tests/under.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
 # page's snapshot function and ready callback, and hotprobe.js plays the viewer. B1 is --node's value, so an unknown id falls to B1.
@@ -258,10 +258,15 @@ render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
+render 2400 "" >"$tmp/huge.html"
 # The layout fixture: many tiny files, a 200-character line, a file of one 600-character line, two files of long lines.
 python3 build.py "$tmp/tiny-stack.json" "$tmp/tiny.html"
 sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script></body>#' "$tmp/tiny.html"
 for w in 900 1366 1920; do dump "$tmp/tiny.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/tiny-$w.html"; done
+# The moves fixture: M1 (three files merge into a fourth, so a ribbon has a box in its way) and S1 (one file split into four).
+python3 build.py "$tmp/moves-stack.json" "$tmp/under.html" --node M1
+sed -i 's#</body>#<script src="under.js"></script></body>#' "$tmp/under.html"
+for w in 900 1366 1920 2400; do dump "$tmp/under.html" --hide-scrollbars --window-size=$w,5000 >"$tmp/under-$w.html"; done
 # A selected book that starts off-screen in the wide diagram is scrolled into view (C1 is in the third column; the window is 600px wide).
 python3 build.py "$tmp/stack.json" "$tmp/c1.html" --notes "$tmp/notes.json" --node C1
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/c1.html"
@@ -276,7 +281,7 @@ dump "$tmp/skip.html" --window-size=900,900 >"$tmp/skip-narrow-dom.html"
 python3 build.py example/proto-stack.json "$tmp/proto.html"
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
 dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" "$tmp" <<'PY'
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" "$tmp" "$tmp/huge.html" <<'PY'
 import html, json, re, sys
 import layout
 from tests.page_data import data_of
@@ -291,10 +296,10 @@ def books_of(d):
 probe = probe_of(dom)
 # only one node is in the DOM at a time, so probe.js kept each node's HTML as it first showed it
 section = lambda node: probe["html"][node]
-# Floating boxes at 900, 1366 and 1920px, in every diff view (every commit open, every hidden line shown).
+# Floating boxes at 900, 1366, 1920 and 2400px, in every diff view (every commit open, every hidden line shown).
 alone = lambda b, boxes: not [o for o in boxes if o is not b and o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1]
 rows_of = lambda boxes: [r for r in ([o for o in boxes if o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1] for b in boxes) if len(r) > 1]
-for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
+for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sys.argv[10]).read())]:
     L = probe_of(d)["layout"]
     boxes = L["boxes"]
     bad = lambda key: [b["id"] for b in boxes if not b[key]]
@@ -323,23 +328,42 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
     ribbons = L["ribbons"]
     expect(sum(r["diffset"] == "A1-all" for r in ribbons) == 3, f"at {name}px A1's three ribbons are drawn: {ribbons}")
     expect(all(r["from"] and r["to"] for r in ribbons), f"at {name}px a ribbon end is off its rows' box: {[r for r in ribbons if not (r['from'] and r['to'])]}")
-    if name == "1920":
-        expect(any(r["beside"] and r["sameRow"] for r in ribbons), "at 1920px a ribbon crosses the gap between boxes side by side")
+    # the route: a pair beside each other is in one row (the row break), and its ribbon leaves the facing edges; any other pair leaves both left edges
+    expect(all(r["sameRow"] or not r["beside"] for r in ribbons), f"at {name}px no pair is split across rows and columns: {[r for r in ribbons if r['beside'] and not r['sameRow']]}")
+    want = lambda r: (("right", "left") if r["east"] else ("left", "right")) if r["sameRow"] and r["beside"] else ("left", "left")
+    expect(all(tuple(r["edges"]) == want(r) for r in ribbons), f"at {name}px each ribbon leaves the edges that face its pair, or the left edges through the gutter: {[(r['edges'], want(r)) for r in ribbons if tuple(r['edges']) != want(r)]}")
+    if name == "900":
+        expect(any(not r["sameRow"] for r in ribbons) and not any(r["beside"] for r in ribbons), "at 900px moved pairs are in different rows, and their ribbons go through the gutter")
     else:
-        expect(any(not r["sameRow"] for r in ribbons) and not any(r["beside"] for r in ribbons), f"at {name}px moved pairs are in different rows, and their ribbons go through the gutter")
-# The layout fixture: tiny files share rows (two at 1366, not at 900); the 200- and 600-character lines scroll in their own boxes,
+        expect(all(r["beside"] and r["sameRow"] for r in ribbons), f"at {name}px every moved pair sits side by side, its ribbon across the gap: {[r for r in ribbons if not (r['beside'] and r['sameRow'])]}")
+# The layout fixture: tiny files share rows (not at 900; two at 1366, three at 1920); the 200- and 600-character lines scroll in their own boxes,
 # which never prefer more than 122ch + gutters; the tiny boxes never scroll; the page never scrolls sideways.
 for w in (900, 1366, 1920):
     T = json.loads(html.unescape(re.search(r'<pre id="tiny">(.*?)</pre>', open(f"{sys.argv[9]}/tiny-{w}.html").read()).group(1)))
     box = {b["path"]: b for b in T["boxes"] if b["diffset"] == "T1-all"}
     expect(len(box) == 14 and T["docScroll"] <= T["vw"], f"at {w}px the fixture's 14 boxes are in the page, which does not scroll sideways: {len(box)} {T['docScroll']} > {T['vw']}")
-    expect(box["tiny/wide.py"]["scrolls"] and box["tiny/oneline.txt"]["scrolls"] and box["tiny/oneline.txt"]["longest"] == 600, f"at {w}px the long lines scroll in their own boxes")
+    wd = box["tiny/wide.py"]  # alone in its row at 1920px it grows wide enough to show its 200-character line whole, else it scrolls
+    expect(wd["scrolls"] == (wd["width"] < (wd["longest"] + layout.GUTTER) * wd["ch"]) and box["tiny/oneline.txt"]["scrolls"] and box["tiny/oneline.txt"]["longest"] == 600, f"at {w}px the long lines scroll in their own boxes unless the box is wide enough")
     expect(not [p for p, b in box.items() if p.startswith("tiny/t") and b["scrolls"]], f"at {w}px the tiny files do not scroll")
     expect(all(b["w"] <= layout.MAX + layout.GUTTER and abs(b["basis"] - b["w"] * b["ch"]) < 1 for b in box.values()), f"at {w}px no box prefers more than 122ch + gutters")
     expect(box["tiny/t01.py"]["w"] == layout.MIN + layout.GUTTER and box["tiny/wide.py"]["w"] == layout.MAX + layout.GUTTER, "a tiny file prefers the minimum width, the file with a 200-character line the maximum")
     shared = rows_of(list(box.values()))
-    expect(bool(shared) == (w > 900) and (w < 1920 or any(len(r) > 1 for r in shared)), f"at {w}px tiny files share rows only when the width allows: {[[b['id'] for b in r] for r in shared]}")
+    expect(bool(shared) == (w > 900) and (w < 1920 or any(len(r) > 2 for r in shared)), f"at {w}px tiny files share rows only when the width allows: {[[b['id'] for b in r] for r in shared]}")
     expect(not [b for b in box.values() if b["right"] > T["vw"]], f"at {w}px no box reaches past the window")
+# Ribbons are drawn behind the boxes: over the text of every code row (ribbons made hittable) the topmost element is the row's own, never a
+# ribbon. In M1 a ribbon does reach a box that is not its own (from 1366px; at 900px the ribbons stay in the gutter), so the check is not vacuous.
+for w in (900, 1366, 1920, 2400):
+    U = json.loads(html.unescape(re.search(r'<pre id="under"[^>]*>(.*?)</pre>', open(f"{sys.argv[9]}/under-{w}.html").read()).group(1)))["nodes"]
+    for node, u in U.items():
+        expect(u["rows"] > 20 and not u["covered"], f"at {w}px nothing but its own row is painted over the code of {node} ({u['rows']} rows): {u['covered'][:3]}")
+    expect(w == 900 or any(U["M1"]["inTheWay"]), f"at {w}px a ribbon in M1 reaches a box that is not its own: {U['M1']['inTheWay']}")
+    for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
+        rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
+        gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
+        expect(gaps and all(abs(g - 16) <= 1 for g in gaps), f"at {w}px rows of boxes in {node} are 16px apart: {gaps}")
+    expect(U["M1"]["behind"] == (2 if w > 900 else 0), f"at {w}px M1 dots the two arrows that pass behind a box, a to common and b to common (both in the right column), and none at 900px, one column: {U['M1']['behind']}")
+    tops = U["S1"]["tops"]  # the split's five boxes: the hub and its four pieces float, except in one column at 900px
+    expect((len(set(tops)) < len(tops)) == (w > 900) and (w == 900 or len(set(tops)) <= 3), f"at {w}px the pieces of a split share rows unless the window is narrow: {tops}")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
@@ -423,8 +447,8 @@ expect(gb1.count("<em>generated</em>") == 3 and "3 generated files hidden" in se
 expect("row m" not in gb1 and 'class="ribbon"' not in gb1, "alpha.py's header moving into a generated file is not a move")
 expect("&lt;/script&gt;&lt;b&gt;tables raw&lt;/b&gt;" in gb1 and "<b>tables raw</b>" not in dom + "".join(probe["html"].values()), "generated lines are escaped")
 g = probe["generated"]
-expect(g["load"] == {"hidden": True, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
-       and not g["opened"]["hidden"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
+expect(g["load"] == {"hidden": True, "shown": False, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
+       and not g["opened"]["hidden"] and g["opened"]["shown"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
        and g["rows"][-1] == 'banner = "</script><b>tables raw</b>"', f"the button shows and hides a generated file's diff: {g}")
 # Changed words in A2's words.py: the spans are unit-tested (line.test.js); here, what the page does with them.
 words = probe["words"]

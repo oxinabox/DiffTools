@@ -10,16 +10,17 @@ section.node>header p{color:var(--node-head-ink-soft);margin:4px 0 0}
 .commits summary code{color:var(--ink-soft)}
 .commits time{color:var(--ink-soft);font-size:15px;margin-left:auto}
 .diffset{position:relative;margin:10px 0}.diffset.moves{padding-left:44px}
-.diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
+.diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none}
 /* Floating boxes in a wrapping row. --w (build.py, layout.py) is a box's preferred width in ch of its own monospace font: a box
    takes it, grows to fill a row, and wraps to the next row when it does not fit. Its few longer lines scroll inside it (.code). */
-.files{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
-.diffset.moves .files{column-gap:44px}.brk{flex:0 0 100%;height:0;margin-top:-16px}
-.file{flex:1 1 var(--w,90ch);max-width:100%;container-type:inline-size;font:13px/1.6 var(--font-code);background:var(--surface);border:var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--file-shadow)}
+/* Rows are 16px apart: each box has 16px above it, not a row gap, so the empty .brk line before a moved pair adds none. */
+.files{position:relative;display:flex;flex-wrap:wrap;gap:0 16px;margin-top:-16px;align-items:flex-start}
+.diffset.moves .files{column-gap:44px}.brk{flex:0 0 100%;height:0}
+.file{margin-top:16px;flex:1 1 var(--w,90ch);max-width:100%;container-type:inline-size;font:13px/1.6 var(--font-code);background:var(--surface);border:var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--file-shadow)}
 .file h4{margin:0;font:600 14px var(--font-code);padding:9px 14px;background:var(--surface-alt);border-bottom:var(--border);overflow-wrap:anywhere}
 .file h4 em{font:600 13px var(--font-text);font-style:normal;background:var(--chip-bg);color:var(--chip-ink);border-radius:var(--chip-radius);padding:0 8px;margin-left:8px;white-space:nowrap}
 /* One grid track as wide as the widest row (or the box), so every row's tint reaches the edge when the box scrolls. */
-.code{overflow-x:auto;display:grid}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
+.code{overflow-x:auto;display:grid}.code[hidden]{display:none}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
 /* A tag or note wraps inside its box (100cqw is the box's width) rather than widening the box's scrollable area. */
 .code .tag{max-width:calc(100cqw - 150px)}.code .note{max-width:min(72ch,calc(100cqw - 150px))}
 .row{display:grid;grid-template-columns:3em 3em 2.2em minmax(max-content,1fr) 40px;align-items:center;font:13px/1.6 var(--font-code)}
@@ -44,7 +45,7 @@ section.node>header p{color:var(--node-head-ink-soft);margin:4px 0 0}
 .file h4 .counts{font-weight:400;color:var(--ink-soft);margin-left:8px}
 .show-gen{margin-left:12px;padding:2px 12px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:600 14px var(--font-text);cursor:pointer}
 .tag{font:600 14px var(--font-text);background:var(--chip-bg);color:var(--chip-ink);border-radius:var(--chip-radius);padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
-.ribbon-arrow{fill:none;stroke:var(--ink-soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--ink-soft)}
+.ribbon-arrow{fill:none;stroke:var(--ink-soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--ink-soft)}.ribbon-arrow.behind{stroke-dasharray:1 9}.ribbon-dot{fill:var(--ink-soft)}
 /* A margin note, set beside its line. */
 .note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px;background:var(--surface-alt);border:var(--border);box-shadow:var(--note-shadow);font:16px/1.45 var(--font-text)}
 .loose{margin:10px 0}.loose .note{margin-left:0}

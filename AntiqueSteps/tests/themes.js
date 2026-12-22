@@ -27,6 +27,8 @@ const collect = `((GROUPS, CAP) => {
   const clip = (el, r) => { let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom];
     for (let p = el; p; p = p.parentElement) { const cs = getComputedStyle(p); if (p === document.documentElement || cs.overflowX === "visible" && cs.overflowY === "visible") continue;
       const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom); }
+    // a row's + button is a deliberate overlay (sticky at the row's right end, shown on hover): text under it is not measured
+    const row = el.closest(".row"), bt = row && row.querySelector("button"); if (bt && el !== bt) x1 = Math.min(x1, bt.getBoundingClientRect().left);
     return x1 - x0 >= 1 && y1 - y0 >= 1 ? { x: x0 + scrollX, y: y0 + scrollY, w: x1 - x0, h: y1 - y0 } : null; };
   const items = [], seen = {};
   document.head.append(Object.assign(document.createElement("style"), { id: "probe-visible", textContent: ".row button{opacity:1!important}" }));

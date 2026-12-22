@@ -29,7 +29,7 @@ class BoxWidth(unittest.TestCase):
         self.assertEqual(layout.box_width([70] * 9 + [200]), 70 + GUTTER)
 
     def test_clamp_bounds_are_the_documented_ones(self):
-        self.assertEqual((MIN, MAX), (60, 122))
+        self.assertEqual((MIN, MAX), (40, 122))
 
 
 class Widths(unittest.TestCase):
