@@ -33,7 +33,7 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
   const db = { collection, doc };
   const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? (userError === "throw" ? Promise.reject(new Error("stub: user capability failed")) : userError === "hang" ? new Promise(() => {}) : Promise.resolve(uid ? { id: async () => uid } : null)) : Promise.resolve(null) };
   if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; f(hotData ?? {}); } };
-  const stub = { claude, log, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, slow: (pattern, ms) => { slows.push({ re: new RegExp(pattern), ms }); },
+  const stub = { claude, log, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, watching: () => watchers.length, slow: (pattern, ms) => { slows.push({ re: new RegExp(pattern), ms }); },
     docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };
   return stub;
 }

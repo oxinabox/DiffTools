@@ -111,13 +111,16 @@ test("a marker write that is slow is waited for, never given up on (a late marke
   await assert.rejects(second.h.submit(planSubmit([draft(1)], "u1", "b2", 1)), /did not answer/);
 });
 
-test("watchShared listens to the newest 40 submitted batches, drops the oldest, and says that some are not shown", async () => {
+test("watchShared shows every submitted batch, 45 of them: the newest 40 are listened to live, older ones are read once and let go", async () => {
   const seed = {};
-  for (let i = 1; i <= 41; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; }
-  const { h } = await opened({ seed }); let got = [], errs = [];
+  for (let i = 1; i <= 45; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; }
+  const { h, s } = await opened({ seed }); let got = [], errs = [];
   h.watchShared(l => { got = l; }, e => errs.push(e.message));
-  for (let i = 0; i < 6; i++) await tick();
-  assert.equal(got.length, 40);
-  assert.ok(got.some(c => c.id === "c41") && !got.some(c => c.id === "c1"), "the newest are kept, the oldest is the one left out");
-  assert.match(errs.join(), /newest 40/);
+  for (let i = 0; i < 80; i++) await tick();
+  assert.equal(got.length, 45, "no batch is missing, the oldest included");
+  assert.deepEqual(errs, []);
+  assert.ok(s.watching() <= 41, "at most the marker list and the newest 40 batches stay subscribed: " + s.watching());
+  s.put("review/b46/comments/c46", { ...draft(1), batch: "b46", author: "u1" }); s.put("review/b46", { status: "submitted", count: 1, at: 46 });   // a new submit
+  for (let i = 0; i < 20; i++) await tick();
+  assert.equal(got.length, 46); assert.ok(s.watching() <= 41, "still: " + s.watching());
 });
