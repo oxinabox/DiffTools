@@ -65,7 +65,8 @@ const startComments=async()=>{DB=await openDb(window.claude);if(!DB)return set({
 const wireComments=()=>{
  review.addEventListener('click',e=>{
   const add=e.target.closest('.row button.add'),on_=e.target.closest('.cmt'),id=on_?.dataset.id;
-  if(add){if(S.compose?.body.trim()){document.querySelector('.composer textarea')?.focus();return}   // finish or cancel the open one first
+  if((add||e.target.closest('.cmt .edit'))&&S.compose?.body.trim()&&S.compose.edit!==id){document.querySelector('.composer textarea')?.focus();return}   // finish or cancel the open one first
+  if(add){
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
   else if(e.target.closest('.cmt .edit')){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
