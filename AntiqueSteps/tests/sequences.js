@@ -16,7 +16,7 @@ const WORKERS = 4, LATE = 3700;
 // In "ack before snapshot" the first write's snapshot (older than the second action) arrives `gap` ms before the second's: Submit at its middle is in that window.
 const MODES = {
   "fixed latency": { opts: {}, setup: `__db.slow(".", 100)`, gap: 60, moments: [90, 200] },
-  "random latency": { opts: {}, setup: `__db.jitter(7, 100)`, gap: 60, moments: [110], noOther: true },
+  "random latency": { opts: {}, setup: `__db.jitter(7, 100)`, gap: 60, moments: [110], noOther: true, writesFirst: true },   // (random latency: only the pairs that start with a write, to keep the run short)
   "ack before snapshot": { opts: { snapshotLag: 300 }, setup: `__db.slow(".", 50)`, gap: 200, moments: [230, 450] },
 };
 const typeSave = t => `(e => { e.value = ${q(t)}; e.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); return true; })(document.querySelector(".composer textarea"))`;
@@ -55,7 +55,8 @@ const sorted = l => [...l].sort();
   const row = (id, body, w, n) => ({ [`data/users/u1/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
   const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2) };
 
-  const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).map(T => ({ mode, pair, T }))));
+  // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
+const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && !WRITES.includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : [])])));
   const total = jobs.length; let failure = null;
   const worker = async () => {
     const b = await launch(), ev = b.ev; let script;
@@ -63,13 +64,13 @@ const sorted = l => [...l].sort();
     const quiet = async () => { for (let ok = 0; ok < 4; await sleep(50)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
     try {
       for (let job; !failure && (job = jobs.shift());) {
-        const { mode, pair, T } = job, where = `${pair.join(", then ")}; ${mode}; Submit at ${T} ms`;
+        const { mode, pair, T, single } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}; Submit at ${T} ms`;
         try {
           if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-          script = await fx.install(b, { ...MODES[mode].opts, seed }); await b.open(page, 1366);
-          await fx.until(b, `document.querySelectorAll(".cmt.draft").length === 2`, "the two drafts");
+          script = await fx.install(b, { ...MODES[mode].opts, seed: single ? { [`data/users/u1/drafts/d1`]: seed[`data/users/u1/drafts/d1`] } : seed }); await b.open(page, 1366);
+          await fx.until(b, `document.querySelectorAll(".cmt.draft").length === ${single ? 1 : 2}`, "the drafts");
           await quiet(); await ev(MODES[mode].setup);
-          let model = { bodies: ["keep", "other"], touched: "keep", before: null }, frozen = null, shown = null;
+          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null }, frozen = null, shown = null;
           const attempt = async () => {
             const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), click: s.disabled || s.click() }))(document.getElementById("submit"))`);
             if (r.en && !frozen) { frozen = [...model.bodies]; shown = r.shown; }
