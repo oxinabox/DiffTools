@@ -102,7 +102,7 @@ class Contract(unittest.TestCase):
         for path in THEMES:
             text = path.read_text()
             self.assertLessEqual(len(text.encode()), 10 * 1024, f"{path.name} is over 10 KB")
-            self.assertNotRegex(text, r"(?i)url\(\s*(?![\"']?(?:data:|#))|@import|https?://|</style", path.name)
+            self.assertNotRegex(text, r"(?i)url\(\s*(?![\"']?(?:data:|#))|image-set\(|\bsrc\(|\bimage\(|cross-fade\(|@import|https?://|</style", path.name)
             self.check_scoped(path, blocks(text))
 
     def check_scoped(self, path, rules):
@@ -138,6 +138,13 @@ class Readable(unittest.TestCase):
             ring, halo = COLOUR.fullmatch(t["--focus"]).groups(), COLOUR.fullmatch(t["--focus-halo"]).groups()
             for scheme in (0, 1):
                 self.assertGreaterEqual(ratio(ring[scheme], halo[scheme]), 3, f"{path.name} scheme {scheme}: --focus and --focus-halo")
+
+    def test_a_book_shadow_is_never_plain_none(self):
+        # diagram.css puts the focus halo after these in a shadow list, and `none, 0 0 0 6px x` is invalid: the whole shadow, halo included, would be dropped.
+        for path in THEMES:
+            t = root_tokens(path)
+            for name in ("--book-shadow", "--book-hover-shadow", "--book-sel-shadow"):
+                self.assertNotEqual(t[name].strip(), "none", f"{path.name}: {name} must not be `none` (write `0 0 #0000`)")
 
     def test_added_and_removed_lines_differ_in_lightness_by_at_least_8_in_both_schemes(self):
         for path in THEMES:
