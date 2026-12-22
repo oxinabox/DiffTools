@@ -34,9 +34,7 @@
 [data-theme="brightflow"] section.node>header h2{text-decoration:none}
 /* The shelf is a grassy bank of bushes under the diagram. */
 [data-theme="brightflow"] .shelf::after{content:"";display:block;height:26px;margin:12px -6px 0;background:radial-gradient(circle at 22px 28px,#4fd37a 0 21px,#0000 22px) 0 0/44px 26px repeat-x,radial-gradient(circle at 44px 30px,#2fb862 0 20px,#0000 21px) 0 4px/44px 26px repeat-x}
-/* The book's screen-reader label sits inside the blob, not at its clipped corner. */
 [data-theme="brightflow"] .row button{height:22px;line-height:1}
-[data-theme="brightflow"] .book .sr{left:20px;top:14px}
 /* Books are blobs with a gloss; the chosen one wears a red ring. */
 [data-theme="brightflow"] .book.pending{border-radius:var(--book-radius)}
 /* The node: a sky band with a scalloped edge, its id a candy pill. */

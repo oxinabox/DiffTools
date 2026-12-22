@@ -38,8 +38,6 @@
 [data-theme="chickens"] .edge{stroke-width:3;stroke-dasharray:.1 10;stroke-linecap:round}
 [data-theme="chickens"] .base rect{rx:22px;stroke-width:3}
 [data-theme="chickens"] .plank{rx:3px}
-/* The screen-reader span sits at the book's padding-box corner; a round corner makes themes.js sample the panel behind it. */
-[data-theme="chickens"] .book .sr{left:24px;top:24px}
 [data-theme="chickens"] .book.idle{border:3px dashed var(--book-ink)}
 /* The node is an eggshell frame round a barn-red band with a rope edge, and a hen on it. */
 [data-theme="chickens"] section.node>header{position:relative;padding-right:100px;border-radius:6px 6px 0 0}
