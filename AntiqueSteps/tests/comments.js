@@ -406,6 +406,21 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await click(".composer .save"); await until(`!document.querySelector(".composer")`, "saved again"); await sleep(200);
     assert.deepEqual((await draftsOf()).map(d => d.body), ["Once."], "the second Save wrote the same draft, not another");
 
+    // ---- a slow save does not pull the reader back: the page does not scroll when the answer comes, and focus the reader moved elsewhere stays there
+    for (const moveFocus of [false, true]) {
+      await fresh({}, 900); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+      await ev(`__db.slow("^data/", 700)`);
+      const rid2 = await rowId("a", 0);
+      await click(`#${rid2} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Slow one.");
+      await click(".composer .save");
+      if (moveFocus) await ev(`document.getElementById("theme").focus()`);
+      await ev(`window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
+      const y0 = await ev(`scrollY`); assert.ok(y0 > 500, "the page is long enough to scroll: " + y0);
+      await until(`!document.querySelector(".composer")`, "the slow save lands", 3000); await sleep(150);
+      assert.ok(Math.abs(await ev(`scrollY`) - y0) < 400, "the page did not jump to the row when the save's answer arrived (only its own shrinking: the composer closes)");
+      assert.equal(await ev(`document.activeElement === document.getElementById("theme")`), moveFocus, moveFocus ? "focus the reader moved to the picker stays there" : "no focus was moved: it is not taken to another place");
+    }
+
     // ---- a save whose answer was lost, then a Submit, then another text saved from the same open composer: the new text is a new draft, not the submitted one's id
     for (const opts of [{}, { snapshotLag: 500 }]) {   // the submitted rows are seen at once, or only after the Submit is over
     await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
