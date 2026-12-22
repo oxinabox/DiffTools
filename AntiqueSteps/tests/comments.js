@@ -10,13 +10,16 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
 (async () => {
   const b = await launch(); let script;
   const ev = b.ev;
+  // Leaving a page with drafts asks first (beforeunload); once a real key press has been sent, Chromium shows that question, and the test leaves anyway.
+  const dialogs = [];
+  b.on("Page.javascriptDialogOpening", d => { dialogs.push(d.type); b.cmd("Page.handleJavaScriptDialog", { accept: true }); });
   // open the page with a stub made from `opts` (see dbstub.js) as window.claude
   const fresh = async (opts = {}, width = 1366) => {
     if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
     ({ identifier: script } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `${stubSource};window.__db = makeStub(${JSON.stringify(opts)}); window.claude = __db.claude;` }));
     await b.open(page, width);
   };
-  const until = async (expr, what) => { for (let i = 0; i < 60; i++) { if (await ev(`!!(${expr})`)) return; await sleep(50); } throw new Error("timed out waiting for " + what); };
+  const until = async (expr, what, ms = 3000) => { for (let i = 0; i < ms / 50; i++) { if (await ev(`!!(${expr})`)) return; await sleep(50); } throw new Error("timed out waiting for " + what); };
   const click = s => ev(`document.querySelector(${q(s)}).click()`);
   const type = (s, text) => ev(`(e => { e.value = ${q(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })(document.querySelector(${q(s)}))`);
   const docs = prefix => ev(`__db.docs(${q(prefix)})`), log = () => ev(`__db.log.map(w => w.op + " " + w.path)`);
@@ -239,6 +242,16 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await draft("a", 0, "x".repeat(3500) + " " + "y".repeat(300));
     const fit = await ev(`(c => ({ card: c.scrollWidth <= c.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth, inBox: c.getBoundingClientRect().right <= c.closest(".file").getBoundingClientRect().right + 1 }))(document.querySelector(".cmt"))`);
     assert.deepEqual(fit, { card: true, page: true, inBox: true }, "a long comment wraps inside its card");
+    // a composer with text is not replaced by a click on another + or on Edit: that would lose the text
+    const own = await rowId("a", 0), other = await rowId("a", 1);
+    await click(`#${other} button.add`); await until(`document.querySelector(".composer textarea")`, "a composer to keep");
+    await type(".composer textarea", "do not lose me");
+    await click(`#${own} button.add`);
+    assert.equal(await ev(`document.querySelector(".composer textarea").value`), "do not lose me");
+    assert.equal(await ev(`document.getElementById(${q(other)}).nextElementSibling.classList.contains("composer")`), true, "it stays under its own line");
+    await click(".cmt.draft .edit");
+    assert.equal(await ev(`document.querySelector(".composer textarea").value`), "do not lose me", "Edit does not replace it either");
+    await click(".composer .cancel"); await until(`!document.querySelector(".composer")`, "cancelled");
     await ev(`(s => { s.value = "ocean"; s.dispatchEvent(new Event("change")); })(document.getElementById("theme"))`);
     await draft("d", 0, "In another theme.");
     assert.equal(await ev(`document.querySelectorAll(".cmt.draft").length`), 2, "a comment made while another theme is on");
@@ -260,6 +273,19 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await until(`document.getElementById(${q(crow2)}).nextElementSibling?.classList.contains("cmts")`, "a card under the commit's row");
     assert.ok(Object.values(await docs(DRAFTS)).some(d => d.commit && d.commit === d.tip && d.body === "On a commit."), "a commit's comment records the commit, and its sha as the tip");
 
+    // ---- the + is a real button: reached and pressed from the keyboard alone (real key events, not a scripted click)
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    const key = (k, code, vk) => Promise.all(["keyDown", "keyUp"].map(type => b.cmd("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" && k === "Enter" ? { text: "\r" } : {}) })));
+    await ev(`${ROW("a", 0)}.querySelector("button.add").focus()`);
+    assert.equal(await ev(`document.activeElement === ${ROW("a", 0)}.querySelector("button.add")`), true);
+    await key("Enter", "Enter", 13);
+    await until(`document.querySelector(".composer textarea")`, "Enter on a focused + opens the composer");
+    assert.equal(await ev(`document.activeElement === document.querySelector(".composer textarea")`), true, "and the cursor is in it");
+    await b.cmd("Input.insertText", { text: "typed with the keyboard" });
+    await key("Tab", "Tab", 9); await key("Enter", "Enter", 13);   // Tab to Save draft, Enter presses it
+    await until(`document.querySelector(".cmt.draft")`, "a draft saved from the keyboard");
+    assert.deepEqual((await draftsOf()).map(d => d.body), ["typed with the keyboard"]);
+
     // ---- no db capability: a visible note, no dead + buttons
     await fresh({ noDb: true });
     await until(`document.documentElement.dataset.db === "none"`, "the no-db state");
@@ -268,6 +294,12 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.equal(await ev(`[...document.querySelectorAll("#review .row button.add")].some(x => x.checkVisibility())`), false, "no + button is shown that would do nothing");
     assert.equal(await ev(`document.getElementById("submit").disabled`), true);
     assert.deepEqual(await ev(`__db.log`), []);
+    assert.deepEqual(dialogs, ["beforeunload"], "navigating away from the page with a draft, after a real key press, asked first, once (and the pages with no drafts did not)");
+    // a db that never answers (offline): after the page's 10 s patience it says so, and does not leave dead buttons
+    await fresh({ hang: true });
+    assert.equal(await ev(`document.documentElement.dataset.db`), "wait", "still waiting at first");
+    await until(`document.documentElement.dataset.db === "none"`, "the offline note (10 s)", 14000);
+    assert.match(await ev(`document.getElementById("count").textContent`), /need the database capability/);
   } finally { await b.close(); }
   console.log("comments ok");
 })().catch(e => { console.error("AntiqueSteps comments.js: " + e.message + "\n" + String(e.stack).split("\n").filter(l => /comments\.js:\d+/.test(l)).slice(0, 2).join("\n")); process.exit(1); });
