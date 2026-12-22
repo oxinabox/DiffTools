@@ -158,6 +158,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         }
         // a long title, which wraps and so has a line right under the picker at the widths where the picker is still out of the flow (above 600px)
         await b.ev(`(t => { t.dataset.was = t.textContent; t.textContent = "A long title for a stack that skips several steps and runs on over more than one line of the header"; })(document.getElementById("title"))`);
+        // the select must be tall enough for its own text (a box set too short cuts the descenders of "Signal")
+        const room = await b.ev(`(() => { const s = document.getElementById("theme"), c = getComputedStyle(s), m = document.createElement("span"); m.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:" + c.font; m.textContent = "Mgyj\u00c5\u00c9"; document.body.append(m); const need = m.getBoundingClientRect().height; m.remove(); return s.getBoundingClientRect().height - parseFloat(c.borderTopWidth) - parseFloat(c.borderBottomWidth) - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - need; })()`);
+        if (room < -0.5) fail(where, `the theme picker's select is ${(-room).toFixed(1)}px too short for its text`);
         for (const w of [390, 480, 601, 700, 900]) {
           await size(w); await sleep(200);
           if (await b.ev(pickerOverlap) > 0) fail(where, `the theme picker lies over the header text at ${w}px`);
