@@ -1,9 +1,11 @@
 // Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
-let DB=null,attempt=null,focusNext=false,painted=null,saving=false,skipD=0,skipS=0;
+let DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0;
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const left=()=>unsent(S.drafts,S.subs);
+// Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
+const track=async p=>{set({pending:S.pending+1});try{return await p}finally{set({pending:S.pending-1})}};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
 const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
  {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
@@ -23,8 +25,8 @@ const paintComments=()=>{
  const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?'Comments need the database capability, and this page cannot reach it, so it cannot save comments.':
-  (n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'');
- document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||!!S.compose?.edit;
+  (n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
+ document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
@@ -45,18 +47,18 @@ const paintComments=()=>{
  if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
   form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;
   if(focusNext){form.querySelector('textarea').focus();focusNext=false}}
- if(form)form.querySelector('.save').disabled=!c.body.trim()||!DB||S.busy&&!!c.edit;
+ if(form){form.querySelector('.save').disabled=!c.body.trim()||!DB||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
  out.hidden=!out.children.length;
  need.delete(null);if(need.size)set({open:[...new Set([...S.open,...need])]})};
 // Where the comment really is in the diff now (a composer restored after a republish may carry an old tip and line): its row's line and text, the diff's tip.
 const anchorOf=c=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)),a=r?{tip:ds.dataset.tip,line:r.line,text:r.text}:{tip:c.tip,line:c.line,text:c.text};
  return {...a,key:anchorKey({...a,path:c.path,side:c.side})}};
-const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||!DB||saving||S.busy&&c.edit)return;saving=true;
- try{if(c.edit)await DB.editDraft(c.edit,c.body.trim());
-  else await DB.putDraft(rid(),{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()});
-  set({compose:null,err:''})}catch(e){set({err:'Could not save the draft: '+e.message})}finally{saving=false}};
+const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||!DB||S.saving||S.busy&&c.edit)return;set({saving:true});
+ try{if(c.edit)await track(DB.editDraft(c.edit,c.body.trim()));
+  else await track(DB.putDraft(rid(),{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()}));
+  set({compose:null,err:''})}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
-const submit=async()=>{const ds=left();if(S.busy||!DB||!ds.length||S.compose?.edit)return;
+const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit)return;
  const key=JSON.stringify(ds.map(d=>[d.id,d.body]));if(attempt?.key!==key)attempt={key,id:rid()};
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
@@ -64,7 +66,7 @@ const submit=async()=>{const ds=left();if(S.busy||!DB||!ds.length||S.compose?.ed
  try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
  catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Nothing is submitted and your drafts are kept: press Submit to try again.`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
- await Promise.allSettled(ds.map(d=>DB.dropDraft(d.id)));set({busy:false})};
+ await Promise.allSettled(ds.map(d=>DB.dropDraft(d.id)));set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
@@ -85,8 +87,8 @@ const wireComments=()=>{
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
   else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
-  else if(del)DB?.dropDraft(id).catch(x=>set({err:'Could not delete the draft: '+x.message}));
-  else if(e.target.closest('.composer .cancel'))set({compose:null})});
+  else if(del)track(DB?.dropDraft(id)).catch(x=>set({err:'Could not delete the draft: '+x.message}));
+  else if(e.target.closest('.composer .cancel')){if(!S.saving)set({compose:null})}});
  review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);

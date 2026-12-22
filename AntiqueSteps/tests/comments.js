@@ -325,6 +325,9 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0, "Edit does nothing while a Submit runs");
     assert.match(await text("#err"), /submit is running/);
     await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the submit finished");
+    assert.equal(await text("#err"), "", "the 'a submit is running' message goes away when it has");
+    const wlog = await ev(`__db.log.map(w => w.op + " " + w.path)`), markerAt = wlog.findIndex(w => /^set review\/[^/]+$/.test(w));
+    assert.ok(markerAt > 0 && !wlog.slice(0, markerAt).some(w => w.startsWith("delete ")), "no draft was deleted before the markerAt was written: the Delete during the Submit did nothing: " + wlog.join(" | "));
     assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.body).sort(), ["First wording.", "Other draft."], "both comments were sent as they were; the delete did not remove one");
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "Old text."); await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "editing");
@@ -332,6 +335,21 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.equal(await ev(`document.getElementById("submit").disabled`), true, "Submit waits while a draft is open in Edit");
     assert.match(await text("#count"), /finish the edit first/);
     await click(".composer .cancel"); assert.equal(await ev(`document.getElementById("submit").disabled`), false);
+
+    // a save that takes time: the composer holds still (no typing, no Cancel, no second Save), and Submit waits until the draft has landed
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "Saved before."); await ev(`__db.slow("^data/", 600)`);
+    await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "editing");
+    await type(".composer textarea", "part one"); await click(".composer .save"); await sleep(100);
+    assert.deepEqual(await ev(`[document.querySelector(".composer .cancel").disabled, document.querySelector(".composer textarea").readOnly, document.querySelector(".composer .save").disabled]`), [true, true, true], "while saving: no Cancel, no typing, no second Save");
+    await ev(`document.querySelector(".composer .cancel").click()`);
+    assert.equal(await ev(`document.querySelectorAll(".composer").length`), 1, "a Cancel while saving does nothing");
+    assert.match(await text("#count"), /saving/); assert.equal(await ev(`document.getElementById("submit").disabled`), true);
+    await until(`!document.querySelector(".composer")`, "the save lands", 3000);
+    assert.equal(await ev(`document.querySelector(".cmt.draft p").textContent`), "part one"); assert.equal(await ev(`document.getElementById("submit").disabled`), false, "and then Submit is on again");
+    await draft("d", 0, "Second."); await click(".cmt.draft .del"); await sleep(100);
+    assert.equal(await ev(`document.getElementById("submit").disabled`), true, "a Delete that has not landed also holds Submit");
+    await until(`!document.getElementById("submit").disabled`, "Delete lands", 3000);
 
     // a marker write that takes seconds: the page waits (no second batch, nothing changes under it), and says nothing failed
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");

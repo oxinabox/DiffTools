@@ -3,7 +3,7 @@
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
 # selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js, with comments on the page),
-# the comments (composer, drafts, Submit, anchors, outdated box, tests/comments.js against a stub of the db), hidden lines, pending steps, that
+# the comments (composer, drafts, Submit, anchors, outdated box, tests/comments.js against a stub of the db; tests/sequences.js: Submit sends what was made, with slow writes), hidden lines, pending steps, that
 # book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
@@ -208,6 +208,8 @@ python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
 node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
 # Comments, against a stub of the artifact database: composer, drafts, counter, no-db note (and more as it grows; see the header of tests/comments.js).
 node tests/comments.js "$tmp/index.html"
+# Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
+node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
 left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
 [ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
