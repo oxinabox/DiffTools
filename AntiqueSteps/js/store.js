@@ -5,9 +5,9 @@ const R=D.nodes.filter(n=>!n.pending);
 // ?order=original keeps git's file order in moved-code columns; check.sh uses it to measure what the greedy order saves.
 const ORIGINAL_ORDER=new URLSearchParams(location.search).get('order')==='original';
 // View state: sel = the id of the one shown node (null when every step is pending), open = ids of the open commits (of any node), theme = the id of the page's theme, scheme = system | light | dark (the toggle beside the picker),
-// compose = the open comment composer ({node, commit, tip, path, side, line, text, body, edit}) or null, drafts and subs = the db's drafts and submitted comments, db = 'wait', 'ok' or 'none', busy = a Submit is running, err = the last problem to show. Only set() writes it; it then
+// compose = the open comment composer ({node, commit, tip, path, side, line, text, body, edit}) or null, drafts and subs = the db's drafts and submitted comments, db = 'wait', 'ok' or 'none', busy = a Submit is running, skipped = how many db rows of the wrong shape were not shown (the db's, so a save cannot clear it), err = the last problem to show. Only set() writes it; it then
 // calls every on() listener, which mirrors S into the page. snapshot() is what the viewer keeps across a republish.
-const S={sel:null,open:[],theme:D.theme,scheme:'system',compose:null,drafts:[],subs:[],db:'wait',busy:false,err:''},listeners=[];
+const S={sel:null,open:[],theme:D.theme,scheme:'system',compose:null,drafts:[],subs:[],db:'wait',busy:false,err:'',skipped:0},listeners=[];
 const set=patch=>{Object.assign(S,patch);listeners.forEach(f=>f())};
 const on=f=>listeners.push(f);
 const snapshot=()=>({sel:S.sel,open:[...S.open],theme:S.theme,scheme:S.scheme,compose:S.compose});

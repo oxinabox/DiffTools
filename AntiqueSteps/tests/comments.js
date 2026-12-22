@@ -309,11 +309,12 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.equal(await ev(`[...document.querySelectorAll(".cmt .who")].filter(w => w.textContent.includes(__BIG)).length`), 1, "and an author");
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .quote")].filter(q => q.textContent === __BIG).length`), 2, "and the quoted line (of the text row and of the hostile draft)");
     assert.equal(await ev(`[...document.querySelectorAll(".cmt")].some(c => c.dataset.id === __BIGID)`), true, "a hostile doc id is kept as text in an attribute");
-    assert.match(await text("#err"), /3 comment rows .*ignored/, "the three rows of the wrong shape are not shown, and the reader is told");
+    assert.match(await text("#note"), /^3 comment rows .*unexpected shape/, "the three rows of the wrong shape are not shown, and the reader is told");
     await click(".cmt.draft .edit"); await until(`document.querySelector(".composer")`, "the hostile draft opens to edit", 20000);
     assert.equal(await ev(`document.querySelectorAll(".composer img,.composer svg,.composer script").length`), 0);
     assert.equal(await ev(`document.querySelector(".composer .where").textContent.includes(__BIG)`), true);
     assert.equal(await ev(`window.__pwn`), undefined); await click(".composer .cancel");
+    await draft("d", 0, "A save later."); assert.match(await text("#note"), /^3 comment rows/, "a successful save does not wipe the note");
 
     // ---- Edit, Delete and Submit do not race: nothing changes under a running Submit, and a draft being edited is not sent as it was
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -386,17 +387,24 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
 
     // ---- 45 submitted batches already there: every one of them is shown (the oldest too), and a new submit adds to them
     const many = {}; for (let i = 1; i <= 45; i++) { many["review/old" + i] = { status: "submitted", count: 1, at: i }; many[`review/old${i}/comments/r`] = { node: "A1", commit: null, tip: "t", path: "gone.py", side: "new", line: i, text: "line " + i, key: "k", body: "old batch " + i, batch: "old" + i, author: "u2", at: i }; }
+    many["review/old1/comments/bad"] = { node: 5 };   // one row of the wrong shape among them
     await fresh({ seed: many }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "all 45 batches' comments", 10000);
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .cmt p")].some(p => p.textContent === "old batch 1")`), true, "the oldest batch is there");
-    assert.equal(await text("#err"), "", "and nothing says some are missing");
-    await draft("a", 0, "The 46th batch."); await click("#submit");
+    assert.equal(await text("#err"), "", "and no error");
+    assert.match(await text("#note"), /^1 comment row /);
+    await draft("a", 0, "The 46th batch."); assert.match(await text("#note"), /^1 comment row /, "a save does not clear the note"); await click("#submit");
     await until(`document.querySelectorAll(".cmt.sent").length === 46`, "the new batch is added to the 45", 6000);
     assert.equal(await ev(`document.querySelector(".cmts .cmt.sent p")?.textContent`), "The 46th batch.");
 
     // ---- a user capability that fails does not turn the drafts private path into the shared one
     await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");
     assert.match(await text("#err"), /user capability failed/); assert.deepEqual(await ev(`__db.log`), []);
+    assert.equal(await ev(`document.querySelectorAll("#review .row button.add").length > 0 && [...document.querySelectorAll("#review .row button.add")].some(x => x.checkVisibility())`), false, "and no + to write with");
+    for (const userId of ["null", "empty", "undef", "reject"]) {   // present, but no usable id: the same
+      await fresh({ userId }); await until(`document.documentElement.dataset.db === "none"`, "comments off for user id " + userId);
+      assert.match(await text("#err"), /^Comments are off: .*(no user id|no id)/, userId); assert.deepEqual(await ev(`__db.log`), [], userId);
+    }
 
     // ---- no db capability: a visible note, no dead + buttons
     await fresh({ noDb: true });
