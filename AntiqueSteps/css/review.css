@@ -44,7 +44,7 @@ section.node>header p{color:#e8d5a6;margin:4px 0 0}
 .file h4 .counts{font-weight:400;color:var(--soft);margin-left:8px}
 .show-gen{margin-left:12px;padding:2px 12px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:600 14px var(--serif);cursor:pointer}
 .tag{font:600 14px var(--serif);background:var(--leather);color:var(--gilt);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
-.ribbon-arrow{fill:none;stroke:var(--soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--soft)}
+.ribbon-arrow{fill:none;stroke:var(--soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--soft)}.ribbon-arrow.behind{stroke-dasharray:1 9}.ribbon-dot{fill:var(--soft)}
 /* A margin note: parchment slip pinned with brass, marked with a bookmark ribbon. */
 .note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px 8px 30px;background:var(--paper);border:1px solid var(--edge);box-shadow:2px 3px 6px #0004;font:16px/1.45 var(--serif);transform:rotate(-.3deg)}
 .note::before{content:"";position:absolute;left:8px;top:-4px;width:12px;height:calc(100% + 12px);background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
