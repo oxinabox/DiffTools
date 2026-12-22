@@ -26,7 +26,7 @@
 /* eggs: a mint, a brown and a cream shell (deeper at dusk), with a sheen and speckles; the base ink is dark brown, light at dusk */
 --book-ink:light-dark(#3a2412,#fff6df);--book-bg-ok:light-dark(#c3e6d3,#245a45);--book-bg-warn:light-dark(#e8a77c,#84402a);--book-bg-idle:light-dark(#fbf1da,#5a4a38);
 --book-deco:radial-gradient(ellipse 22% 16% at 30% 20%,light-dark(#ffffffb0,#ffffff14),#0000),var(--speck);
---book-border:3px solid light-dark(#5a3a1c,#120a05);--book-radius:50%/60% 60% 40% 40%;--book-shadow:inset -8px -10px 14px #00000022,0 4px 0 #0000004d,0 7px 8px #0003;--book-hover-shadow:0 0 0 3px var(--ink-soft),0 4px 0 3px #0000004d;
+--book-border:3px solid light-dark(#5a3a1c,#120a05);--book-radius:50%/60% 60% 40% 40%;--book-shadow:inset -8px -10px 14px #00000022,0 4px 0 #0000004d,0 7px 8px #0003;--book-hover-shadow:inset -8px -10px 14px #00000022,0 0 0 3px var(--ink-soft),0 4px 0 3px #0000004d;
 --book-sel-shadow:0 0 0 3px var(--ink),0 0 0 7px var(--straw),0 0 18px 9px #ffb44a99,0 14px 0 6px #0000004d;
 --stand-top:light-dark(#d2a53a,#a67c1c);--stand-bottom:light-dark(#8a6515,#5a410c);
 --plate-edge:light-dark(#7a5410,#7a5410);--plate-shine:light-dark(#ffe9a0,#ffe9a0);--plate-body:light-dark(#e3b94a,#e3b94a);--plate-ink:light-dark(#3a2412,#3a2412);
@@ -42,9 +42,9 @@
 [data-look="chickens"] .plank{rx:3px}
 /* An egg is narrower than its layout box: edges shift 23px left; a twig stub with its own arrowhead closes the gap. Text is a centred column in the shell. */
 [data-look="chickens"] .book{overflow:visible;width:150px;margin-left:23px;padding:28px 16px 14px;text-align:center;display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start}
-[data-look="chickens"] .book .st,[data-look="chickens"] .book .ttl,[data-look="chickens"] .book .sum{flex:0 0 100%}[data-look="chickens"] .book .id{min-width:0;max-width:90%}[data-look="chickens"] .book .st{-webkit-line-clamp:1}
+[data-look="chickens"] .book .st,[data-look="chickens"] .book .ttl,[data-look="chickens"] .book .sum{flex:0 0 100%;padding:0 3px}[data-look="chickens"] .book .id{min-width:0;max-width:90%}[data-look="chickens"] .book .st{-webkit-line-clamp:1}
 [data-look="chickens"] .book .sr{left:50%;top:70px}[data-look="chickens"] .book.idle{border:var(--book-border)}
-[data-look="chickens"] .book .sum{-webkit-line-clamp:2;line-height:1.2;margin:0 8px;padding:0 3px;box-sizing:border-box;flex-basis:calc(100% - 16px)}
+[data-look="chickens"] .book .sum{-webkit-line-clamp:2;line-height:1.2;margin:0 8px;flex-basis:calc(100% - 16px)}
 /* Hatched: the shell top is split off along a jagged rim and lifted aside, a chick looks out. The animation is for those who allow motion. */
 [data-look="chickens"] .book::before{content:"";position:absolute;left:-49px;right:-26px;top:-19px;bottom:0;background:var(--tw)}
 [data-look="chickens"] button.book.sel::before{z-index:1;background:var(--chick) 23px 0/196px 60px no-repeat,var(--tc) 0 104px/46px 4px no-repeat,linear-gradient(to top right,var(--ink-soft) 50%,#0000 0) 33px 98px/13px 8px no-repeat,linear-gradient(to bottom right,var(--ink-soft) 50%,#0000 0) 33px 106px/13px 8px no-repeat}
