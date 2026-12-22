@@ -162,6 +162,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
         // nothing may stick out of the right side of a step nothing builds on (a twig stub, a rail): the strip just right of such a book looks like the strip above it
+        // shortcut: the example's only leaf is pending, so a chosen leaf is not covered; add a second stack with a selectable leaf when a theme draws on the chosen book's right
         await b.ev(`document.activeElement.blur()`); await tall(1366); await sleep(300);
         const leaves = await b.ev(`(() => { const par = new Set(JSON.parse(document.getElementById("data").textContent).nodes.flatMap(n => n.parents || [])); return [...document.querySelectorAll(".book")].filter(e => !par.has(e.id.slice(5))).map(e => { const r = e.getBoundingClientRect(); return [r.right + 3 + scrollX, r.top + r.height / 2 + scrollY]; }); })()`);
         const strip = `(async (b64, pts) => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode(); const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height; const g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0);
