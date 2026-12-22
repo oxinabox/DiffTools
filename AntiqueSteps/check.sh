@@ -205,6 +205,8 @@ python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
 ! node tests/themes.js "$tmp/index.html" --theme no-such-theme 2>/dev/null || { echo "AntiqueSteps check failed: themes.js accepted an unknown --theme" >&2; exit 1; }
 ! node tests/picker.js "$tmp/themed.html" library Library 2>/dev/null || { echo "AntiqueSteps check failed: picker.js accepted the wrong theme" >&2; exit 1; }
 node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
+# Comments, against a stub of the artifact database: composer, drafts, counter, no-db note (and more as it grows; see the header of tests/comments.js).
+node tests/comments.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
 left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
 [ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
@@ -222,7 +224,7 @@ dom, hot = open(sys.argv[1]).read(), json.loads(html.unescape(re.search(r'<pre i
 def expect(got, want, what):
     if got != want:
         sys.exit(f"AntiqueSteps check failed: {what}: {got} != {want}")
-state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme, "scheme": "system"}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
+state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme, "scheme": "system", "compose": None}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
                                                             "attr": theme, "picked": theme}
 expect(re.findall(r'<section [^>]*id="(node-[\w-]+)"', dom), ["node-B1"], "--node B1 builds only B1 into the page")
 expect(re.findall(r'id="(book-[\w-]+)"[^>]*aria-pressed="true"', dom), ["book-B1"], "--node B1 presses only B1's book")

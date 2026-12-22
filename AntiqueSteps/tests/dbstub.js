@@ -2,11 +2,11 @@
 // reached from here, so every test of the page's comments runs against this, written from the shapes in .village/artifact-notes.md:
 //   db.collection(path).doc(id) / .add(data) / .onSnapshot(fn, err)   db.doc(path).set(data) / .update(patch) / .delete() / .get()
 // A snapshot is {docs: [{id, data()}]} of the direct children of the collection, delivered asynchronously, once at once and again after any write under it.
-// makeStub({uid, seed, hot, noDb, hang}) -> {claude, log, docs(prefix), put(path, data), failWrite(n)}
-//   uid: the `user` capability's id (null: no `user` capability); seed: {path: data} to start with; hot: the viewer's hot reload (snapshot/ready) is present;
+// makeStub({uid, seed, hot, hotData, noDb, hang}) -> {claude, log, docs(prefix), put(path, data), failWrite(n)}
+//   uid: the `user` capability's id (null: no `user` capability); seed: {path: data} to start with; hot: the viewer's hot reload (snapshot/ready) is present, and hotData is the state it hands back to ready();
 //   noDb: claude.use("db") gives null (not declared, or signed out); hang: claude.use("db") never answers (offline).
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
-function makeStub({ uid = "u1", seed = {}, hot = false, noDb = false, hang = false } = {}) {
+function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
   let failing = 0;
   const childOf = (coll, p) => p.startsWith(coll + "/") && !p.slice(coll.length + 1).includes("/");
@@ -29,7 +29,7 @@ function makeStub({ uid = "u1", seed = {}, hot = false, noDb = false, hang = fal
   let added = 0;
   const db = { collection, doc };
   const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? Promise.resolve(uid ? { id: async () => uid } : null) : Promise.resolve(null) };
-  if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; } };
+  if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; f(hotData ?? {}); } };
   const stub = { claude, log, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; },
     docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };
   return stub;

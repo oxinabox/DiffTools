@@ -1,5 +1,7 @@
 // Test helper, loaded into the built page before probe.js, tiny.js and under.js: measureBoxes() lists every visible file box with its
 // position, its preferred width (--w, flex-basis, ch in px) and whether its code area scrolls.
+// These pages have no database, so the page hides its + buttons (a dead button is not shown); the layout checks measure them anyway.
+document.head.append(Object.assign(document.createElement("style"), { textContent: 'html[data-db="none"] .row button.add { display: inline-block !important }' }));
 const measureBoxes = () => {
   const css = e => getComputedStyle(e), within = (r, f) => r.left >= f.left - 2 && r.right <= f.right + 2;
   return [...document.querySelectorAll(".code")].filter(c => c.offsetParent).map(c => {
@@ -13,8 +15,8 @@ const measureBoxes = () => {
       scrolls: c.scrollWidth > c.clientWidth, overflow: css(c).overflowX, inFile: within(box, f),
       full: rows.every(r => r.offsetWidth === c.scrollWidth), gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right,
       longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)),
-      // each line's text, hunk labels included, fits its cell, and the + button sits right of the cell
-      clear: rows.every(r => { const p = r.querySelector("pre"); return p.scrollWidth <= p.clientWidth && r.querySelector("button").getBoundingClientRect().left >= p.getBoundingClientRect().right - .5; }),
+      // each line's text, hunk labels included, fits its cell, and the + button (a hunk header has none) sits right of the cell
+      clear: rows.every(r => { const p = r.querySelector("pre"); const bt = r.querySelector("button"); return p.scrollWidth <= p.clientWidth && (!bt || bt.getBoundingClientRect().left >= p.getBoundingClientRect().right - .5); }),
       // a note or a move tag is inside its box, not past its edge
       notesIn: [...c.querySelectorAll(".note, .tag")].filter(x => x.offsetParent).every(x => within(x.getBoundingClientRect(), f)) };
   });

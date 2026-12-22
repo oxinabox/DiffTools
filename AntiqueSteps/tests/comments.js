@@ -1,0 +1,273 @@
+// The page's comments against an in-memory stand-in for the artifact database (tests/dbstub.js): node comments.js PAGE.html [--shots DIR]
+// PAGE.html is a built example page. Each scenario opens it fresh with a stub (`claude.use("db")`) holding what the scenario needs, drives the page
+// with clicks and typing, and asserts on the page and on the stub's docs and write log. The real db service is not reached from here.
+// Exits 1, saying which check failed.
+const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
+const [page] = process.argv.slice(2), stubSource = fs.readFileSync(path.join(__dirname, "dbstub.js"), "utf8");
+if (!page) { console.error("usage: comments.js PAGE.html"); process.exit(2); }
+const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeout(r, ms)), q = s => JSON.stringify(s);
+
+(async () => {
+  const b = await launch(); let script;
+  const ev = b.ev;
+  // open the page with a stub made from `opts` (see dbstub.js) as window.claude
+  const fresh = async (opts = {}, width = 1366) => {
+    if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+    ({ identifier: script } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `${stubSource};window.__db = makeStub(${JSON.stringify(opts)}); window.claude = __db.claude;` }));
+    await b.open(page, width);
+  };
+  const until = async (expr, what) => { for (let i = 0; i < 60; i++) { if (await ev(`!!(${expr})`)) return; await sleep(50); } throw new Error("timed out waiting for " + what); };
+  const click = s => ev(`document.querySelector(${q(s)}).click()`);
+  const type = (s, text) => ev(`(e => { e.value = ${q(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })(document.querySelector(${q(s)}))`);
+  const docs = prefix => ev(`__db.docs(${q(prefix)})`), log = () => ev(`__db.log.map(w => w.op + " " + w.path)`);
+  // the n-th added line of A1's whole diff (a row with a + button), its id, and what sits right after it
+  const ROW = (k = "a", n = 0) => `document.querySelectorAll("#A1-all .row.${k}")[${n}]`;
+  const rowId = (k, n) => ev(`${ROW(k, n)}.id`), after = id => `document.getElementById(${q(id)}).nextElementSibling`;
+  const draftsOf = async () => Object.values(await docs(DRAFTS));
+  const draft = (k, n, text) => fx.comment(b, k, n, text);
+  const text = (sel) => ev(`document.querySelector(${q(sel)}).textContent`);
+
+  try {
+    // ---- the composer: our own + on each row, the shell's gone
+    await fresh();
+    await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    assert.deepEqual(await ev(`__db.log`), [], "opening the page writes nothing");
+    const bad = await ev(`[...document.querySelectorAll("#review .row")].filter(r => r.classList.contains("h") ? r.querySelector("button") : !(r.querySelector("button.add") && /^Comment on (added|removed|unchanged) line \\d+ of \\S+$/.test(r.querySelector("button.add").getAttribute("aria-label")))).length`);
+    assert.equal(bad, 0, "every code row has a + button whose label names the line, and a hunk header has none");
+    assert.equal(await ev(`typeof document.querySelector("#review .row button.add").click`), "function");
+    assert.equal(await ev(`document.querySelector("#review .row button.add").tagName`), "BUTTON", "the + is a real button, so Tab and Enter work");
+    assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0);
+
+    const id1 = await rowId("a", 0);
+    await click(`#${id1} button.add`);
+    await until(`${after(id1)}?.classList.contains("composer")`, "a composer under the row");
+    assert.equal(await ev(`document.querySelectorAll(".composer").length`), 1, "one composer");
+    assert.equal(await ev(`document.querySelector(".composer .save").disabled`), true, "empty text cannot be saved");
+    await type(".composer textarea", "   \n ");
+    assert.equal(await ev(`document.querySelector(".composer .save").disabled`), true, "blanks cannot be saved either");
+    await type(".composer textarea", "text that is thrown away");
+    await click(".composer .cancel");
+    await until(`!document.querySelector(".composer")`, "Cancel closes the composer");
+    assert.deepEqual(await log(), [], "Cancel leaves nothing in the db");
+    assert.equal(await ev(`document.querySelectorAll(".cmt").length`), 0, "and no badge on the row");
+
+    await click(`#${id1} button.add`);
+    await until(`document.querySelector(".composer textarea")`, "composer");
+    assert.equal(await ev(`document.activeElement === document.querySelector(".composer textarea")`), true, "the composer takes focus");
+    await type(".composer textarea", "Why not use the feed here?");
+    assert.equal(await ev(`document.querySelector(".composer .save").disabled`), false);
+    await click(".composer .save");
+    await until(`${after(id1)}?.classList.contains("cmts")`, "a draft badge appears on that row");
+    assert.equal(await ev(`${after(id1)}.querySelector(".badge").textContent`), "Draft");
+    assert.match(await ev(`${after(id1)}.textContent`), /Why not use the feed here\?/);
+    assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0, "saving closes the composer");
+    let ds = await draftsOf();
+    assert.equal(ds.length, 1, "one draft doc");
+    assert.deepEqual(Object.keys(await docs("")).map(p => p.replace(/[^/]+$/, "")), [DRAFTS], "drafts live under data/users/<id>/drafts, nowhere else");
+    assert.equal(ds[0].body, "Why not use the feed here?");
+    assert.equal(ds[0].node, "A1"); assert.equal(ds[0].side, "new"); assert.equal(ds[0].author, "u1"); assert.equal(ds[0].commit, null);
+    assert.equal(ds[0].text, await ev(`${ROW("a", 0)}.querySelector("pre").textContent`), "the draft quotes the line's text");
+    assert.equal(ds[0].line, await ev(`+${ROW("a", 0)}.dataset.line`));
+
+    // ---- edit and delete, before Submit: the only way to change a comment
+    await click(`#${id1} + .cmts .edit`);
+    await until(`document.querySelector(".composer textarea")`, "the composer opens to edit");
+    assert.equal(await ev(`document.querySelector(".composer textarea").value`), "Why not use the feed here?", "editing starts from the draft's text");
+    assert.equal(await ev(`document.querySelectorAll(".cmt").length`), 0, "the draft being edited is not shown twice");
+    await type(".composer textarea", "Why not the feed?");
+    await click(".composer .save");
+    await until(`/Why not the feed\\?/.test(${after(id1)}?.textContent)`, "the edited text");
+    ds = await draftsOf();
+    assert.deepEqual(ds.map(d => d.body), ["Why not the feed?"], "an edit changes the one doc, it adds none");
+    assert.deepEqual(await log(), [`set ${Object.keys(await docs(DRAFTS))[0]}`, `update ${Object.keys(await docs(DRAFTS))[0]}`]);
+    // a second draft on another line, then delete the first
+    const id2 = await rowId("d", 0);
+    await click(`#${id2} button.add`); await until(`document.querySelector(".composer textarea")`, "composer 2");
+    await type(".composer textarea", "Removed, but why?"); await click(".composer .save");
+    await until(`document.querySelectorAll(".cmt.draft").length === 2`, "two drafts");
+    assert.deepEqual((await draftsOf()).map(d => [d.side, d.body]).sort(), [["new", "Why not the feed?"], ["old", "Removed, but why?"]], "a comment on a removed line is on the old side");
+    await click(`#${id2} + .cmts .del`);   // the second draft, so a delete that took the first would show
+    await until(`document.querySelectorAll(".cmt.draft").length === 1`, "one draft after the delete");
+    assert.deepEqual((await draftsOf()).map(d => d.body), ["Why not the feed?"], "the delete removed exactly that doc");
+    assert.equal(await ev(`document.getElementById(${q(id2)}).nextElementSibling?.classList.contains("cmts") === true`), false);
+
+    // ---- the counter and the guard against leaving with drafts
+    assert.equal(await ev(`document.getElementById("count").textContent`), "1 draft, not submitted");
+    const leave = () => ev(`(e => { dispatchEvent(e); return e.defaultPrevented; })(new Event("beforeunload", { cancelable: true }))`);
+    assert.equal(await leave(), true, "leaving with a draft is warned about");
+    await click(`#${id2} button.add`); await until(`document.querySelector(".composer textarea")`, "composer 3");
+    await type(".composer textarea", "Third"); await click(".composer .save");
+    await until(`document.querySelectorAll(".cmt.draft").length === 2`, "two drafts again");
+    assert.equal(await ev(`document.getElementById("count").textContent`), "2 drafts, not submitted");
+    assert.equal(await leave(), true);
+    for (const d of Object.keys(await docs(DRAFTS))) await ev(`__db.claude.use("db").then(db => db.doc(${q(d)}).delete())`);
+    await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the counter at zero");
+    assert.equal(await leave(), false, "with no drafts leaving is not warned about");
+
+    // ---- Submit: the shared rows first, the marker last; a failure midway leaves no marker and keeps the drafts; a retry makes no duplicate rows
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    assert.equal(await ev(`document.getElementById("submit").disabled`), true, "Submit is disabled at 0 drafts");
+    await draft("a", 0, "First, on an added line."); await draft("d", 0, "Second, on a removed line.");
+    assert.equal(await ev(`document.getElementById("submit").disabled`), false);
+    const keysOf = async prefix => Object.keys(await docs(prefix)).sort();
+    const rowIds = await Promise.all([ev(`${ROW("a", 0)}.id`), ev(`${ROW("d", 0)}.id`)]);
+    ;(await ev(`__db.failWrite(2)`));
+    await click("#submit");
+    await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "a visible error");
+    assert.equal(await ev(`document.getElementById("err").getAttribute("role")`), "alert");
+    assert.equal((await keysOf("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 0, "no marker after a failure midway: nothing is submitted");
+    assert.equal((await draftsOf()).length, 2, "the drafts are all kept");
+    assert.equal(await ev(`document.getElementById("count").textContent`), "2 drafts, not submitted");
+    assert.equal(await ev(`document.getElementById("submit").disabled`), false, "Submit stays usable");
+    assert.equal(await ev(`document.querySelectorAll(".cmt.draft").length`), 2);
+    const before = (await log()).length;
+    // a double click: the second click finds Submit busy
+    await ev(`(b => { b.click(); b.click(); })(document.getElementById("submit"))`);
+    await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the batch submitted");
+    const run = (await log()).slice(before), marker = run.findIndex(w => /^set review\/[^/]+$/.test(w));
+    assert.equal(run.filter(w => /^set review\/[^/]+$/.test(w)).length, 1, "one marker even after a double click: " + run);
+    assert.ok(marker > 0 && run.slice(0, marker).every(w => /^set review\/[^/]+\/comments\//.test(w)), "every shared row is written before the marker: " + run);
+    assert.ok(run.slice(marker + 1).every(w => w.startsWith("delete data/users/u1/drafts/")) && run.slice(marker + 1).length === 2, "the drafts are deleted only after the marker: " + run);
+    const all = await docs("review/"), rows = Object.entries(all).filter(([k]) => k.includes("/comments/")), markers = Object.entries(all).filter(([k]) => !k.includes("/comments/"));
+    assert.equal(rows.length, 2, "two shared rows, no duplicates from the retry"); assert.equal(markers.length, 1);
+    assert.deepEqual([markers[0][1].status, markers[0][1].count, markers[0][1].author], ["submitted", 2, "u1"]);
+    assert.ok(rows.every(([k, d]) => k.startsWith(markers[0][0] + "/comments/") && d.batch === markers[0][0].slice(7) && d.author === "u1" && !("status" in d)), "rows sit under the marker's batch and carry the author");
+    assert.deepEqual(await draftsOf(), [], "submitted drafts leave the drafts path");
+    assert.equal(await ev(`document.querySelectorAll(".cmt.draft").length`), 0);
+    assert.equal(await ev(`document.querySelectorAll(".cmt.sent").length`), 2, "they show as submitted");
+    assert.equal(await ev(`document.querySelectorAll(".cmt.sent .edit, .cmt.sent .del").length`), 0, "a submitted comment is read-only");
+    for (const id of rowIds) assert.equal(await ev(`document.getElementById(${q(id)}).nextElementSibling.querySelector(".cmt.sent .badge").textContent`), "Submitted", "in place, under its own line");
+    assert.equal(await ev(`document.getElementById("submit").disabled`), true);
+
+    // a draft whose delete fails after the marker went in is not shown twice or counted: its submitted row has its id
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "One."); await draft("d", 0, "Two.");
+    await ev(`__db.failWrite(4)`);   // rows 1, 2, marker 3, then the first delete
+    await click("#submit");
+    await until(`document.querySelectorAll(".cmt.sent").length === 2`, "both submitted");
+    assert.equal((await draftsOf()).length, 1, "the draft whose delete failed is still in the db");
+    assert.equal(await ev(`document.querySelectorAll(".cmt.draft").length`), 0, "but not shown as a draft");
+    assert.equal(await ev(`document.getElementById("count").textContent`), "No drafts, nothing to submit");
+
+    // ---- author: two people's submitted comments both show, labelled; a half-written batch is not shown
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    const put = (batch, id, author, row, extra = {}) => ev(`(r => __db.put("review/${batch}/comments/${id}", { node: "A1", commit: null, tip: "t", path: r.dataset.path, side: r.dataset.side, line: +r.dataset.line, text: r.querySelector("pre").textContent, key: "k", body: "by ${author}", batch: "${batch}", author: ${q(author)}, at: ${id.length}, ...${q(extra)} }))(${ROW(...(extra.which ?? ["a", 0]))})`);
+    await put("b1", "x1", "u1", 0); await put("b1", "x2", "u2", 0, { which: ["a", 1] }); await put("b1", "x3", "u2", 0, { which: ["d", 0] });
+    await put("b2", "y1", "u2", 0);   // rows of a batch with no marker yet
+    await ev(`__db.put("review/b1", { status: "submitted", count: 3, author: "u2", at: 1, tips: {} })`);
+    await until(`document.querySelectorAll(".cmt.sent").length === 3`, "the submitted batch's comments");
+    assert.deepEqual(await ev(`[...document.querySelectorAll(".cmt.sent")].map(c => c.querySelector(".who").textContent.replace("Submitted", "") + ": " + c.querySelector("p").textContent).sort()`), ["u2: by u2", "u2: by u2", "you: by u1"], "labelled: your own as 'you', the other's by id");
+    assert.equal(await ev(`document.querySelectorAll(".cmt").length`), 3, "the batch without a marker is not shown");
+    await ev(`__db.put("review/b2", { status: "submitted", count: 1, author: "u2", at: 2, tips: {} })`);
+    await until(`document.querySelectorAll(".cmt.sent").length === 4`, "the marker commits the second batch");
+
+    // no `user` capability: records carry author null; drafts go to the shared drafts path, and the card says "reviewer"
+    await fresh({ uid: null }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "Anonymous.");
+    assert.deepEqual(Object.values(await docs("drafts/")).map(d => d.author), [null]);
+    assert.match(await ev(`document.querySelector(".cmt .who").textContent`), /reviewer/);
+    await click("#submit"); await until(`document.querySelector(".cmt.sent")`, "submitted without a user");
+    assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.author), [null]);
+
+
+    // ---- anchors: a republish changed the tips; a comment whose line text is still in its file moves with it, one whose line is gone is outdated, never dropped
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    // rows of A1's whole diff by what they say: a unique line of a file on one side (so "moved" means something), a removed one, and one hidden in a gap
+    const pick = await ev(`(() => { const all = [...document.querySelectorAll("#A1-all .row[data-line]")], t = r => r.querySelector("pre").textContent, same = r => all.filter(x => x.dataset.path === r.dataset.path && x.dataset.side === r.dataset.side && t(x) === t(r)).length;
+      const ok = r => t(r).trim().length > 8 && same(r) === 1, add = all.filter(r => r.classList.contains("a") && ok(r)), del = all.find(r => r.classList.contains("d") && ok(r)), gap = all.find(r => r.closest(".gaprows[hidden]") && ok(r));
+      return { moved: add[0].id, two: add[1].id, del: del.id, gap: gap.id, path: add[0].dataset.path }; })()`);
+    const mk = (id, who, extra = {}) => ev(`(r => __db.put("review/bx/comments/${id}", { node: "A1", commit: null, tip: "old-tip", path: r.dataset.path, side: r.dataset.side, line: +r.dataset.line, text: r.querySelector("pre").textContent, key: "k", body: ${q("body " + id)}, batch: "bx", author: "u2", at: ${id.length} + ${Object.keys(extra).length}, ...${q(extra)} }))(document.getElementById(${q(who)}))`);
+    await mk("moved", pick.moved, { line: 900 });   // the line number is long out of date: the text is found where it now is
+    await mk("two1", pick.two); await mk("two2", pick.two);   // two comments on one line
+    await mk("olddel", pick.del);   // on a removed line, so the old side
+    await mk("hidden", pick.gap);   // on an unchanged line inside a gap that is folded
+    const edited = await ev(`document.getElementById(${q(pick.two)}).querySelector("pre").textContent`);
+    await mk("edited", pick.two, { text: edited + " (as it used to be)" });
+    await mk("nofile", pick.two, { path: "no/such/file.py", text: "def gone(): pass" });
+    await mk("wrongside", pick.two, { side: "old" });   // the text is in the file, but on the other side
+    await ev(`__db.put("review/bx", { status: "submitted", count: 8, author: "u2", at: 1, tips: { A1: "old-tip" } })`);
+    await until(`document.querySelectorAll(".cmt").length === 8`, "all eight comments shown somewhere");
+    const under = id => ev(`[...(document.getElementById(${q(id)}).nextElementSibling?.classList.contains("cmts") ? document.getElementById(${q(id)}).nextElementSibling.querySelectorAll(".cmt p") : [])].map(p => p.textContent)`);
+    assert.deepEqual(await under(pick.moved), ["body moved"], "a comment on a moved line re-anchors to where its text now is");
+    assert.deepEqual((await under(pick.two)).sort(), ["body two1", "body two2"], "two comments on one line share it; an edited, a wrong-side and a deleted-file comment do not land here");
+    assert.deepEqual(await under(pick.del), ["body olddel"], "a comment on a removed line stays on the old side");
+    assert.deepEqual(await under(pick.gap), ["body hidden"]);
+    assert.equal(await ev(`document.getElementById(${q(pick.gap)}).checkVisibility()`), true, "a comment inside a folded gap opens the gap");
+    assert.equal(await ev(`document.getElementById("outdated").hidden`), false);
+    assert.equal(await text("#outdated h3"), "Outdated comments");
+    const lost = await ev(`[...document.querySelectorAll("#outdated .cmt")].map(c => [c.querySelector("p").textContent, c.querySelector("blockquote code:first-child").textContent, c.querySelector(".quote").textContent])`);
+    assert.deepEqual(lost.map(l => l[0]).sort(), ["body edited", "body nofile", "body wrongside"], "exactly the three whose line is gone are outdated");
+    assert.deepEqual(lost.find(l => l[0] === "body edited").slice(1), [`${await ev(`document.getElementById(${q(pick.two)}).dataset.path`)}:${await ev(`+document.getElementById(${q(pick.two)}).dataset.line`)} (new)`, edited + " (as it used to be)"], "the box quotes the original line and where it was");
+    assert.deepEqual(lost.find(l => l[0] === "body nofile").slice(1), ["no/such/file.py:" + await ev(`+document.getElementById(${q(pick.two)}).dataset.line`) + " (new)", "def gone(): pass"]);
+    // a comment on a commit's diff stays with that commit; one of a commit that is gone from the branch is outdated, not dropped
+    const sha = await ev(`JSON.parse(document.getElementById("data").textContent).nodes.find(n => n.id === "A1").commits[0].sha`);
+    const crow = await ev(`document.querySelector('.diffset[data-commit="${sha}"] .row[data-side="new"]').id`);
+    await ev(`(r => __db.put("review/bx/comments/oncommit", { node: "A1", commit: ${q(sha)}, tip: ${q(sha)}, path: r.dataset.path, side: "new", line: +r.dataset.line, text: r.querySelector("pre").textContent, key: "k", body: "on a commit", batch: "bx", author: "u2", at: 50 }))(document.getElementById(${q(crow)}))`);
+    await ev(`__db.put("review/bx/comments/gonecommit", { node: "A1", commit: "deadbeefdead", tip: "deadbeefdead", path: "x.py", side: "new", line: 1, text: "x", key: "k", body: "on a rebased-away commit", batch: "bx", author: "u2", at: 51 })`);
+    await until(`document.querySelectorAll(".cmt").length === 10`, "the two commit comments");
+    assert.equal(await ev(`document.getElementById(${q(crow)}).nextElementSibling.querySelector("p")?.textContent`), "on a commit");
+    assert.ok((await ev(`[...document.querySelectorAll("#outdated .cmt p")].map(p => p.textContent)`)).includes("on a rebased-away commit"));
+    // another node shown: this node's comments are not in the page, and come back with it
+    await click("#book-A2"); await until(`document.querySelector("section.node").id === "node-A2"`, "A2 shown");
+    assert.equal(await ev(`document.querySelectorAll(".cmt").length`), 0); assert.equal(await ev(`document.getElementById("outdated").hidden`), true);
+    await click("#book-A1"); await until(`document.querySelectorAll(".cmt").length === 10`, "A1's comments are back");
+
+    // ---- the hot snapshot: composer text typed and not saved survives a republish; drafts come from the db, not the snapshot
+    const seedDraft = { "data/users/u1/drafts/kept": { node: "A1", commit: null, tip: "t", path: pick.path, side: "new", line: 1, text: "x", key: "k", body: "from the db", author: "u1", at: 1 } };
+    await fresh({ hot: true, seed: seedDraft }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    const row0 = await rowId("a", 3);
+    await click(`#${row0} button.add`); await until(`document.querySelector(".composer textarea")`, "composer");
+    await type(".composer textarea", "typed, not saved");
+    const snap = await ev(`__db.snap()`);
+    assert.equal(snap.compose.body, "typed, not saved"); assert.equal(snap.compose.node, "A1");
+    assert.deepEqual(Object.keys(snap).sort(), ["compose", "open", "sel", "theme"], "the snapshot has the composer and no drafts: those come from the db");
+    assert.deepEqual(await log(), [], "typing writes nothing");
+    await fresh({ hot: true, seed: seedDraft, hotData: snap });   // the republish: a new page, handed the saved state
+    await until(`document.querySelector(".composer textarea")`, "the composer is back");
+    assert.equal(await ev(`document.querySelector(".composer textarea").value`), "typed, not saved");
+    assert.equal(await ev(`document.getElementById(${q(row0)}).nextElementSibling.classList.contains("composer")`), true, "under the same line");
+    assert.equal(await ev(`document.querySelector(".composer .save").disabled`), false);
+    assert.equal(await ev(`document.activeElement === document.querySelector(".composer textarea")`), false, "a restored composer does not take focus");
+    await until(`document.getElementById("count").textContent === "1 draft, not submitted"`, "the db's draft");
+    assert.equal(await ev(`document.querySelector(".cmt.draft p")?.textContent`), "from the db");
+    // an old snapshot or a hand-made one cannot put junk in the composer
+    await fresh({ hot: true, hotData: { sel: "A1", compose: { node: 5, side: "left", body: {} } } });
+    assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0);
+
+    // ---- awkward: a very long comment stays inside its card and the page; a moved-code row and a commit's row take comments; another theme
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "x".repeat(3500) + " " + "y".repeat(300));
+    const fit = await ev(`(c => ({ card: c.scrollWidth <= c.clientWidth + 1, page: document.documentElement.scrollWidth <= innerWidth, inBox: c.getBoundingClientRect().right <= c.closest(".file").getBoundingClientRect().right + 1 }))(document.querySelector(".cmt"))`);
+    assert.deepEqual(fit, { card: true, page: true, inBox: true }, "a long comment wraps inside its card");
+    await ev(`(s => { s.value = "ocean"; s.dispatchEvent(new Event("change")); })(document.getElementById("theme"))`);
+    await draft("d", 0, "In another theme.");
+    assert.equal(await ev(`document.querySelectorAll(".cmt.draft").length`), 2, "a comment made while another theme is on");
+    await ev(`(s => { s.value = "library"; s.dispatchEvent(new Event("change")); })(document.getElementById("theme"))`);
+    let moved = null;
+    for (const n of ["A1", "A2", "B1", "C1"]) { await click(`#book-${n}`); await until(`document.querySelector("section.node").id === "node-${n}"`, n); if (await ev(`!!document.querySelector(".diffset .row.m")`)) { moved = n; break; } }
+    assert.ok(moved, "a node with moved code");
+    const mrow = await ev(`document.querySelector(".diffset .row.m").id`), mside = await ev(`document.getElementById(${q(mrow)}).dataset.side`);
+    await click(`#${mrow} button.add`); await until(`document.querySelector(".composer textarea")`, "composer on a moved row");
+    await type(".composer textarea", "On moved code."); await click(".composer .save");
+    await until(`document.getElementById(${q(mrow)}).nextElementSibling?.classList.contains("cmts")`, "a card under the moved row");
+    assert.equal(Object.values(await docs(DRAFTS)).at(-1).side, mside);
+    assert.equal(await ev(`document.documentElement.scrollWidth <= innerWidth`), true);
+    await click(`#book-A1`); await until(`document.querySelector("section.node").id === "node-A1"`, "back to A1");
+    const open = await ev(`(d => { d.open = true; return d.id; })(document.querySelector(".commits details"))`);
+    const crow2 = await ev(`document.querySelector("#" + CSS.escape(${q(open)}) + " .row.a").id`);
+    await click(`#${crow2} button.add`); await until(`document.querySelector(".composer textarea")`, "composer in a commit's diff");
+    await type(".composer textarea", "On a commit."); await click(".composer .save");
+    await until(`document.getElementById(${q(crow2)}).nextElementSibling?.classList.contains("cmts")`, "a card under the commit's row");
+    assert.ok(Object.values(await docs(DRAFTS)).some(d => d.commit && d.commit === d.tip && d.body === "On a commit."), "a commit's comment records the commit, and its sha as the tip");
+
+    // ---- no db capability: a visible note, no dead + buttons
+    await fresh({ noDb: true });
+    await until(`document.documentElement.dataset.db === "none"`, "the no-db state");
+    assert.match(await ev(`document.getElementById("count").textContent`), /need the database capability/);
+    assert.equal(await ev(`document.getElementById("count").checkVisibility()`), true, "the note is visible");
+    assert.equal(await ev(`[...document.querySelectorAll("#review .row button.add")].some(x => x.checkVisibility())`), false, "no + button is shown that would do nothing");
+    assert.equal(await ev(`document.getElementById("submit").disabled`), true);
+    assert.deepEqual(await ev(`__db.log`), []);
+  } finally { await b.close(); }
+  console.log("comments ok");
+})().catch(e => { console.error("AntiqueSteps comments.js: " + e.message + "\n" + String(e.stack).split("\n").filter(l => /comments\.js:\d+/.test(l)).slice(0, 2).join("\n")); process.exit(1); });
