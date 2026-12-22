@@ -10,6 +10,8 @@ exports.launch = async () => {
     { stdio: ["ignore", "ignore", "pipe"], detached: true });
   // Chromium's helper processes keep writing into the profile after the main one exits: kill the whole group, then remove the profile (best effort).
   const close = async () => { try { process.kill(-chrome.pid); } catch {} await new Promise(r => setTimeout(r, 300)); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} };
+  // Whatever ends the script (process.exit, an uncaught error, a normal end) kills the browser's whole process group and removes its profile, synchronously.
+  process.on("exit", () => { try { process.kill(-chrome.pid, "SIGKILL"); } catch {} try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, async () => { await close(); process.exit(130); });  // chromium is detached, so Ctrl-C would not reach it
   const url = await new Promise((res, rej) => {
     let buf = ""; chrome.stderr.on("data", c => { buf += c; const m = buf.match(/DevTools listening on (ws:\S+)/); if (m) res(m[1]); });

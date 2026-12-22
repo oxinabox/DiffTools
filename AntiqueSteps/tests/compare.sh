@@ -6,7 +6,7 @@
 # compares the computed style of every element (styles.js) and the screenshot, byte for byte. The theme picker is left out (--hide '#picker').
 # Exits 1 and lists what differs, else prints "identical". RENAMES="old=new,..." names what the change renamed (e.g. an svg gradient id).
 # Two more knobs for differences the change makes on purpose: PARENT_SED="s#old#new#" edits the parent's built page (text it reworded);
-# IGNORE="regex" skips elements whose path matches (e.g. 'span:6$' for the books' invisible .sr). Everything else must still be identical.
+# IGNORE="regex" skips elements whose path matches (e.g. 'book-[^>]*>span:6$' for the books' invisible .sr, not the looser 'span:6$', which also skips syntax spans). Everything else must still be identical.
 # Computed style must match exactly; screenshots must match byte for byte or differ by render noise only (<= 32 of 255 per channel; needs Pillow to measure).
 # About a minute per width. Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail

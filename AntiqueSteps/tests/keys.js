@@ -6,6 +6,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keys-"));
 const chrome = spawn(process.env.CHROMIUM || "chromium", ["--headless", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
 // Chromium's helper processes keep writing into the profile after the main one exits: kill the whole group, then remove the profile (best effort).
 const done = code => { try { process.kill(-chrome.pid); } catch {} setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} process.exit(code); }, 300); };
+// Whatever ends the script (process.exit, an uncaught error, a normal end) kills the browser's whole process group and removes its profile, synchronously.
+process.on("exit", () => { try { process.kill(-chrome.pid, "SIGKILL"); } catch {} try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => done(130));  // chromium is detached, so Ctrl-C would not reach it
 setTimeout(() => { console.error("AntiqueSteps check failed: keys.js timed out"); done(1); }, 60000);
 
