@@ -386,7 +386,7 @@ expect(len(gone) == 4 and all(re.match(rf'<div class="file"[^>]*><h4>{path}<em>d
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
 expect(len(re.findall(r'class="ribbon" data-rows="[^"]*" fill="url\(#rg-A1-all-\d\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
-expect('style="stop-color:var(--del)"' in a1 and 'style="stop-color:var(--add)"' in a1, "ribbons run from the removed red to the added green")
+expect('style="stop-color:var(--del-bg)"' in a1 and 'style="stop-color:var(--add-bg)"' in a1, "ribbons run from the removed red to the added green")
 expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")
