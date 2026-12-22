@@ -6,7 +6,7 @@
 #err:not(:empty)::before{content:"Problem: "}
 html[data-db="none"] .row button.add{display:none}
 /* In a file box, set in from the line numbers like an agent's note, and no wider than one. */
-.cmts,.composer{margin:8px 14px 12px 8em;width:min(72ch,calc(100cqw - 150px));justify-self:start}
+.cmts,.composer{font-size:16px;margin:8px 14px 12px 8em;width:min(72ch,calc(100cqw - 150px));justify-self:start}
 .cmt,.composer,.outdated{font:16px/1.45 var(--font-text);color:var(--ink)}
 .cmt,.composer{background:var(--surface-alt);border:var(--border);border-radius:var(--radius);box-shadow:var(--note-shadow);padding:8px 14px}
 .cmt+.cmt{margin-top:8px}

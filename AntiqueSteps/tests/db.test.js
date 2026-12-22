@@ -81,3 +81,43 @@ test("watchShared: only batches with a submitted marker; rows with no marker are
   assert.deepEqual(got.map(c => c.id).sort(), ["c1", "c2", "c3"]);
   assert.deepEqual(new Set(got.map(c => c.author)), new Set(["u1", "u2"]));
 });
+
+test("openDb: a user capability that errors or hangs does not fall back to the shared drafts path; only a missing one does", async () => {
+  await assert.rejects(openDb(makeStub({ userError: "throw" }).claude), /user capability failed/);
+  await assert.rejects(openDb(makeStub({ userError: "hang" }).claude, 30), /user capability did not answer/);
+  assert.equal((await openDb(makeStub({ uid: null }).claude)).author, null);
+});
+
+test("rows of the wrong shape are not shown, and the page is told how many (nothing in a row reaches the page as markup)", async () => {
+  const good = { ...draft(1), batch: "b1", author: "u2" }; delete good.id;
+  const hostile = [{ side: "<img src=x onerror=1>" }, { line: "<img src=x onerror=1>" }, { line: 1.5 }, { path: 5 }, { body: null }, { commit: 7 }, { author: {} }, { at: "now" }];
+  const seed = { "review/b1": { status: "submitted", count: 9 }, "review/b1/comments/ok": good, ...Object.fromEntries(hostile.map((h, i) => ["review/b1/comments/bad" + i, { ...good, ...h }])) };
+  const { h } = await opened({ seed }); let got = [], errs = [];
+  h.watchShared(l => { got = l; }, e => errs.push(e.message));
+  await tick(); await tick();
+  assert.deepEqual(got.map(c => c.id), ["ok"]);
+  assert.match(errs.join(), /8 comment rows .*ignored/);
+  const bad = { ...draft(1), side: "<b>" }; const s2 = makeStub({ seed: { "data/users/u1/drafts/x": bad, "data/users/u1/drafts/y": draft(2) } }); const h2 = await openDb(s2.claude); let drafts = [];
+  h2.watchDrafts(l => { drafts = l; }); await tick();
+  assert.deepEqual(drafts.map(d => d.id), ["y"]);
+});
+
+test("a marker write that is slow is waited for, never given up on (a late marker would make a second batch of the same comment); a slow row is a failure", async () => {
+  const { h, s } = await opened({}, 30), plan = planSubmit([draft(1)], "u1", "b1", 1);
+  s.slow("^review/b1$", 150);
+  await h.submit(plan);   // resolves, 150 ms later, though the limit is 30
+  assert.ok("review/b1" in s.docs("review"));
+  const second = await opened({}, 30); second.s.slow("^review/b2/comments/", 150);
+  await assert.rejects(second.h.submit(planSubmit([draft(1)], "u1", "b2", 1)), /did not answer/);
+});
+
+test("watchShared listens to the newest 40 submitted batches, drops the oldest, and says that some are not shown", async () => {
+  const seed = {};
+  for (let i = 1; i <= 41; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; }
+  const { h } = await opened({ seed }); let got = [], errs = [];
+  h.watchShared(l => { got = l; }, e => errs.push(e.message));
+  for (let i = 0; i < 6; i++) await tick();
+  assert.equal(got.length, 40);
+  assert.ok(got.some(c => c.id === "c41") && !got.some(c => c.id === "c1"), "the newest are kept, the oldest is the one left out");
+  assert.match(errs.join(), /newest 40/);
+});
