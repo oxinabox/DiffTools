@@ -156,6 +156,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
         if (shots) for (const w of [900, 1366]) {
+          await b.ev(`document.getElementById("book-${nodes[0]}").click(); document.activeElement.blur()`); await sleep(700);   // the first node's diff (it has a note and a move), nothing left focused
           await size(w); await sleep(300); await tall(w);
           fs.writeFileSync(path.join(shots, `${theme}-${w}-${scheme}.png`), await png());
         }

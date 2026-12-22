@@ -479,7 +479,7 @@ expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8
 spans = [[s[0] for s in w["spans"]] for w in words]
 expect(spans == [[], [",  # mmol/L"], ["red"], ["green"], ["1"], ["2"], ["3"], ["10"], ["20"], ["30"], [], ["4.0"], [", scale"], [], ["scale"],
                  [], [], ["old"], ["new"], [" "], ["  "], [], [], ["😁"], ["😂"]], f"changed-word spans on the page: {spans}")
-strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
+strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-word and --add-word, light theme
 expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for s in w["spans"]), "changed words have the strong tint and an underline")
 expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
 expect(words[3]["wSyntax"] == 1, f"a changed word that is also a string keeps its syntax class inside its mark: {words[3]}")
