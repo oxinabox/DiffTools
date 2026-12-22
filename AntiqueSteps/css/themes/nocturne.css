@@ -1,0 +1,47 @@
+/* Nocturne */
+/* Calm and low-glare for long night sessions: charcoal, periwinkle, faint stars, hairlines, a crescent moon and night-blue cloth books. Dark is the main scheme; light is a quiet cream page. */
+:root[data-theme="nocturne"]{
+--star:light-dark(#d2cfe0,#434872);--star2:light-dark(#e2dfec,#2c3052);--glow:light-dark(#e6e8f6,#1d2140);
+--moon:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M20 3a13 13 0 1 0 9 22A11 11 0 0 1 20 3z'/%3E%3C/svg%3E");
+--font-text:'Avenir Next','Segoe UI',Optima,Candara,'Gill Sans',system-ui,sans-serif;--font-head:var(--font-text);--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+/* a few faint stars in three tiles, under a soft glow at the top; they are dimmer than any text, so text over them keeps its contrast */
+--page-bg:radial-gradient(ellipse 80% 420px at 50% 0,var(--glow),#0000) 0 0/100% 420px no-repeat,
+ radial-gradient(circle at 20px 30px,var(--star) 0 1px,#0000 1.6px) 0 0/240px 180px,
+ radial-gradient(circle at 150px 110px,var(--star) 0 1.3px,#0000 2px) 0 0/310px 270px,
+ radial-gradient(circle at 90px 200px,var(--star2) 0 .9px,#0000 1.5px) 0 0/170px 230px,
+ light-dark(#f4f1ea,#15161c);
+--page-ink:light-dark(#2b2a33,#d9dae3);--page-ink-soft:light-dark(#4a4c60,#b2b5ca);--page-accent:light-dark(#4a5c9c,#8fa3e0);
+--panel-bg:linear-gradient(180deg,var(--surface),light-dark(#f8f7f2,#1a1c25));--border:1px solid light-dark(#d8d4c8,#323648);--radius:6px;
+--panel-shadow:0 8px 26px light-dark(#2b2a3318,#00000066);--file-shadow:0 2px 8px light-dark(#2b2a3314,#0000004d);--note-shadow:0 4px 14px light-dark(#2b2a3320,#00000066);
+--surface:light-dark(#ffffff,#1e2029);--surface-alt:light-dark(#f1efe8,#262938);--ink:light-dark(#2b2a33,#d9dae3);--ink-soft:light-dark(#484a5e,#bbbed2);
+--focus:light-dark(#3846a0,#b9c6ff);--focus-halo:light-dark(#ffffff,#15161c);
+--add-bg:light-dark(#e4f3e0,#254c2e);--del-bg:light-dark(#f1cdc8,#44222a);--add-word:light-dark(#bfe0b8,#2d5c39);--del-word:light-dark(#e9b3ac,#63303a);
+/* Syntax: soft inks, at least 6.3:1 on every row tint and 4.3:1 on the changed-word tints. */
+--syn-k:light-dark(#43318c,#d2c6fa);--syn-s:light-dark(#17492a,#b9e6c2);--syn-c:light-dark(#40404f,#cdd0e2);
+--syn-n:light-dark(#7a3010,#f3cda2);--syn-b:light-dark(#134556,#a8dcea);--syn-f:light-dark(#223f7e,#b3c8f8);
+--book-ink:light-dark(#f2f2fa,#e8e9f5);--book-bg-ok:light-dark(#34437f,#2b3a73);--book-bg-warn:light-dark(#6b3f5c,#5a3b66);--book-bg-idle:light-dark(#454a63,#343850);
+/* cloth: a fine weave over night blue, a darker spine with a pale gilt line, and a pale label on the spine */
+--book-deco:linear-gradient(#e9e7f4,#e9e7f4) 4px 24px/4px 38px no-repeat,linear-gradient(90deg,#0b0d1a66 0 12px,#0000 12px),linear-gradient(90deg,#0000 12px,#ffffff33 12px 13px,#0000 13px),
+ repeating-linear-gradient(45deg,#ffffff0b 0 1px,#0000 1px 4px),repeating-linear-gradient(-45deg,#ffffff0b 0 1px,#0000 1px 4px);
+--book-border:1px solid #aab4e866;--book-radius:0 8px 8px 0;--book-shadow:0 3px 8px #00000066;--book-hover-shadow:0 0 0 2px #8fa3e0aa,0 3px 8px #00000066;
+--book-sel-shadow:0 0 0 2px light-dark(#f4f1ea,#15161c),0 0 0 4px light-dark(#5b6fb0,#8fa3e0),0 0 24px 6px light-dark(#5b6fb066,#8fa3e066),0 12px 12px #00000055;
+--stand-top:light-dark(#9a9fc4,#3a3f60);--stand-bottom:light-dark(#7e84ac,#2a2e48);
+--plate-edge:light-dark(#8e93b8,#4a5078);--plate-shine:light-dark(#f1efe8,#2d3150);--plate-body:light-dark(#e6e4f0,#242842);--plate-ink:light-dark(#2b2a33,#d9dae3);
+--node-border:1px solid light-dark(#cdc9bd,#3a3f60);--node-shadow:0 0 0 1px light-dark(#ffffff,#15161c),0 14px 40px light-dark(#2b2a3326,#0000008c);
+--node-head-bg:linear-gradient(90deg,light-dark(#e3e6f5,#252a4a),light-dark(#f0f1fa,#1b1e34));--node-head-ink:light-dark(#2b2a33,#e3e5f5);--node-head-ink-soft:light-dark(#4a4c60,#b6bad4);
+--chip-bg:light-dark(#47579a,#dcdff2);--chip-ink:light-dark(#ffffff,#1b1d2e);--chip-radius:3px;
+--button-bg:light-dark(#ffffff,#2a2f4a);--button-ink:light-dark(#3f5190,#dbe2ff);--button-border:1px solid light-dark(#5b6fb0,#8fa3e0aa)}
+
+/* A crescent moon after the title, painted in the accent colour through a mask. */
+[data-theme="nocturne"] #title::after{content:"";display:inline-block;width:.7em;height:.7em;margin-left:.3em;background:var(--page-accent);-webkit-mask:var(--moon) center/contain no-repeat;mask:var(--moon) center/contain no-repeat}
+/* A small star before each section heading. */
+[data-theme="nocturne"] h2::before,[data-theme="nocturne"] h3::before{content:"✦";color:var(--page-accent);font-size:.5em;vertical-align:.45em;margin-right:.5em}
+[data-theme="nocturne"] section.node>header h2::before{content:none}
+/* The node's id is a pale label on a spine. */
+[data-theme="nocturne"] .spine{letter-spacing:.04em;box-shadow:inset 0 0 0 1px #00000026}
+/* A margin note carries a periwinkle edge and a small crescent. */
+[data-theme="nocturne"] .note{border-left:3px solid var(--page-accent)}
+[data-theme="nocturne"] .note::before{content:"";position:absolute;right:12px;top:-8px;width:16px;height:16px;background:var(--page-accent);-webkit-mask:var(--moon) center/contain no-repeat;mask:var(--moon) center/contain no-repeat}
+/* Move ribbons stay red to green, a little stronger than the row tints so they show on the panel. */
+[data-theme="nocturne"] .diffset>svg stop:first-child{stop-color:light-dark(#d9786f,#a8484a)!important}
+[data-theme="nocturne"] .diffset>svg stop:last-child{stop-color:light-dark(#62ad73,#3f8a55)!important}
