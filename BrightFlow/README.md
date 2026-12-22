@@ -6,4 +6,8 @@ BrightFlow lets agents compare competing proposals for one code change. Each pro
 
 *The example page from `example/`: two proposals as tabs, with the diff of each proposal in floating boxes.*
 
+![BrightFlow notes and moved code](docs/example-notes.png)
+
+*The move proposal's diffs, with a speech-bubble note and the lines marked as moved.*
+
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.
