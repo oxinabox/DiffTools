@@ -30,3 +30,6 @@
 [data-theme="paperink"] .book .id{border-bottom:1px solid currentColor;margin-bottom:2px}
 /* The base plate is a flat label, not a gradient. */
 [data-theme="paperink"] .base rect{fill:var(--surface-alt);stroke:var(--ink)}
+/* A move ribbon stays red to green (the add and remove tints are blue and pink): a flat, slightly stronger pair. */
+[data-theme="paperink"] .diffset>svg stop:first-child{stop-color:light-dark(#e8836f,#a8483c)!important}
+[data-theme="paperink"] .diffset>svg stop:last-child{stop-color:light-dark(#7cb98a,#3f8a55)!important}
