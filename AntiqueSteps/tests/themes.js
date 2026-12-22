@@ -4,7 +4,7 @@
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
-//  - the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920; - no http(s) request or URL;
+//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text at 390 and 480; - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion.
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
 const fs = require("fs"), path = require("path"), { launch } = require("./cdp");
@@ -79,9 +79,13 @@ const facts = `(() => {
     minus: [...document.querySelectorAll(".row.d .s")].every(e => e.textContent === "\\u2212" && shown(e)) && !!document.querySelector(".row.d .s"),
     bar: moved ? /inset/.test(getComputedStyle(moved).boxShadow) : null,
     selected: sel && other ? { sel: getComputedStyle(sel).boxShadow, other: getComputedStyle(other).boxShadow, lift: getComputedStyle(sel).transform } : null,
+    ribbon: (g => g && [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor.match(/[\\d.]+/g).map(Number)))(document.querySelector(".diffset>svg linearGradient")),
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     urls: [...document.querySelectorAll("style")].flatMap(s => s.textContent.match(/https?:\\/\\/[^\\s"')]*/g) || []) };
 })()`;
+// The picker must not lie over the header's text in a narrow window (px of text covered).
+const pickerOverlap = `(() => { const p = document.getElementById("picker").getBoundingClientRect(), o = (a, c) => Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top));
+  return Math.round(["eyebrow", "title", "intro"].flatMap(i => { const n = document.getElementById(i) || document.querySelector("." + i), r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; }).reduce((s, c) => s + o(p, c), 0)); })()`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Page.captureScreenshot of a page taller than the viewport lays it out again at another height (captureBeyondViewport), so what was measured is not
 // what is drawn. Instead the viewport is made as tall as the page, and the screenshot is of that.
@@ -106,11 +110,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (await b.ev(`document.documentElement.dataset.theme`) !== theme) fail(theme, "the picker did not set data-theme");
       for (const scheme of ["light", "dark"]) {
         await b.scheme(scheme);
-        const where = `${theme} ${scheme}`, seenGroups = new Set(), f = { tint: null, plus: false, minus: false, bar: null, selected: null };
+        const where = `${theme} ${scheme}`, seenGroups = new Set(), f = { tint: null, plus: false, minus: false, bar: null, selected: null, ribbon: null };
         for (const n of nodes) {
           await b.ev(`document.getElementById("book-${n}").click()`); await sleep(250);
           const fx = await b.ev(facts);
-          f.tint ??= fx.tint; f.plus ||= fx.plus; f.minus ||= fx.minus; f.bar ??= fx.bar; f.selected ??= fx.selected;
+          f.tint ??= fx.tint; f.plus ||= fx.plus; f.minus ||= fx.minus; f.bar ??= fx.bar; f.selected ??= fx.selected; f.ribbon ??= fx.ribbon;
           await tall(1366);
           const items = await b.ev(collect);
           await b.ev(hideText);
@@ -128,6 +132,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         else if (f.tint < (PINNED[theme]?.tint ?? MIN_TINT)) fail(where, `added and removed lines differ by only ${f.tint.toFixed(1)} L* (need ${PINNED[theme]?.tint ?? MIN_TINT}): they are one grey to a colour-blind reader`);
         if (!f.plus || !f.minus) fail(where, "the + or the minus sign of a line is missing or invisible");
         if (f.bar !== true) fail(where, "a moved line has no inset left bar (.row.m box-shadow)");
+        if (!f.ribbon) fail(where, "no move ribbon to measure")
+        else if (!(f.ribbon[0][0] > f.ribbon[0][1] && f.ribbon[0][0] > f.ribbon[0][2] && f.ribbon[1][1] > f.ribbon[1][0] && f.ribbon[1][1] > f.ribbon[1][2]))
+          fail(where, `the move ribbon runs from rgb(${f.ribbon[0].slice(0, 3)}) to rgb(${f.ribbon[1].slice(0, 3)}), not from red to green`);
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
         if (shots) for (const w of [900, 1366]) {
@@ -139,6 +146,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           const fx = await b.ev(facts);
           if (fx.wide > 0) fail(where, `the page scrolls sideways at ${w}px (${fx.wide}px too wide)`);
           if (fx.urls.length) fail(where, `the CSS holds a URL: ${fx.urls[0]}`);
+        }
+        for (const w of [390, 480]) {
+          await size(w); await sleep(200);
+          if (await b.ev(pickerOverlap) > 0) fail(where, `the theme picker lies over the header text at ${w}px`);
         }
         await b.reduceMotion(true); await sleep(150);
         const running = await b.ev(`document.getAnimations().filter(a => a.playState === "running").map(a => a.animationName || a.transitionProperty || "?")`);
