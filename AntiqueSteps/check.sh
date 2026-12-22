@@ -441,8 +441,8 @@ expect(gb1.count("<em>generated</em>") == 3 and "3 generated files hidden" in se
 expect("row m" not in gb1 and 'class="ribbon"' not in gb1, "alpha.py's header moving into a generated file is not a move")
 expect("&lt;/script&gt;&lt;b&gt;tables raw&lt;/b&gt;" in gb1 and "<b>tables raw</b>" not in dom + "".join(probe["html"].values()), "generated lines are escaped")
 g = probe["generated"]
-expect(g["load"] == {"hidden": True, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
-       and not g["opened"]["hidden"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
+expect(g["load"] == {"hidden": True, "shown": False, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
+       and not g["opened"]["hidden"] and g["opened"]["shown"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
        and g["rows"][-1] == 'banner = "</script><b>tables raw</b>"', f"the button shows and hides a generated file's diff: {g}")
 # Changed words in A2's words.py: the spans are unit-tested (line.test.js); here, what the page does with them.
 words = probe["words"]
