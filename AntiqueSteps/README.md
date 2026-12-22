@@ -32,11 +32,15 @@ The page has eight looks, each one CSS file in `css/themes/`. A picker in the he
 
 ![Board Games theme](docs/theme-boardgames.png)
 
-*Board Games: a games night: pawn-coloured boxes on a checkered table, dice and a meeple.*
+*Board Games: a Eurogame route map: destination tickets with a train of cars and a state cube, coloured train-car routes, a score track, and a pawn and research station on the chosen ticket.*
+
+![Board Games theme, a ticket chosen](docs/theme-boardgames-selected.png)
 
 ![Chickens theme](docs/theme-chickens.png)
 
-*Chickens: the farmyard: straw, cream and barn red, coop-shaped books, a hen and a straw rope.*
+*Chickens: every step is a speckled egg (mint, brown or cream by state, dashed when pending); the chosen egg hatches a chick (the animation is off under reduced motion).*
+
+![Chickens theme, an egg hatched](docs/theme-chickens-selected.png)
 
 ![Nocturne theme](docs/theme-nocturne.png)
 
