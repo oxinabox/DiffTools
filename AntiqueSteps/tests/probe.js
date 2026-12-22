@@ -60,7 +60,8 @@ const syntax = [...document.querySelectorAll("#A2-all .file")].filter(f => ["zet
 html.B1 = pick("B1").outerHTML;
 const genBox = [...document.querySelectorAll("#B1-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "tables.gen.txt");
 const genButton = genBox.querySelector("button.show-gen"), genCode = genBox.querySelector(".code");
-const genState = () => ({ hidden: genCode.hidden, expanded: genButton.getAttribute("aria-expanded"), label: genButton.textContent });
+// `shown` is what is rendered: a folded box has no height, whatever its hidden attribute says (display: grid once overrode it).
+const genState = () => ({ hidden: genCode.hidden, shown: genCode.getBoundingClientRect().height > 0, expanded: genButton.getAttribute("aria-expanded"), label: genButton.textContent });
 const generated = { load: genState() };
 genButton.click(); generated.opened = genState(); generated.rows = [...genCode.querySelectorAll(".row pre")].map(p => p.textContent);
 genButton.click(); generated.closed = genState();
