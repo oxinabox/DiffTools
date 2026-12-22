@@ -4,12 +4,13 @@
 (async () => {
   const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r));
   const state = () => ({ snap: window.__snap(), pressed: [...document.querySelectorAll("#diagram .book[aria-pressed=true]")].map(b => b.id),
-                         shown: [...document.querySelectorAll("section.node")].map(n => n.id), open: [...document.querySelectorAll("details[open]")].map(e => e.id) });
+                         shown: [...document.querySelectorAll("section.node")].map(n => n.id), open: [...document.querySelectorAll("details[open]")].map(e => e.id),
+                         attr: document.documentElement.dataset.theme, picked: $("theme").value });
   // the ids of B1's and A1's commits, from the page's data (the other node's commits are not in the DOM)
   const nodes = JSON.parse($("data").textContent).nodes, commit = (id, i) => { const n = nodes.find(n => n.id === id); return `c-${id}-${n.commits[i].sha.slice(0, 12)}`; };
   const [b1, a1] = [commit("B1", 0), commit("A1", 0)], out = { b1, a1 };
   window.__start({ sel: "C1", open: [b1, "c-gone-123"] }); out.restored = state();
-  window.__start({ sel: "ZZ", open: [b1] }); out.unknown = state();
+  window.__start({ sel: "ZZ", open: [b1], theme: "nope" }); out.unknown = state();   // an unknown theme id falls back to the stack's
   window.__start({ sel: ["A1", "B1"] }); out.oldPage = state();   // what a page from before select-one saved
   $("book-A1").click(); out.clicked = state();
   $(a1).open = true; await tick(); out.opened = state();
