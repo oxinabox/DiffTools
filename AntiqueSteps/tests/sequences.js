@@ -1,5 +1,5 @@
 // What Submit sends is what the reviewer did, however slow or late the db is. The reviewer makes two actions in a row through the page (every ordered pair of
-// add / edit / edit the same draft again / delete / delete the draft last touched / cancel, which with the Save inside add and edit covers save and cancel while a
+// add / edit / edit the same draft again / edit it back to what it was / delete / delete the draft last touched / cancel, which with the Save inside add and edit covers save and cancel while a
 // save runs) and presses Submit at a few moments; once the batch has landed, the comments it holds must be exactly the drafts the reviewer had made by the click
 // (and those the page showed at the click). If the page refuses the click, it is tried again once the db is quiet. The pairs are generated, not picked.
 // Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
@@ -21,15 +21,17 @@ const typeSave = t => `(e => { e.value = ${q(t)}; e.dispatchEvent(new Event("inp
 const card = body => `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === ${q(body)})`;
 const edit = (body, to) => `(c => { if (!c || document.querySelector(".composer")) return false; c.querySelector(".edit").click(); return !!document.querySelector(".composer textarea") && ${typeSave(to)}; })(${card(body)})`;
 const del = body => `(c => c ? (c.querySelector(".del").click(), true) : false)(${card(body)})`;
-// An action given the model {bodies, touched} and a number k for new texts: null (it cannot be done now), or {js, to}: what to run in the page (it answers whether the
+// An action given the model {bodies, touched, before} (`before`: the text the last touched draft had before its last edit) and a number k for new texts: null (it cannot be done now), or {js, to}: what to run in the page (it answers whether the
 // page took it) and the model after. `touched` is the draft last added or edited, `keep` the first draft, `other` the second.
 const ACTIONS = {
   add: (m, k) => ({ js: `(r => { if (document.querySelector(".composer")) return false; r.querySelector("button.add").click(); return ${typeSave("N" + k)}; })(${fx.row("a", 2)})`,
-    to: { bodies: [...m.bodies, "N" + k], touched: "N" + k } }),
-  edit: (m, k) => m.bodies.includes("keep") && { js: edit("keep", "E" + k), to: { bodies: m.bodies.map(b => b === "keep" ? "E" + k : b), touched: "E" + k } },
-  "edit again": (m, k) => m.touched && m.bodies.includes(m.touched) && { js: edit(m.touched, "T" + k), to: { bodies: m.bodies.map(b => b === m.touched ? "T" + k : b), touched: "T" + k } },
-  delete: m => m.bodies.includes("other") && { js: del("other"), to: { bodies: m.bodies.filter(b => b !== "other"), touched: m.touched } },
-  "delete the last touched": m => m.touched && m.bodies.includes(m.touched) && { js: del(m.touched), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null } },
+    to: { bodies: [...m.bodies, "N" + k], touched: "N" + k, before: null } }),
+  edit: (m, k) => m.bodies.includes("keep") && { js: edit("keep", "E" + k), to: { bodies: m.bodies.map(b => b === "keep" ? "E" + k : b), touched: "E" + k, before: "keep" } },
+  "edit again": (m, k) => m.touched && m.bodies.includes(m.touched) && { js: edit(m.touched, "T" + k), to: { bodies: m.bodies.map(b => b === m.touched ? "T" + k : b), touched: "T" + k, before: m.touched } },
+  // the same draft set back to the text it had before (what a reviewer does after trying another wording), so an older list can agree with the write by chance
+  "edit back": m => m.touched && m.before && m.bodies.includes(m.touched) && { js: edit(m.touched, m.before), to: { bodies: m.bodies.map(b => b === m.touched ? m.before : b), touched: m.before, before: m.touched } },
+  delete: m => m.bodies.includes("other") && { js: del("other"), to: { ...m, bodies: m.bodies.filter(b => b !== "other") } },
+  "delete the last touched": m => m.touched && m.bodies.includes(m.touched) && { js: del(m.touched), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
   cancel: m => ({ js: `(c => { c?.click(); return false; })(document.querySelector(".composer .cancel"))`, to: m }),   // while a save runs the page must not drop the edit
 };
 const PAIRS = Object.keys(ACTIONS).flatMap(a => Object.keys(ACTIONS).map(b => [a, b]));
@@ -58,7 +60,7 @@ const sorted = l => [...l].sort();
           script = await fx.install(b, { ...MODES[mode].opts, seed }); await b.open(page, 1366);
           await fx.until(b, `document.querySelectorAll(".cmt.draft").length === 2`, "the two drafts");
           await quiet(); await ev(MODES[mode].setup);
-          let model = { bodies: ["keep", "other"], touched: "keep" }, frozen = null, shown = null;
+          let model = { bodies: ["keep", "other"], touched: "keep", before: null }, frozen = null, shown = null;
           const attempt = async () => {
             const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), click: s.disabled || s.click() }))(document.getElementById("submit"))`);
             if (r.en && !frozen) { frozen = [...model.bodies]; shown = r.shown; }
