@@ -1,6 +1,6 @@
 /* Paper and Ink */
 /* Plain paper, black ink, hairline rules, one blue pen for emphasis. Light is a notebook page, dark is the same page in ink-black. No shadows, no textures. */
-:root[data-theme="paperink"]{
+:root[data-look="paperink"]{
 --font-text:Charter,'Iowan Old Style','Palatino Linotype',Georgia,serif;--font-head:var(--font-text);--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
 /* a ruled page: one faint line under every text line */
 --page-bg:repeating-linear-gradient(transparent 0 27px,light-dark(#e9e6dd,#1d1d1d) 27px 28px),light-dark(#fbfaf7,#121212);
@@ -22,14 +22,14 @@
 --button-bg:light-dark(#fbfaf7,#121212);--button-ink:light-dark(#3b4a8a,#8fa8ff);--button-border:1px solid var(--page-accent)}
 
 /* Headings are underlined with a hairline, as in a printed report. */
-[data-theme="paperink"] h2,[data-theme="paperink"] h3{padding-bottom:4px;border-bottom:1px solid var(--ink-soft)}
-[data-theme="paperink"] section.node>header h2{border-bottom:0}
+[data-look="paperink"] h2,[data-look="paperink"] h3{padding-bottom:4px;border-bottom:1px solid var(--ink-soft)}
+[data-look="paperink"] section.node>header h2{border-bottom:0}
 /* A margin note is marginalia: a plain slip with a blue pen line down its left edge. */
-[data-theme="paperink"] .note{border-left:3px solid var(--page-accent)}
+[data-look="paperink"] .note{border-left:3px solid var(--page-accent)}
 /* A book is an index card: its id is underlined with a rule. */
-[data-theme="paperink"] .book .id{border-bottom:1px solid currentColor;margin-bottom:2px}
+[data-look="paperink"] .book .id{border-bottom:1px solid currentColor;margin-bottom:2px}
 /* The base plate is a flat label, not a gradient. */
-[data-theme="paperink"] .base rect{fill:var(--surface-alt);stroke:var(--ink)}
+[data-look="paperink"] .base rect{fill:var(--surface-alt);stroke:var(--ink)}
 /* A move ribbon stays red to green (the add and remove tints are blue and pink): a flat, slightly stronger pair. */
-[data-theme="paperink"] .diffset>svg stop:first-child{stop-color:light-dark(#e8836f,#a8483c)!important}
-[data-theme="paperink"] .diffset>svg stop:last-child{stop-color:light-dark(#7cb98a,#3f8a55)!important}
+[data-look="paperink"] .diffset>svg stop:first-child{stop-color:light-dark(#e8836f,#a8483c)!important}
+[data-look="paperink"] .diffset>svg stop:last-child{stop-color:light-dark(#7cb98a,#3f8a55)!important}

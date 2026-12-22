@@ -4,7 +4,7 @@
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
-//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text (a long title) at 390 to 900px; - a book focused from the keyboard has its halo;
+//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
 //  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion.
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
@@ -108,7 +108,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       checked.push(theme);
       // picked through the page's own picker, as a reader does
       await b.ev(`(() => { const s = document.getElementById("theme"); s.value = ${JSON.stringify(theme)}; s.dispatchEvent(new Event("change")); })()`);
-      if (await b.ev(`document.documentElement.dataset.theme`) !== theme) fail(theme, "the picker did not set data-theme");
+      if (await b.ev(`document.documentElement.dataset.look`) !== theme) fail(theme, "the picker did not set data-look");
       for (const scheme of ["light", "dark"]) {
         await b.scheme(scheme);
         const where = `${theme} ${scheme}`, seenGroups = new Set(), f = { tint: null, plus: false, minus: false, bar: null, selected: null, ribbon: null };
@@ -128,6 +128,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           }
           for (const r of worst.values()) fail(where, `node ${n}: ${r.name}: <${r.what}> text has contrast ${r.ratio.toFixed(2)}:1, under ${PINNED[theme]?.[r.name] ?? MIN_CONTRAST}:1`);
         }
+        // a host may force the scheme with data-theme=light|dark on <html>: the theme (data-look) stays and its colours follow the forced scheme
+        const probe = `(() => { const d = document.createElement("div"); d.style.cssText = "color:var(--ink);background-color:var(--surface)"; document.body.append(d); const c = getComputedStyle(d); const r = c.color + " " + c.backgroundColor; d.remove(); return r; })()`;
+        const other = scheme === "light" ? "dark" : "light";
+        await b.ev(`document.documentElement.dataset.theme = ${JSON.stringify(other)}`);
+        const forced = await b.ev(probe);
+        await b.ev(`delete document.documentElement.dataset.theme`); await b.scheme(other);
+        const real = await b.ev(probe);
+        await b.scheme(scheme);
+        if (forced !== real) fail(where, `data-theme="${other}" on <html> does not give the ${other} colours (${forced} instead of ${real})`);
         // a book focused from the keyboard draws the halo (diagram.css appends it to the book's shadow list, which an invalid token such as a plain none would void)
         await b.ev(`document.activeElement.blur()`);
         await b.cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await b.cmd("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });

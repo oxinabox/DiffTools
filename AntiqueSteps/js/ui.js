@@ -14,10 +14,10 @@ on(()=>{for(const n of R){const bk=document.getElementById('book-'+n.id);bk.clas
 review.addEventListener('toggle',e=>{const id=e.target.id,open=S.open.filter(x=>x!==id);set({open:e.target.open?[...open,id]:open})},true);
 // A book selects its node; the selected book stays selected (a click on it changes nothing). Space and Enter click a button.
 dg.addEventListener('click',e=>{const b=e.target.closest('button.book');if(b&&b.id.slice(5)!==S.sel)set({sel:b.id.slice(5)})});
-// The theme picker: one option per css/themes file; S.theme is the page root's data-theme, and a change of the select only calls set().
+// The theme picker: one option per css/themes file; S.theme is the page root's data-look, and a change of the select only calls set().
 const pick=document.getElementById('theme');
 pick.innerHTML=D.themes.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
-on(()=>{document.documentElement.dataset.theme=S.theme;pick.value=S.theme});
+on(()=>{document.documentElement.dataset.look=S.theme;pick.value=S.theme});
 pick.addEventListener('change',()=>set({theme:pick.value}));
 
 // The saved selection if that node still exists, else --node's, else the first with a branch; the saved theme if its file still exists, else the stack's.

@@ -62,7 +62,7 @@ def declarations(body):
 
 
 def root_tokens(path):
-    root = [body for prelude, body in blocks(path.read_text()) if prelude == f':root[data-theme="{path.stem}"]']
+    root = [body for prelude, body in blocks(path.read_text()) if prelude == f':root[data-look="{path.stem}"]']
     return declarations(root[0]) if root else {}
 
 
@@ -96,7 +96,7 @@ class Contract(unittest.TestCase):
         for path in THEMES:
             declared = root_tokens(path)
             missing = [name for name, _ in tokens() if name not in declared]
-            self.assertEqual(missing, [], f'{path.name}: missing from :root[data-theme="{path.stem}"]{{...}}')
+            self.assertEqual(missing, [], f'{path.name}: missing from :root[data-look="{path.stem}"]{{...}}')
             bad = [name for name, kind in tokens() if kind == "colour" and not COLOUR.fullmatch(declared[name])]
             self.assertEqual(bad, [], f"{path.name}: a colour token must be light-dark(#rrggbb, #rrggbb)")
 
@@ -114,8 +114,8 @@ class Contract(unittest.TestCase):
                 if not sel.startswith("@keyframes"):
                     self.check_scoped(path, blocks(body))
                 continue
-            stray = [s for s in sel.split(",") if not s.strip().startswith(f'[data-theme="{path.stem}"]') and s.strip() != f':root[data-theme="{path.stem}"]']
-            self.assertEqual(stray, [], f'{path.name}: every selector starts with [data-theme="{path.stem}"]')
+            stray = [s for s in sel.split(",") if not s.strip().startswith(f'[data-look="{path.stem}"]') and s.strip() != f':root[data-look="{path.stem}"]']
+            self.assertEqual(stray, [], f'{path.name}: every selector starts with [data-look="{path.stem}"]')
 
     def test_structural_css_has_no_look_of_its_own(self):
         for name in ("base", "diagram", "review"):

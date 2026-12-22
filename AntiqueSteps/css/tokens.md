@@ -1,6 +1,6 @@
 # Theme tokens
 
-The one list of what every theme file (`css/themes/<id>.css`) must declare, in `:root[data-theme="<id>"]{...}`.
+The one list of what every theme file (`css/themes/<id>.css`) must declare, in `:root[data-look="<id>"]{...}`.
 `tests/test_themes.py` reads the table below, so a token is added or dropped here and nowhere else; `SKILL.md` has the guide.
 
 - **colour**: written `light-dark(#rrggbb, #rrggbb)` (light scheme, dark scheme), six hex digits each, so the contrast tests can read it.
