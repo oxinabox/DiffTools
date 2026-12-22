@@ -44,8 +44,6 @@
 [data-theme="ocean"] section.node>header h2::after{display:none}
 /* The node's id is a coral shell. */
 [data-theme="ocean"] .spine{background:var(--coral);color:#2b0d07;border-radius:16px 16px 4px 4px}
-/* The book's screen-reader label sits inside its arch, not at the clipped corner. */
-[data-theme="ocean"] .book .sr{left:20px;top:14px}
 /* A note is a thought bubble: two small bubbles rise from its corner. */
 [data-theme="ocean"] .note{border-radius:18px 18px 18px 6px;margin-bottom:26px}
 [data-theme="ocean"] .note::before,[data-theme="ocean"] .note::after{content:"";position:absolute;border-radius:50%;background:var(--surface-alt);border:2px solid var(--edge)}

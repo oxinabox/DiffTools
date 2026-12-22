@@ -35,8 +35,6 @@
 [data-theme="boardgames"] .edge{stroke-width:3;stroke-dasharray:7 6;stroke-linecap:round}
 [data-theme="boardgames"] .base rect{rx:12px;stroke-width:3}
 [data-theme="boardgames"] .plank{rx:3px}
-/* The screen-reader span sits at the book's padding-box corner; a round corner makes themes.js sample the panel behind it. */
-[data-theme="boardgames"] .book .sr{left:24px;top:24px}
 [data-theme="boardgames"] .book.idle{border:3px dashed var(--book-ink)}
 /* The node is a tile: a red lid with a mustard edge, and a meeple waiting in the corner. */
 [data-theme="boardgames"] section.node>header{position:relative;padding-right:96px;border-radius:12px 12px 0 0}
