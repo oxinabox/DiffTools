@@ -1,7 +1,7 @@
 // Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
-let DB=null,attempt=null,focusNext=false,painted=null,saving=false;
+let DB=null,attempt=null,focusNext=false,painted=null,saving=false,skipD=0,skipS=0;
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const left=()=>unsent(S.drafts,S.subs);
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
@@ -26,6 +26,7 @@ const paintComments=()=>{
   (n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'');
  document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||!!S.compose?.edit;
  document.getElementById('err').textContent=S.err;
+ document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(painted?.node!==node||painted.sig!==sig){painted={node,sig};
@@ -68,7 +69,7 @@ const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts(l=>set({drafts:l}),fail);DB.watchShared(l=>set({subs:l}),fail)};
+ set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;set({drafts:l,skipped:skipD+skipS})},fail);DB.watchShared((l,n)=>{skipS=n;set({subs:l,skipped:skipD+skipS})},fail)};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{

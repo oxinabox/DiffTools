@@ -88,18 +88,25 @@ test("openDb: a user capability that errors or hangs does not fall back to the s
   assert.equal((await openDb(makeStub({ uid: null }).claude)).author, null);
 });
 
+test("openDb: a user capability that is there but gives no usable id (null, empty, undefined, a rejection, no answer) fails closed too", async () => {
+  for (const userId of ["null", "empty", "undef"]) await assert.rejects(openDb(makeStub({ userId }).claude), /no user id/, userId);
+  await assert.rejects(openDb(makeStub({ userId: "reject" }).claude), /no id/);
+  await assert.rejects(openDb(makeStub({ userId: "hang" }).claude, 30), /user id did not answer/);
+});
+
 test("rows of the wrong shape are not shown, and the page is told how many (nothing in a row reaches the page as markup)", async () => {
   const good = { ...draft(1), batch: "b1", author: "u2" }; delete good.id;
   const hostile = [{ side: "<img src=x onerror=1>" }, { line: "<img src=x onerror=1>" }, { line: 1.5 }, { path: 5 }, { body: null }, { commit: 7 }, { author: {} }, { at: "now" }];
   const seed = { "review/b1": { status: "submitted", count: 9 }, "review/b1/comments/ok": good, ...Object.fromEntries(hostile.map((h, i) => ["review/b1/comments/bad" + i, { ...good, ...h }])) };
-  const { h } = await opened({ seed }); let got = [], errs = [];
-  h.watchShared(l => { got = l; }, e => errs.push(e.message));
+  const { h } = await opened({ seed }); let got = [], skipped = 0, errs = [];
+  h.watchShared((l, n) => { got = l; skipped = n; }, e => errs.push(e.message));
   await tick(); await tick();
   assert.deepEqual(got.map(c => c.id), ["ok"]);
-  assert.match(errs.join(), /8 comment rows .*ignored/);
+  assert.equal(skipped, 8, "the count of ignored rows comes with every snapshot");
+  assert.deepEqual(errs, []);
   const bad = { ...draft(1), side: "<b>" }; const s2 = makeStub({ seed: { "data/users/u1/drafts/x": bad, "data/users/u1/drafts/y": draft(2) } }); const h2 = await openDb(s2.claude); let drafts = [];
-  h2.watchDrafts(l => { drafts = l; }); await tick();
-  assert.deepEqual(drafts.map(d => d.id), ["y"]);
+  let skippedDrafts = 0; h2.watchDrafts((l, n) => { drafts = l; skippedDrafts = n; }); await tick();
+  assert.deepEqual(drafts.map(d => d.id), ["y"]); assert.equal(skippedDrafts, 1);
 });
 
 test("a marker write that is slow is waited for, never given up on (a late marker would make a second batch of the same comment); a slow row is a failure", async () => {
