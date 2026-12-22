@@ -1,0 +1,49 @@
+/* Board Games */
+/* A tabletop games night: pawn-coloured game boxes on a checkered table, tiles with thick edges, dice and a meeple. Light is a sunlit tan table, dark a candle-lit felt-green one. */
+:root[data-theme="boardgames"]{
+/* helpers: pawn colours, box edge, the table's checker, dice pips and a meeple */
+--edge:light-dark(#3b2a17,#0b0f1a);--must:#f2c14e;--cream:#fff6dc;--sq:light-dark(#d9bd88,#1d4535);--tbl:light-dark(#e6cf9f,#17382a);
+--pips:radial-gradient(circle at 27% 27%,#2b1b0b 0 11%,#0000 13%),radial-gradient(circle at 73% 27%,#2b1b0b 0 11%,#0000 13%),radial-gradient(circle at 27% 73%,#2b1b0b 0 11%,#0000 13%),radial-gradient(circle at 73% 73%,#2b1b0b 0 11%,#0000 13%),radial-gradient(circle,#b8352a 0 12%,#0000 14%);
+--meeple:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23f2c14e' stroke='%232b1b0b' stroke-width='1.3' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='5.2' r='3.4'/%3E%3Cpath d='M12 9.5C9.5 9.5 7.5 9.9 5.5 10.6L1.6 10.2C.8 12 1.8 13.2 3.2 13.4L6.3 13.9C6 16.2 5 18.4 3 20.4V22.4H10L12 19.2L14 22.4H21V20.4C19 18.4 18 16.2 17.7 13.9L20.8 13.4C22.2 13.2 23.2 12 22.4 10.2L18.5 10.6C16.5 9.9 14.5 9.5 12 9.5Z'/%3E%3C/g%3E%3C/svg%3E");
+--font-text:'Trebuchet MS','Segoe UI',Verdana,'DejaVu Sans',sans-serif;--font-head:'Arial Rounded MT Bold','Chalkboard SE','Trebuchet MS',Verdana,'DejaVu Sans',sans-serif;--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+--page-bg:radial-gradient(ellipse 80% 40% at 50% 0,light-dark(#fff3c855,#ffb44a30),transparent 70%) fixed,conic-gradient(var(--sq) 25%,#0000 0 50%,var(--sq) 0 75%,#0000 0) 0 0/72px 72px,var(--tbl);
+--page-ink:light-dark(#2b1b0b,#f6ecd2);--page-ink-soft:light-dark(#4a3115,#d6dcc6);--page-accent:light-dark(#8c2418,#f2c14e);
+--panel-bg:linear-gradient(var(--surface),var(--surface-alt));--border:2px solid light-dark(#5b4126,#8a6d3b);--radius:12px;
+--panel-shadow:inset 0 0 0 5px var(--surface),inset 0 0 0 7px light-dark(#d9bd85,#33405c),0 5px 0 var(--edge),0 12px 18px #0004;--file-shadow:0 3px 0 light-dark(#5b412655,#0b0f1a);--note-shadow:0 3px 0 light-dark(#5b412655,#0b0f1a);
+--surface:light-dark(#fffaf0,#1b2438);--surface-alt:light-dark(#f5ead0,#24304a);--ink:light-dark(#2b1b0b,#f6ecd2);--ink-soft:light-dark(#6a4e2c,#c3cbe0);
+--focus:light-dark(#1a4fa0,#ffd96b);--focus-halo:light-dark(#fffaf0,#0b0f1a);
+--add-bg:light-dark(#d9efc5,#24562f);--del-bg:light-dark(#f2bfb0,#4f1f1b);--add-word:light-dark(#a6d98a,#286b37);--del-word:light-dark(#eda393,#8a342c);
+--syn-k:light-dark(#6a2a08,#fbd2ad);--syn-s:light-dark(#1d4522,#c4e6a8);--syn-c:light-dark(#4a4034,#e0d7c4);
+--syn-n:light-dark(#5a3c00,#f3d697);--syn-b:light-dark(#1b4750,#b3e0e2);--syn-f:light-dark(#1a3966,#c3dbf6);
+--book-ink:light-dark(#fff6dc,#fff6dc);--book-bg-ok:light-dark(#2f7a45,#25623a);--book-bg-warn:light-dark(#b8352a,#9a2b22);--book-bg-idle:light-dark(#2d5fa8,#264b86);
+/* a game box: lid band, banded spine, a checkered strip along the bottom */
+--book-deco:linear-gradient(#fff3 0 8px,#0000 8px),linear-gradient(#0000 0 8px,#00000050 8px 10px,#0000 10px),linear-gradient(90deg,#0003 0 11px,var(--must) 11px 13px,#0000 13px),conic-gradient(#0000004d 25%,#0000 0 50%,#0000004d 0 75%,#0000 0) 0 100%/12px 6px repeat-x;
+--book-border:3px solid light-dark(#2b1b0b,#0b0f1a);--book-radius:12px;--book-shadow:0 4px 0 #0000004d,0 7px 8px #0003;--book-hover-shadow:0 0 0 3px var(--ink-soft),0 4px 0 3px #0000004d;
+--book-sel-shadow:0 0 0 3px var(--ink),0 0 0 7px var(--must),0 0 0 9px light-dark(#2b1b0b,#0b0f1a),0 14px 0 6px #0000004d;
+--stand-top:light-dark(#8a5a2b,#6b4423);--stand-bottom:light-dark(#3b2a17,#2a1c0e);
+--plate-edge:light-dark(#3b2a17,#3b2a17);--plate-shine:light-dark(#ffe08a,#ffe08a);--plate-body:light-dark(#f2c14e,#f2c14e);--plate-ink:light-dark(#2b1b0b,#2b1b0b);
+--node-border:3px solid var(--edge);--node-shadow:0 6px 0 var(--edge),0 0 0 3px light-dark(#e6cf9f,#8a6d3b),0 16px 22px #0005;
+--node-head-bg:linear-gradient(#0000 calc(100% - 6px),var(--must) calc(100% - 6px)),linear-gradient(light-dark(#c03c2e,#9a2b22),light-dark(#a02d22,#7c2019));--node-head-ink:light-dark(#fff6dc,#fff6dc);--node-head-ink-soft:light-dark(#ffe6b8,#ffd9a8);
+--chip-bg:light-dark(#f2c14e,#f2c14e);--chip-ink:light-dark(#2b1b0b,#2b1b0b);--chip-radius:8px;
+--button-bg:linear-gradient(#ffd96b,var(--must) 55%,#d9a22e);--button-ink:light-dark(#2b1b0b,#2b1b0b);--button-border:2px solid light-dark(#3b2a17,#0b0f1a)}
+
+/* The page's headings and the diagram's title get a die with a red centre pip. */
+[data-theme="boardgames"] h3::before,[data-theme="boardgames"] .shelf h2::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:.45em;vertical-align:-.05em;border-radius:22%;border:2px solid var(--page-ink);background:var(--pips),#fffaf0;transform:rotate(-8deg)}
+[data-theme="boardgames"] h1{text-shadow:3px 3px 0 light-dark(#f6e6bd,#0b2118)}
+/* The diagram is the board: a quiet checker, and the arrows between books are a dotted path of steps. */
+[data-theme="boardgames"] .paper.scroll{background:conic-gradient(light-dark(#f2e2b6,#22314f) 25%,#0000 0 50%,light-dark(#f2e2b6,#22314f) 0 75%,#0000 0) 0 0/48px 48px,var(--surface)}
+[data-theme="boardgames"] .edge{stroke-width:3;stroke-dasharray:7 6;stroke-linecap:round}
+[data-theme="boardgames"] .base rect{rx:12px;stroke-width:3}
+[data-theme="boardgames"] .plank{rx:3px}
+/* The screen-reader span sits at the book's padding-box corner; a round corner makes themes.js sample the panel behind it. */
+[data-theme="boardgames"] .book .sr{left:24px;top:24px}
+[data-theme="boardgames"] .book.idle{border:3px dashed var(--book-ink)}
+/* The node is a tile: a red lid with a mustard edge, and a meeple waiting in the corner. */
+[data-theme="boardgames"] section.node>header{position:relative;padding-right:96px;border-radius:12px 12px 0 0}
+[data-theme="boardgames"] section.node>header::after{content:"";position:absolute;right:26px;top:50%;width:52px;height:52px;margin-top:-30px;background:var(--meeple) center/contain no-repeat;transform:rotate(7deg)}
+[data-theme="boardgames"] .spine{border:2px solid #2b1b0b;box-shadow:0 2px 0 #2b1b0b}
+/* A margin note is a card: a pawn-red edge and a die in its corner. */
+[data-theme="boardgames"] .note{border-radius:10px;border-left:8px solid light-dark(#b8352a,#d9503f);padding-right:44px}
+[data-theme="boardgames"] .note::after{content:"";position:absolute;right:10px;top:8px;width:22px;height:22px;border-radius:6px;border:2px solid var(--edge);background:var(--pips),#fffaf0;transform:rotate(8deg)}
+/* The footer starts with a row of pawns: red, mustard, blue, green. */
+[data-theme="boardgames"] footer .wrap::before{content:"";display:block;width:132px;height:16px;margin-bottom:10px;background:radial-gradient(circle at 8px 8px,#b8352a 0 7px,#0000 8px),radial-gradient(circle at 42px 8px,var(--must) 0 7px,#0000 8px),radial-gradient(circle at 76px 8px,#2d5fa8 0 7px,#0000 8px),radial-gradient(circle at 110px 8px,#2f7a45 0 7px,#0000 8px)}
