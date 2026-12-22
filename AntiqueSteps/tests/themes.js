@@ -83,9 +83,9 @@ const facts = `(() => {
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     urls: [...document.querySelectorAll("style")].flatMap(s => s.textContent.match(/https?:\\/\\/[^\\s"')]*/g) || []) };
 })()`;
-// The picker must not lie over the header's text in a narrow window (px of text covered).
+// The picker must not lie over the header's text (px of text covered; a line box's top fifth is leading, not ink).
 const pickerOverlap = `(() => { const p = document.getElementById("picker").getBoundingClientRect(), o = (a, c) => Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top));
-  return Math.round(["eyebrow", "title", "intro"].flatMap(i => { const n = document.getElementById(i) || document.querySelector("." + i), r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; }).reduce((s, c) => s + o(p, c), 0)); })()`;
+  return Math.round(["eyebrow", "title", "intro"].flatMap(i => { const n = document.getElementById(i) || document.querySelector("." + i), r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; }).map(c => ({ left: c.left, right: c.right, top: c.top + c.height * 0.2, bottom: c.bottom })).reduce((s, c) => s + o(p, c), 0)); })()`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Page.captureScreenshot of a page taller than the viewport lays it out again at another height (captureBeyondViewport), so what was measured is not
 // what is drawn. Instead the viewport is made as tall as the page, and the screenshot is of that.
@@ -147,10 +147,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           if (fx.wide > 0) fail(where, `the page scrolls sideways at ${w}px (${fx.wide}px too wide)`);
           if (fx.urls.length) fail(where, `the CSS holds a URL: ${fx.urls[0]}`);
         }
-        for (const w of [390, 480]) {
+        // a long title, which wraps and so has a line right under the picker at the widths where the picker is still out of the flow (above 600px)
+        await b.ev(`(t => { t.dataset.was = t.textContent; t.textContent = "A long title for a stack that skips several steps and runs on over more than one line of the header"; })(document.getElementById("title"))`);
+        for (const w of [390, 480, 601, 700, 900]) {
           await size(w); await sleep(200);
           if (await b.ev(pickerOverlap) > 0) fail(where, `the theme picker lies over the header text at ${w}px`);
         }
+        await b.ev(`(t => { t.textContent = t.dataset.was; })(document.getElementById("title"))`);
         await b.reduceMotion(true); await sleep(150);
         const running = await b.ev(`document.getAnimations().filter(a => a.playState === "running").map(a => a.animationName || a.transitionProperty || "?")`);
         if (running.length) fail(where, `animations still run under prefers-reduced-motion: ${[...new Set(running)].join(", ")}`);
