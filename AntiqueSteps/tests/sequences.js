@@ -14,14 +14,18 @@ const VARIANTS = {
   jitter: { setup: `__db.jitter(7, ${MS})`, opts: {}, moments: [0, 250] },
   "ack before snapshot": { setup: `__db.slow(".", 100)`, opts: { snapshotLag: 400 }, moments: [150, 550] },
 };
-// what the reviewer does, as the page's own controls; each changes the model of what the drafts should be
+// what the reviewer does, as the page's own controls (once a Submit runs the page refuses Edit and Delete, so those do nothing); each changes the model of what the drafts should be
 const OPS = {
   add: { go: `(r => { r.querySelector("button.add").click(); const t = document.querySelector(".composer textarea"); t.value = "ADDED"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })(${fx.row("a", 2)})`, to: m => [...m, "ADDED"] },
-  edit: { go: `(c => { c.querySelector(".edit").click(); const t = document.querySelector(".composer textarea"); t.value = "EDITED"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })([...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "keep"))`, to: m => m.map(b => b === "keep" ? "EDITED" : b) },
+  edit: { go: `(c => { c?.querySelector(".edit").click(); const t = document.querySelector(".composer textarea"); if (!t) return; t.value = "EDITED"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })([...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "keep"))`, to: m => m.map(b => b === "keep" ? "EDITED" : b) },
   cancel: { go: `document.querySelector(".composer .cancel")?.click()`, to: m => m },   // while a save is running, the page must not drop the edit
-  del: { go: `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "DELETED").querySelector(".del").click()`, to: m => m.filter(b => b !== "DELETED") },
+  editback: { go: `(c => { c?.querySelector(".edit").click(); const t = document.querySelector(".composer textarea"); if (!t) return; t.value = "keep"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })([...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "EDITED"))`, to: m => m.map(b => b === "EDITED" ? "keep" : b) },
+  deladded: { go: `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "ADDED")?.querySelector(".del").click()`, to: m => m.filter(b => b !== "ADDED") },
+  del: { go: `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === "DELETED")?.querySelector(".del").click()`, to: m => m.filter(b => b !== "DELETED") },
 };
-const SEQUENCES = { delete: ["del"], "edit, save, cancel": ["edit", "cancel"], add: ["add"], "add, delete": ["add", "del"] };
+// `only`: the variant it is for (the second action comes after the first one's answer but before its snapshot, which needs a snapshot that lags); `gap`: ms between the actions
+const SEQUENCES = { delete: { ops: ["del"] }, "edit, save, cancel": { ops: ["edit", "cancel"] }, add: { ops: ["add"] }, "add, delete": { ops: ["add", "del"] },
+  "add, delete what was added": { ops: ["add", "deladded"], only: "ack before snapshot", gap: 160 }, "edit, edit back": { ops: ["edit", "editback"], only: "ack before snapshot", gap: 160 } };
 
 (async () => {
   const b = await launch(), ev = b.ev; let script;
@@ -36,7 +40,7 @@ const SEQUENCES = { delete: ["del"], "edit, save, cancel": ["edit", "cancel"], a
   const quiet = async () => { for (let ok = 0; ok < 4; await sleep(100)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
   const sorted = l => [...l].sort();
   try {
-    for (const variant of Object.keys(VARIANTS)) for (const [name, ops] of Object.entries(SEQUENCES)) for (const T of VARIANTS[variant].moments) {
+    for (const variant of Object.keys(VARIANTS)) for (const [name, { ops, only, gap = GAP }] of Object.entries(SEQUENCES)) if (!only || only === variant) for (const T of VARIANTS[variant].moments) {
       const where = `${name}, ${variant} writes, Submit at ${T} ms`;
       await fresh(variant);
       let model = ["keep", "DELETED"], frozen = null, shown = null;
@@ -45,7 +49,7 @@ const SEQUENCES = { delete: ["del"], "edit, save, cancel": ["edit", "cancel"], a
         if (r.en && !frozen) { frozen = [...model]; shown = r.shown; }
       };
       await Promise.all([
-        (async () => { for (const [i, op] of ops.entries()) { await sleep(i ? GAP : 0); await ev(OPS[op].go); model = OPS[op].to(model); } })(),
+        (async () => { for (const [i, op] of ops.entries()) { await sleep(i ? gap : 0); await ev(OPS[op].go); model = OPS[op].to(model); } })(),
         (async () => { await sleep(T); await attempt(); })(),
       ]);
       await quiet();
