@@ -9,10 +9,11 @@
 //   cacheFirst: a listener's first snapshot is an empty one with metadata.fromCache true (as an offline cache may give), the real one follows 20 ms later with fromCache false.
 //   snapshotLag: ms; after a write, listeners get its snapshot (the docs as they were when it landed, so a later write's answer can come before an earlier write's snapshot) this much AFTER
 //   the write's own answer (0: the snapshot comes first, as it does when a service sends it before the ack).
+//   readDelay: {pattern, ms}: the real first snapshot of a collection whose path matches comes ms late.
 //   hangRead: a regex; a collection whose path matches never answers (hangRead(null) on the stub lets later listeners through).
 //   jitter(seed, max): every write waits a seeded random 0..max ms (the same seed, the same waits).   inflight(): writes started and not finished.   slow(pattern, ms): later writes to a path matching the regex wait ms first.
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
-function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0 } = {}) {
+function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0, readDelay = null } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
   let failing = 0, slows = [], jit = null, inflight = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -39,7 +40,9 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
       const build = () => [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) }));
       const send = docs => fn({ metadata: { fromCache: false }, docs: docs ?? build() });
       watchers.push({ coll, send, build });
-      if (cacheFirst) { queueMicrotask(() => fn({ metadata: { fromCache: true }, docs: [] })); setTimeout(() => { if (watchers.some(w => w.send === send)) send(); }, 20); } else queueMicrotask(send);
+      const delay = readDelay && new RegExp(readDelay.pattern).test(coll) ? readDelay.ms : cacheFirst ? 20 : 0;
+      if (cacheFirst) queueMicrotask(() => fn({ metadata: { fromCache: true }, docs: [] }));
+      if (delay) setTimeout(() => { if (watchers.some(w => w.send === send)) send(); }, delay); else queueMicrotask(send);
       return () => watchers.splice(watchers.findIndex(w => w.send === send), 1);
     } });
   let added = 0;
