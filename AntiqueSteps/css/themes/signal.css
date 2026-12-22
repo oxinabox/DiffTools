@@ -1,0 +1,44 @@
+/* Signal */
+/* High contrast and colour-blind safe: added lines blue, removed lines orange and hatched, big + and - signs, 3px ink borders and hard shadows. Nothing competes with the code. */
+:root[data-theme="signal"]{
+--paper:light-dark(#fafafa,#0b0b0b);--acc:light-dark(#0072b2,#56b4e9);--hatch:light-dark(#b4570038,#ffb84d26);
+--font-text:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;--font-head:var(--font-text);--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+--page-bg:var(--paper);--page-ink:light-dark(#0a0a0a,#f5f5f5);--page-ink-soft:light-dark(#333333,#d0d0d0);--page-accent:light-dark(#005f96,#56b4e9);
+--panel-bg:var(--surface);--border:3px solid var(--ink);--radius:2px;
+--panel-shadow:5px 5px 0 var(--ink-soft);--file-shadow:none;--note-shadow:4px 4px 0 var(--acc);
+--surface:light-dark(#f4f4f4,#1a1a1a);--surface-alt:light-dark(#e2e2e2,#2c2c2c);--ink:light-dark(#0a0a0a,#f5f5f5);--ink-soft:light-dark(#3a3a3a,#d0d0d0);
+--focus:light-dark(#5a00b8,#ffd400);--focus-halo:light-dark(#ffffff,#000000);
+/* blue added, orange removed: they differ in lightness too (L* 83 and 92 light, 15 and 25 dark) */
+--add-bg:light-dark(#b0d4f2,#0a2740);--del-bg:light-dark(#fde6c0,#543506);--add-word:light-dark(#8fc2ec,#12466f);--del-word:light-dark(#f6c27c,#704a10);
+/* Syntax: at least 6.3:1 on every row tint, 5:1 on the changed-word tints. */
+--syn-k:light-dark(#4f1688,#e3c2ff);--syn-s:light-dark(#0a4d24,#a4efbb);--syn-c:light-dark(#3a3a3a,#d8d8d8);
+--syn-n:light-dark(#7a2900,#ffd0a0);--syn-b:light-dark(#004560,#9be6f8);--syn-f:light-dark(#003a82,#b3d4ff);
+--book-ink:light-dark(#0a0a0a,#f5f5f5);--book-bg-ok:light-dark(#b0d4f2,#0f3b5e);--book-bg-warn:light-dark(#ffcf8a,#6b4410);--book-bg-idle:light-dark(#e2e2e2,#2c2c2c);
+--book-deco:linear-gradient(90deg,#0000 0 3px,var(--ink) 3px 9px,#0000 9px);
+--book-border:3px solid var(--ink);--book-radius:0;--book-shadow:4px 4px 0 var(--ink-soft);--book-hover-shadow:0 0 0 3px var(--acc),4px 4px 0 3px var(--ink-soft);
+--book-sel-shadow:0 0 0 4px var(--paper),0 0 0 8px var(--ink),8px 12px 0 8px var(--acc);
+--stand-top:light-dark(#3a3a3a,#d0d0d0);--stand-bottom:light-dark(#3a3a3a,#d0d0d0);
+--plate-edge:light-dark(#0a0a0a,#f5f5f5);--plate-shine:light-dark(#e2e2e2,#2c2c2c);--plate-body:light-dark(#e2e2e2,#2c2c2c);--plate-ink:light-dark(#0a0a0a,#f5f5f5);
+--node-border:3px solid var(--ink);--node-shadow:8px 8px 0 var(--acc);
+--node-head-bg:light-dark(#0a0a0a,#f5f5f5);--node-head-ink:light-dark(#fafafa,#0b0b0b);--node-head-ink-soft:light-dark(#d0d0d0,#333333);
+--chip-bg:light-dark(#005f96,#56b4e9);--chip-ink:light-dark(#ffffff,#000000);--chip-radius:0;
+--button-bg:var(--surface);--button-ink:light-dark(#0a0a0a,#f5f5f5);--button-border:2px solid var(--ink)}
+
+/* The title: a thick blue bar at its left. */
+[data-theme="signal"] body>header h1{border-left:12px solid var(--page-accent);padding-left:16px}
+/* Headings sit on a heavy rule (the node's band is already black). */
+[data-theme="signal"] h2,[data-theme="signal"] h3{padding-bottom:4px;border-bottom:3px solid var(--ink)}
+[data-theme="signal"] section.node>header h2{border-bottom:0;padding-bottom:0}
+[data-theme="signal"] .commits details{border-top:2px solid var(--ink-soft)}
+/* Removed lines are hatched, and the + and - are big and heavy, so the change reads without colour. */
+[data-theme="signal"] .row.d{background-image:repeating-linear-gradient(135deg,#0000 0 5px,var(--hatch) 5px 7px)}
+[data-theme="signal"] .row .s{font-size:20px;line-height:1;font-weight:900}
+[data-theme="signal"] .row.m .s::after{font-size:12px;font-weight:600}
+/* A book has a black spine at its left; one that needs attention is hatched like a removed line. */
+[data-theme="signal"] .book.warn{background-image:repeating-linear-gradient(135deg,#0000 0 6px,var(--hatch) 6px 8px),var(--book-deco)}
+/* A note has a thick blue edge. */
+[data-theme="signal"] .note{border-left:12px solid var(--page-accent)}
+/* A move ribbon stays red to green, but with a dashed ink outline, so it is not mistaken for the blue and orange of added and removed lines. */
+[data-theme="signal"] .diffset>svg stop:first-child{stop-color:light-dark(#d6402b,#ff6b57)!important}
+[data-theme="signal"] .diffset>svg stop:last-child{stop-color:light-dark(#1f9d55,#4cd17a)!important}
+[data-theme="signal"] .ribbon{stroke:var(--ink);stroke-width:2;stroke-dasharray:7 4}
