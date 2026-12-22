@@ -40,3 +40,8 @@ const place=(c,rows)=>rows.filter(r=>r.path===c.path&&r.side===c.side&&r.text===
  .sort((p,q)=>Math.abs(p.line-c.line)-Math.abs(q.line-c.line)||p.line-q.line)[0]??null;
 // Drafts not yet in the shared rows: a Submit that wrote its rows and marker but could not delete a draft leaves it in both places.
 const unsent=(drafts,subs)=>{const done=new Set(subs.map(s=>s.id));return drafts.filter(d=>!done.has(d.id))};
+// The only way text from the database (or anywhere not ours) becomes markup: html`<p>${text}</p>` escapes every value, unless it is another
+// html`` result (or an array of values), and markup() takes the string out of one, refusing anything else. A string is never trusted as markup.
+const SAFE=Symbol('safe');
+const html=(strs,...vals)=>({[SAFE]:strs[0]+vals.map((v,i)=>[].concat(v).map(x=>x?.[SAFE]??esc(x)).join('')+strs[i+1]).join('')});
+const markup=h=>{if(!(SAFE in Object(h)))throw new Error('not html`` output');return h[SAFE]};

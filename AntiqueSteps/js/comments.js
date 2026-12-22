@@ -9,18 +9,14 @@ const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','pa
  {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
 const diffsetOf=(node,commit)=>[...document.querySelectorAll('.diffset[data-node]')].find(d=>d.dataset.node===node&&(d.dataset.commit||null)===commit);
 const rowsIn=ds=>[...ds.querySelectorAll('.row[data-line]')].map(el=>({el,path:el.dataset.path,side:el.dataset.side,line:+el.dataset.line,text:el.querySelector('pre').textContent}));
-const label=c=>c.author==null?'reviewer':c.author===DB?.author?'you':c.author;
-const card=c=>`<div class="cmt ${c.draft?'draft':'sent'}" data-id="${esc(c.id)}"><div class="who"><b class="badge${c.draft?'':' sent'}">${c.draft?'Draft':'Submitted'}</b>${esc(label(c))}${c.draft?' · not submitted':''}</div>`+
- (c.outdated?`<blockquote><code>${esc(c.path)}:${esc(c.line)} (${esc(c.side)})</code> <code class="quote">${esc(c.text)}</code></blockquote>`:'')+
- `<p>${esc(c.body)}</p>${c.draft?'<div class="acts"><button class="edit">Edit</button><button class="del">Delete</button></div>':''}</div>`;
+// the one place markup enters the page (html`` output only: line.js)
+const put=(el,where,h)=>el.insertAdjacentHTML(where,markup(h));
 // A row that is out of sight is brought into it, so a comment never is: unchanged lines git left out (open the gap), a folded generated file (show it),
 // a closed commit (returns its id, for the caller to add to S.open: the page mirrors S, and would close it again).
 const reveal_=row=>{
  const g=row.closest('.gaprows[hidden]');if(g){g.hidden=false;document.querySelector(`[aria-controls="${g.id}"]`)?.setAttribute('aria-expanded','true')}
  const c=row.closest('.code[hidden]');if(c){c.hidden=false;const b=document.querySelector(`[aria-controls="${c.id}"]`);b?.setAttribute('aria-expanded','true');if(b)b.textContent=b.textContent.replace(/^\w+/,'Hide')}
  const d=row.closest('details');return d&&!d.open?d.id:null};
-const composerHtml=c=>`<form class="composer" aria-label="Comment on ${esc(c.path)} line ${esc(c.line)}"><div class="where">${c.edit?'Edit draft':'New comment'} on <code>${esc(c.path)}:${esc(c.line)}</code> (${esc(c.side)})</div>`+
- `<textarea rows="3" maxlength="4000" aria-label="Your comment on ${esc(c.path)} line ${esc(c.line)}"></textarea><div class="acts"><button type="submit" class="save">Save draft</button><button type="button" class="cancel">Cancel</button></div></form>`;
 // Put every comment of the shown node where it belongs, the open composer, and the header's counter. Cards are rebuilt only when the node, the
 // drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
 const paintComments=()=>{
@@ -38,14 +34,14 @@ const paintComments=()=>{
   const mine=[...left().map(d=>({...d,draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
   for(const c of mine){const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
    if(r)at.set(r.el,[...at.get(r.el)??[],c]);else lost.push({...c,outdated:true})}
-  at.forEach((cs,row)=>{row.insertAdjacentHTML('afterend',`<div class="cmts">${cs.map(card).join('')}</div>`);need.add(reveal_(row))});
-  if(lost.length)out.insertAdjacentHTML('afterbegin',`<h3>Outdated comments</h3><p class="empty">The line these were made on has changed or is gone in this version.</p>`+lost.map(card).join(''))}
+  at.forEach((cs,row)=>{put(row,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);need.add(reveal_(row))});
+  if(lost.length)put(out,'afterbegin',html`<h3>Outdated comments</h3><p class="empty">The line these were made on has changed or is gone in this version.</p>${lost.map(c=>card(c,DB?.author))}`)}
  // the open composer: under its row (after the row's comments), or at the end of the outdated box when its line is gone
  const c=S.compose?.node===S.sel?S.compose:null,ds=c&&diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
  let form=document.querySelector('.composer');
  const anchor=r&&(r.el.nextElementSibling?.classList.contains('cmts')?r.el.nextElementSibling:r.el),where=c&&(r?r.el.id:'out')+'|'+c.edit;
  if(form&&(!c||form.dataset.at!==where||r&&form.previousElementSibling!==anchor)){form.remove();form=null}
- if(c&&!form){if(r){anchor.insertAdjacentHTML('afterend',composerHtml(c));need.add(reveal_(r.el))}else out.insertAdjacentHTML('beforeend',composerHtml(c));
+ if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
   form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;
   if(focusNext){form.querySelector('textarea').focus();focusNext=false}}
  if(form)form.querySelector('.save').disabled=!c.body.trim()||!DB||S.busy&&!!c.edit;

@@ -287,26 +287,32 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.deepEqual((await draftsOf()).map(d => d.body), ["typed with the keyboard"]);
 
 
-    // ---- what a row says is data, never markup: hostile text in every field of a shared row and a draft shows as text, and a row of the wrong shape is not shown
-    const HOSTILE = '<img src=x onerror="window.__pwn=1"> & <script>window.__pwn=2</script>';
+    // ---- what a row says is data, never markup: a megabyte of hostile text in every field the page reads shows as text, runs nothing, and makes no element
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await ev(`window.__EVIL = ${q('</script><img src=x onerror=window.__pwn=1>"><svg onload=window.__pwn=2>\'&')}; window.__BIG = __EVIL.repeat(Math.ceil(1e6 / __EVIL.length)); window.__BIGID = __BIG.replaceAll("/", "")`);
     const real = await ev(`(r => ({ id: r.id, path: r.dataset.path, side: r.dataset.side, line: +r.dataset.line, text: r.querySelector("pre").textContent }))(${ROW("a", 0)})`);
-    const shared = (id, extra) => ev(`__db.put("review/hx/comments/${id}", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "ok", batch: "hx", author: "u2", at: 5, ...${q(extra)} })`);
-    await shared("placed", { body: HOSTILE, author: HOSTILE });   // lands on its row: body and author shown
-    await shared("lost", { path: HOSTILE, text: HOSTILE, body: "lost one", author: "u3" });   // outdated: path and the quoted text shown
-    await shared("badside", { side: '<img src=x onerror="window.__pwn=3">' }); await shared("badline", { line: '<img src=x onerror="window.__pwn=4">' }); await shared("badtype", { body: { a: 1 } });
-    await ev(`__db.put("data/users/u1/drafts/hd", { node: "A1", commit: null, tip: "t", path: ${q(HOSTILE)}, side: "new", line: 1, text: ${q(HOSTILE)}, key: "k", body: ${q(HOSTILE)}, author: "u1", at: 6 })`);
-    await ev(`__db.put("review/hx", { status: "submitted", count: 5, author: "u2", at: 5, tips: {} })`);
-    await until(`document.querySelectorAll(".cmt").length === 3`, "the three well-formed comments");
-    await sleep(300);
-    assert.equal(await ev(`window.__pwn`), undefined, "no script from a row ran");
-    assert.equal(await ev(`document.querySelectorAll(".cmt img, .cmt script, #outdated img, #outdated script, .composer img, #err img").length`), 0, "and none became an element");
-    const shown = await ev(`[...document.querySelectorAll(".cmt")].map(c => [c.querySelector(".who").textContent, c.querySelector("p").textContent, c.querySelector(".quote")?.textContent ?? null, c.querySelector("blockquote code")?.textContent ?? null])`);
-    assert.ok(shown.some(c => c[0].includes(HOSTILE) && c[1] === HOSTILE), "a hostile body and author are shown as the text they are");
-    assert.ok(shown.some(c => c[1] === "lost one" && c[2] === HOSTILE && c[3].startsWith(HOSTILE + ":")), "a hostile path and quoted line too");
+    // one row per field, each field a megabyte of markup; `bad` rows are of the wrong shape and must not show; `field` is what the placed card shows literally
+    const hostile = (id, field, bad) => ev(`__db.put("review/hx/comments/${id}", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "ok", batch: "hx", author: "u2", at: 5, ${field}: __BIG })`);
+    for (const f of ["body", "text", "path", "author", "key", "tip", "batch", "commit"]) await hostile("f_" + f, f);   // a commit that is not there: outdated
+    for (const f of ["side", "line", "at"]) await hostile("bad_" + f, f);   // the wrong type or value for its field: ignored
+    await ev(`__db.put("review/hx/comments/" + __BIGID, { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "a hostile doc id", batch: "hx", author: "u2", at: 5 })`);
+    await ev(`__db.put("review/hx", { status: "submitted", count: 12, author: "u2", at: 5, tips: {} })`);
+    await ev(`__db.put("review/" + __BIGID, { status: "submitted", count: 1, author: "u2", at: 6, tips: {} })`);   // a hostile batch id
+    await ev(`__db.put("review/" + __BIGID + "/comments/c", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "in a hostile batch", batch: "x", author: "u2", at: 7 })`);
+    await ev(`__db.put("review/zz", { status: __BIG, count: 1, at: 9 })`);   // a hostile status: not "submitted", so not shown
+    await ev(`__db.put("data/users/u1/drafts/" + __BIGID + "d", { node: "A1", commit: null, tip: "t", path: __BIG, side: "new", line: 1, text: __BIG, key: "k", body: __BIG, author: "u1", at: 6 })`);
+    await until(`document.querySelectorAll(".cmt").length === 11`, "the eleven well-formed comments (8 fields, hostile doc id, hostile batch id, hostile draft)", 20000);
+    assert.equal(await ev(`window.__pwn`), undefined, "no handler of a row ran");
+    assert.equal(await ev(`document.querySelectorAll(".cmts img,.cmts svg,.cmts script,#outdated img,#outdated svg,#outdated script,.composer img,.composer svg,.composer script,#batch img,#batch svg,#batch script").length`), 0, "no element came out of any of them");
+    assert.equal(await ev(`[...document.querySelectorAll(".cmt")].every(c => c.querySelectorAll("*").length < 20)`), true, "a card has only its own few elements");
+    assert.equal(await ev(`[...document.querySelectorAll(".cmt p")].filter(p => p.textContent === __BIG).length`), 2, "a megabyte body (a shared row and a draft) is shown as exactly that text");
+    assert.equal(await ev(`[...document.querySelectorAll(".cmt .who")].filter(w => w.textContent.includes(__BIG)).length`), 1, "and an author");
+    assert.equal(await ev(`[...document.querySelectorAll("#outdated .quote")].filter(q => q.textContent === __BIG).length`), 2, "and the quoted line (of the text row and of the hostile draft)");
+    assert.equal(await ev(`[...document.querySelectorAll(".cmt")].some(c => c.dataset.id === __BIGID)`), true, "a hostile doc id is kept as text in an attribute");
     assert.match(await text("#err"), /3 comment rows .*ignored/, "the three rows of the wrong shape are not shown, and the reader is told");
-    await click(".cmt.draft .edit"); await until(`document.querySelector(".composer")`, "the hostile draft opens to edit");
-    assert.equal(await ev(`document.querySelectorAll(".composer img, .composer script").length`), 0);
+    await click(".cmt.draft .edit"); await until(`document.querySelector(".composer")`, "the hostile draft opens to edit", 20000);
+    assert.equal(await ev(`document.querySelectorAll(".composer img,.composer svg,.composer script").length`), 0);
+    assert.equal(await ev(`document.querySelector(".composer .where").textContent.includes(__BIG)`), true);
     assert.equal(await ev(`window.__pwn`), undefined); await click(".composer .cancel");
 
     // ---- Edit, Delete and Submit do not race: nothing changes under a running Submit, and a draft being edited is not sent as it was
