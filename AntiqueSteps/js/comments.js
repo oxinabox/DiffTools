@@ -6,14 +6,19 @@ const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
 // before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between. `sentIds` are
 // drafts whose batch's marker was acknowledged, hidden the same way until the submitted rows show up (so a second Submit cannot send them again).
-const ack={},sentIds=new Set();let rawD=[];
+const ack={},ackN={},sentIds=new Set(),ACK_MS=3000;let rawD=[],ackCount=0;
 // `snap`: l is a snapshot that just arrived; only such a list can say a write is in (an older list may agree with it by chance: add then delete, or edit and back).
 const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
  for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(snap&&(r===null?!d:d&&d.body===r.body))delete ack[id];else r===null?m.delete(id):m.set(id,r)}
  return [...m.values()]};
 const left=()=>unsent(S.drafts,S.subs).filter(d=>!sentIds.has(d.id));
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
-const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;if(id){ack[id]=row===undefined?null:row;set({drafts:merge(rawD,false)})}return r}finally{set({pending:S.pending-1})}};
+// An acknowledgement ends when a snapshot has the write, or after ACK_MS: a snapshot may have come before the answer (so no later one need follow), and then
+// what another tab does to the draft would be hidden for good. shortcut: a service that lags more than ACK_MS behind its answers shows the old draft again; raise it then.
+const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;
+ if(id){ack[id]=row===undefined?null:row;const n=ackN[id]=++ackCount;set({drafts:merge(rawD,false)});
+  setTimeout(()=>{if(ackN[id]===n&&id in ack){delete ack[id];set({drafts:merge(rawD,false)})}},ACK_MS)}
+ return r}finally{set({pending:S.pending-1})}};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
 const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
  {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
