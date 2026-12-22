@@ -1,0 +1,16 @@
+{
+ "title": "Moves fixture",
+ "intro": "Two cases the feed example does not have: two files that move their code into one new file (M1), and one file split into four (S1). A ribbon must never cover code, and the small pieces of a split should float side by side. Same repo as the feed example (make_repo.sh).",
+ "repo": "repo",
+ "main": "main",
+ "nodes": [
+  {"id": "M0", "title": "Two users", "branch": "feeds-m0", "parents": [], "state": "in review", "tone": "warn",
+   "summary": "Adds two files that use the same helpers."},
+  {"id": "M1", "title": "Merge the helpers", "branch": "feeds-m1", "parents": ["M0"], "state": "in review", "tone": "warn",
+   "summary": "Each user's helpers move into one file, so a ribbon has a third box in its way."},
+  {"id": "S0", "title": "One hub", "branch": "feeds-s0", "parents": [], "state": "in review", "tone": "warn",
+   "summary": "Adds one file of four sections."},
+  {"id": "S1", "title": "Split the hub", "branch": "feeds-s1", "parents": ["S0"], "state": "in review", "tone": "warn",
+   "summary": "Each section moves into its own file."}
+ ]
+}
