@@ -104,3 +104,14 @@ for k in a b; do printf '%s\n' "# user $k" "# tail $k" >merge/user_$k.py; done
 { echo '"""shared"""'; for k in a b; do for i in $(seq 1 9); do echo "def use_${k}_$i(x): return x * $i  # $k"; done; echo; done; } >merge/common.py
 commit "Merge the helpers into common.py"
 git checkout -q main
+
+# One file split into four (S0 adds hub.py, S1 moves each section into its own file): the pieces are small, so they should float.
+git checkout -q main && git checkout -qb feeds-s0
+mkdir split
+for m in alpha beta gamma delta; do echo "# section $m"; for i in $(seq 1 9); do echo "def ${m}_$i(x): return x * $i  # $m"; done; done >split/hub.py
+commit "Add one hub of four sections"
+git checkout -q -b feeds-s1
+for m in alpha beta gamma delta; do { echo "\"\"\"$m\"\"\""; for i in $(seq 1 9); do echo "def ${m}_$i(x): return x * $i  # $m"; done; } >split/$m.py; done
+for m in alpha beta gamma delta; do echo "# section $m"; done >split/hub.py  # the headers stay, so each section is its own removed run
+commit "Split the hub into four files"
+git checkout -q main
