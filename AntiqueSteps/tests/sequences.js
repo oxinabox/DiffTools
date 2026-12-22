@@ -6,8 +6,14 @@ const fs = require("fs"), path = require("path"), assert = require("node:assert/
 const [page] = process.argv.slice(2), stubSource = fs.readFileSync(path.join(__dirname, "dbstub.js"), "utf8");
 if (!page) { console.error("usage: sequences.js PAGE.html"); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms)), q = JSON.stringify;
-const MS = 300, GAP = 120, MOMENTS = [0, 150, 350];
-const VARIANTS = { fixed: `__db.slow(".", ${MS})`, jitter: `__db.jitter(7, ${MS})` };
+const MS = 300, GAP = 120;
+// per variant: how the stub's writes are slowed (setup, run in the page), the stub's options (snapshotLag: the write is answered, and the snapshot that has it
+// comes 400 ms later), and when Submit is pressed (ms after the first action)
+const VARIANTS = {
+  fixed: { setup: `__db.slow(".", ${MS})`, opts: {}, moments: [0, 150, 350] },
+  jitter: { setup: `__db.jitter(7, ${MS})`, opts: {}, moments: [0, 250] },
+  "ack before snapshot": { setup: `__db.slow(".", 100)`, opts: { snapshotLag: 400 }, moments: [150, 550] },
+};
 // what the reviewer does, as the page's own controls; each changes the model of what the drafts should be
 const OPS = {
   add: { go: `(r => { r.querySelector("button.add").click(); const t = document.querySelector(".composer textarea"); t.value = "ADDED"; t.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); })(${fx.row("a", 2)})`, to: m => [...m, "ADDED"] },
@@ -22,15 +28,15 @@ const SEQUENCES = { delete: ["del"], "edit, save, cancel": ["edit", "cancel"], a
   b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
   const fresh = async variant => {
     if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-    script = await fx.install(b); await b.open(page, 1366);
+    script = await fx.install(b, VARIANTS[variant].opts); await b.open(page, 1366);
     await fx.until(b, `document.documentElement.dataset.db === "ok"`, "the db handle");
     await fx.comment(b, "a", 0, "keep"); await fx.comment(b, "d", 0, "DELETED");
-    await ev(VARIANTS[variant]);
+    await quiet(); await ev(VARIANTS[variant].setup);
   };
   const quiet = async () => { for (let ok = 0; ok < 4; await sleep(100)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
   const sorted = l => [...l].sort();
   try {
-    for (const variant of Object.keys(VARIANTS)) for (const [name, ops] of Object.entries(SEQUENCES)) for (const T of MOMENTS) {
+    for (const variant of Object.keys(VARIANTS)) for (const [name, ops] of Object.entries(SEQUENCES)) for (const T of VARIANTS[variant].moments) {
       const where = `${name}, ${variant} writes, Submit at ${T} ms`;
       await fresh(variant);
       let model = ["keep", "DELETED"], frozen = null, shown = null;

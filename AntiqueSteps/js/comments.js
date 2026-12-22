@@ -3,9 +3,16 @@
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
 let retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const left=()=>unsent(S.drafts,S.subs);
+// The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
+// before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between. `sentIds` are
+// drafts whose batch's marker was acknowledged, hidden the same way until the submitted rows show up (so a second Submit cannot send them again).
+const ack={},sentIds=new Set();let rawD=[];
+const merge=l=>{const m=new Map(l.map(d=>[d.id,d]));
+ for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(r===null?!d:d&&d.body===r.body)delete ack[id];else r===null?m.delete(id):m.set(id,r)}
+ return [...m.values()]};
+const left=()=>unsent(S.drafts,S.subs).filter(d=>!sentIds.has(d.id));
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
-const track=async p=>{set({pending:S.pending+1});try{return await p}finally{set({pending:S.pending-1})}};
+const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;if(id){ack[id]=row===undefined?null:row;set({drafts:merge(rawD)})}return r}finally{set({pending:S.pending-1})}};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
 const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
  {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
@@ -32,7 +39,7 @@ const paintComments=()=>{
  document.getElementById('oldertext').textContent=`The comments of ${S.older} older batch${S.older>1?'es':''} could not be loaded.`;
  document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
- const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
+ const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit,sentIds.size]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
  if(painted?.node!==node||painted.sig!==sig){painted={node,sig};
   document.querySelectorAll('.cmts').forEach(x=>x.remove());
@@ -57,8 +64,9 @@ const paintComments=()=>{
 const anchorOf=c=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)),a=r?{tip:ds.dataset.tip,line:r.line,text:r.text}:{tip:c.tip,line:c.line,text:c.text};
  return {...a,key:anchorKey({...a,path:c.path,side:c.side})}};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||!DB||S.saving||S.busy&&c.edit)return;set({saving:true});
- try{if(c.edit)await track(DB.editDraft(c.edit,c.body.trim()));
-  else await track(DB.putDraft(rid(),{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()}));
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||rid(),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
+  if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
+  else await track(DB.putDraft(id,row),id,{...row,id});
   set({compose:null,err:''})}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit)return;
@@ -66,7 +74,7 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
- try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
+ try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));ds.forEach(d=>{sentIds.add(d.id);delete ack[d.id]});attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
  catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Nothing is submitted and your drafts are kept: press Submit to try again.`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
  await Promise.allSettled(ds.map(d=>DB.dropDraft(d.id)));set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
@@ -74,7 +82,7 @@ const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;set({drafts:l,skipped:skipD+skipS})},fail);retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
+ set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;rawD=l;set({drafts:merge(l),skipped:skipD+skipS})},fail);retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{
@@ -90,7 +98,7 @@ const wireComments=()=>{
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
   else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
-  else if(del)track(DB?.dropDraft(id)).catch(x=>set({err:'Could not delete the draft: '+x.message}));
+  else if(del)track(DB?.dropDraft(id),id,null).catch(x=>set({err:'Could not delete the draft: '+x.message}));
   else if(e.target.closest('.composer .cancel')){if(!S.saving)set({compose:null})}});
  review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});

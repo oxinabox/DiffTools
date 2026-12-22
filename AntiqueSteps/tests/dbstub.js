@@ -7,15 +7,17 @@
 //   noDb: claude.use("db") gives null (not declared, or signed out); hang: claude.use("db") never answers (offline).
 //   userError: "throw" or "hang": claude.use("user") rejects, or never answers.   userId: the capability is there but id() gives "null", "empty" (""), "undef", or rejects ("reject"), or never answers ("hang").
 //   cacheFirst: a listener's first snapshot is an empty one with metadata.fromCache true (as an offline cache may give), the real one follows 20 ms later with fromCache false.
+//   snapshotLag: ms; after a write, listeners get its snapshot (the docs as they were when it landed, so a later write's answer can come before an earlier write's snapshot) this much AFTER
+//   the write's own answer (0: the snapshot comes first, as it does when a service sends it before the ack).
 //   hangRead: a regex; a collection whose path matches never answers (hangRead(null) on the stub lets later listeners through).
 //   jitter(seed, max): every write waits a seeded random 0..max ms (the same seed, the same waits).   inflight(): writes started and not finished.   slow(pattern, ms): later writes to a path matching the regex wait ms first.
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
-function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null } = {}) {
+function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0 } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
   let failing = 0, slows = [], jit = null, inflight = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const childOf = (coll, p) => p.startsWith(coll + "/") && !p.slice(coll.length + 1).includes("/");
-  const notify = path => watchers.filter(w => childOf(w.coll, path)).forEach(w => queueMicrotask(() => w.send()));
+  const notify = path => watchers.filter(w => childOf(w.coll, path)).forEach(w => { if (!snapshotLag) return queueMicrotask(() => w.send()); inflight++; const docs = w.build(); setTimeout(() => { inflight--; if (watchers.includes(w)) w.send(docs); }, snapshotLag); });   // the snapshot is what the store held when the write landed
   const write = async (op, path, data) => {
     inflight++; try { await write_(op, path, data); } finally { inflight--; }
   };
@@ -34,8 +36,9 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
   const collection = coll => ({ doc: id => doc(coll + "/" + id), add: async d => { const id = "a" + (++added); await write("set", coll + "/" + id, d); return doc(coll + "/" + id); },
     onSnapshot(fn) {
       if (hangRead && new RegExp(hangRead).test(coll)) return () => {};
-      const send = () => fn({ metadata: { fromCache: false }, docs: [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) })) });
-      watchers.push({ coll, send });
+      const build = () => [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) }));
+      const send = docs => fn({ metadata: { fromCache: false }, docs: docs ?? build() });
+      watchers.push({ coll, send, build });
       if (cacheFirst) { queueMicrotask(() => fn({ metadata: { fromCache: true }, docs: [] })); setTimeout(() => { if (watchers.some(w => w.send === send)) send(); }, 20); } else queueMicrotask(send);
       return () => watchers.splice(watchers.findIndex(w => w.send === send), 1);
     } });

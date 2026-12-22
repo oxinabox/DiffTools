@@ -351,6 +351,16 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.equal(await ev(`document.getElementById("submit").disabled`), true, "a Delete that has not landed also holds Submit");
     await until(`!document.getElementById("submit").disabled`, "Delete lands", 3000);
 
+    // the db answers the Submit's writes before it sends the snapshots that show them (600 ms later): the sent drafts are not offered for a second Submit meanwhile
+    await fresh({ snapshotLag: 600 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "Sent once."); await sleep(800); await click("#submit");
+    await until(`__db.log.some(w => w.op === "delete")`, "the Submit has written its marker and dropped the draft", 4000); await sleep(150);   // the snapshots with all that are still 450 ms away
+    assert.equal(await ev(`document.querySelectorAll(".cmt").length`), 0, "so the page shows neither the draft nor the submitted comment for now");
+    assert.equal(await text("#count"), "No drafts, nothing to submit"); assert.equal(await ev(`document.getElementById("submit").disabled`), true, "nothing to submit again before the snapshots catch up");
+    await ev(`document.getElementById("submit").click()`); await sleep(1500);
+    assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");
+    assert.equal(await ev(`document.querySelectorAll(".cmt.sent").length + "/" + document.querySelectorAll(".cmt.draft").length`), "1/0");
+
     // a marker write that takes seconds: the page waits (no second batch, nothing changes under it), and says nothing failed
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "Slow marker."); await ev(`__db.slow("^review/[^/]+$", 16000)`);
