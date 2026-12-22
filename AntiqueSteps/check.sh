@@ -253,6 +253,7 @@ render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
 render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
+render 2400 "" >"$tmp/huge.html"
 # The layout fixture: many tiny files, a 200-character line, a file of one 600-character line, two files of long lines.
 python3 build.py "$tmp/tiny-stack.json" "$tmp/tiny.html"
 sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script></body>#' "$tmp/tiny.html"
@@ -271,7 +272,7 @@ dump "$tmp/skip.html" --window-size=900,900 >"$tmp/skip-narrow-dom.html"
 python3 build.py example/proto-stack.json "$tmp/proto.html"
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/proto.html"
 dump "$tmp/proto.html" --window-size=1366,900 >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" "$tmp" <<'PY'
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" "$tmp/skip-narrow-dom.html" "$tmp/c1-dom.html" "$tmp" "$tmp/huge.html" <<'PY'
 import html, json, re, sys
 import layout
 from tests.page_data import data_of
@@ -289,7 +290,7 @@ section = lambda node: probe["html"][node]
 # Floating boxes at 900, 1366 and 1920px, in every diff view (every commit open, every hidden line shown).
 alone = lambda b, boxes: not [o for o in boxes if o is not b and o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1]
 rows_of = lambda boxes: [r for r in ([o for o in boxes if o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1] for b in boxes) if len(r) > 1]
-for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
+for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sys.argv[10]).read())]:
     L = probe_of(d)["layout"]
     boxes = L["boxes"]
     bad = lambda key: [b["id"] for b in boxes if not b[key]]
@@ -318,8 +319,12 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow)]:
     ribbons = L["ribbons"]
     expect(sum(r["diffset"] == "A1-all" for r in ribbons) == 3, f"at {name}px A1's three ribbons are drawn: {ribbons}")
     expect(all(r["from"] and r["to"] for r in ribbons), f"at {name}px a ribbon end is off its rows' box: {[r for r in ribbons if not (r['from'] and r['to'])]}")
-    if name == "1920":
-        expect(any(r["beside"] and r["sameRow"] for r in ribbons), "at 1920px a ribbon crosses the gap between boxes side by side")
+    # the route: a pair beside each other is in one row (the row break), and its ribbon leaves the facing edges; any other pair leaves both left edges
+    expect(all(r["sameRow"] or not r["beside"] for r in ribbons), f"at {name}px no pair is split across rows and columns: {[r for r in ribbons if r['beside'] and not r['sameRow']]}")
+    want = lambda r: (("right", "left") if r["east"] else ("left", "right")) if r["sameRow"] and r["beside"] else ("left", "left")
+    expect(all(tuple(r["edges"]) == want(r) for r in ribbons), f"at {name}px each ribbon leaves the edges that face its pair, or the left edges through the gutter: {[(r['edges'], want(r)) for r in ribbons if tuple(r['edges']) != want(r)]}")
+    if name in ("1920", "2400"):
+        expect(any(r["beside"] and r["sameRow"] for r in ribbons), f"at {name}px a ribbon crosses the gap between boxes side by side")
     else:
         expect(any(not r["sameRow"] for r in ribbons) and not any(r["beside"] for r in ribbons), f"at {name}px moved pairs are in different rows, and their ribbons go through the gutter")
 # The layout fixture: tiny files share rows (two at 1366, not at 900); the 200- and 600-character lines scroll in their own boxes,
