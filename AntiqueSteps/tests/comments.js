@@ -384,6 +384,18 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "a + that works after a restored composer of a node that is gone");
 
+    // ---- another tab deletes or rewords the only draft: this page follows, in either order of the db's answer and its snapshot (the answer's acknowledgement ends)
+    for (const [mode, opts] of [["snapshot before the answer", {}], ["answer before the snapshot", { snapshotLag: 300 }]]) {
+      await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+      await draft("a", 0, "The only draft."); await sleep(600);
+      const path1 = Object.keys(await docs(DRAFTS))[0];
+      await ev(`__db.put(${q(path1)}, { ...Object.values(__db.docs(${q(DRAFTS)}))[0], body: "Reworded elsewhere." })`);
+      await until(`document.querySelector(".cmt.draft p")?.textContent === "Reworded elsewhere."`, mode + ": the rewording from the other tab", 6000);
+      await ev(`__db.remove(${q(path1)})`);
+      await until(`document.querySelectorAll(".cmt").length === 0 && document.getElementById("count").textContent.startsWith("No drafts")`, mode + ": the deletion in the other tab", 6000);
+      assert.equal(await ev(`document.getElementById("submit").disabled`), true, mode + ": nothing to send");
+    }
+
     // ---- Save draft twice quickly makes one draft
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await ev(`__db.slow("^data/users", 150)`);
