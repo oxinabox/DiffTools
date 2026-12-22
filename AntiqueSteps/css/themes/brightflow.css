@@ -1,0 +1,51 @@
+/* BrightFlow */
+/* A bright picture book, like the BrightFlow page: candy colours, thick outlines, cartoon blob books, floating file boxes and speech-bubble notes. Light is a sunny sky, dark the same book at night. */
+:root[data-theme="brightflow"]{
+/* helpers: outline ink, candy colours, clouds (light) and stars (dark) */
+--line:light-dark(#14213d,#040b17);--tom:#ff5d5d;--sun:#ffd23f;--band:light-dark(#4cc9f0,#2a5bb0);--bubble:light-dark(#fff6c7,#3a3410);--ink-d:#14213d;
+--cl:light-dark(#ffffffe0,#0000);--st:light-dark(#0000,#ffffffcc);--st2:light-dark(#0000,#ffd23fb0);--ct:0 0/560px 340px;
+--font-text:Nunito,'Trebuchet MS',ui-rounded,system-ui,sans-serif;--font-head:ui-rounded,'SF Pro Rounded','Arial Rounded MT Bold','Chalkboard SE','Comic Neue','Comic Sans MS',Nunito,sans-serif;--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+/* sky with clouds by day; navy with stars by night */
+--page-bg:radial-gradient(circle at 90px 88px,var(--cl) 28px,#0000 29px) var(--ct),radial-gradient(circle at 128px 70px,var(--cl) 38px,#0000 39px) var(--ct),radial-gradient(circle at 168px 88px,var(--cl) 30px,#0000 31px) var(--ct),linear-gradient(var(--cl),var(--cl)) 90px 88px/78px 30px no-repeat,
+ radial-gradient(circle at 390px 232px,var(--cl) 20px,#0000 21px) var(--ct),radial-gradient(circle at 418px 220px,var(--cl) 28px,#0000 29px) var(--ct),radial-gradient(circle at 448px 232px,var(--cl) 21px,#0000 22px) var(--ct),
+ radial-gradient(2px 2px at 30px 40px,var(--st),#0000) 0 0/230px 190px,radial-gradient(1.5px 1.5px at 120px 130px,var(--st2),#0000) 0 0/310px 240px,radial-gradient(1.5px 1.5px at 70px 90px,var(--st),#0000) 0 0/170px 150px,
+ linear-gradient(light-dark(#4cc9f0,#0b1a36),light-dark(#8fe0fa,#14346a)) no-repeat,light-dark(#8fe0fa,#14346a);
+--page-ink:light-dark(#14213d,#f3f6ff);--page-ink-soft:light-dark(#1d3562,#c9d6f0);--page-accent:light-dark(#55189a,#ffd23f);
+--panel-bg:radial-gradient(circle,light-dark(#ffffff70,#ffffff14) 2px,#0000 2.5px) 0 0/24px 24px,light-dark(#ffd23f,#0f2447);--border:3px solid var(--line);--radius:18px;
+--panel-shadow:0 8px 0 var(--line),0 16px 26px #0003;--file-shadow:0 6px 0 var(--line),0 12px 18px #0003;--note-shadow:0 4px 0 var(--line);
+--surface:light-dark(#ffffff,#17345c);--surface-alt:light-dark(#d4f0fc,#21477a);--ink:light-dark(#14213d,#f3f6ff);--ink-soft:light-dark(#36435f,#c0cce6);
+--focus:light-dark(#ff5d5d,#ffd23f);--focus-halo:light-dark(#ffffff,#000000);
+--add-bg:light-dark(#aef0a0,#1d5a31);--del-bg:light-dark(#ffa0a0,#5a1f2a);--add-word:light-dark(#6fdc5f,#247043);--del-word:light-dark(#ff7a7a,#8a2a38);
+--syn-k:light-dark(#4a1285,#eadbff);--syn-s:light-dark(#08401c,#cff7d8);--syn-c:light-dark(#30364a,#dde4f6);
+--syn-n:light-dark(#5e2000,#ffecc4);--syn-b:light-dark(#003c48,#bff2fa);--syn-f:light-dark(#17288a,#e2eaff);
+--book-ink:light-dark(#14213d,#0b1730);--book-bg-ok:light-dark(#7ae0a6,#5fe0a0);--book-bg-warn:light-dark(#ff9090,#ff8080);--book-bg-idle:light-dark(#8fd8ff,#8fd0ff);
+--book-deco:radial-gradient(ellipse 55% 26% at 32% 11%,#ffffffb0,#fff0),radial-gradient(circle at 90% 95%,#0000001c 0 36px,#0000 37px);
+--book-border:3px solid var(--line);--book-radius:26px 32px 24px 34px/32px 24px 34px 26px;--book-shadow:0 5px 0 var(--line);--book-hover-shadow:0 0 0 3px #fff,0 8px 0 var(--line);
+--book-sel-shadow:0 0 0 4px #fff,0 0 0 8px var(--tom),0 18px 0 6px var(--line);
+--stand-top:light-dark(#5ee08a,#3cc974);--stand-bottom:light-dark(#1fa356,#14703a);
+--plate-edge:light-dark(#e0961a,#e0961a);--plate-shine:light-dark(#fff6c7,#fff0a0);--plate-body:light-dark(#ffd23f,#ffd23f);--plate-ink:light-dark(#14213d,#14213d);
+--node-border:4px solid var(--line);--node-shadow:0 8px 0 var(--line),0 18px 30px #0004;--node-head-bg:var(--band);--node-head-ink:light-dark(#14213d,#ffffff);--node-head-ink-soft:light-dark(#1d3562,#dbe7ff);
+--chip-bg:light-dark(#7a3df0,#bda3fb);--chip-ink:light-dark(#ffffff,#1a1040);--chip-radius:99px;
+--button-bg:var(--sun);--button-ink:light-dark(#14213d,#14213d);--button-border:2px solid var(--line)}
+
+/* Headings: a squiggle under each, and a sticker shadow on the title. */
+[data-theme="brightflow"] h1{text-shadow:3px 3px 0 light-dark(#fff,#7a3df0)}
+[data-theme="brightflow"] h2,[data-theme="brightflow"] h3{text-decoration:underline wavy var(--tom) 2px;text-underline-offset:7px;text-decoration-skip-ink:none}
+[data-theme="brightflow"] section.node>header h2{text-decoration:none}
+/* The shelf is a grassy bank of bushes under the diagram. */
+[data-theme="brightflow"] .shelf::after{content:"";display:block;height:26px;margin:12px -6px 0;background:radial-gradient(circle at 22px 28px,#4fd37a 0 21px,#0000 22px) 0 0/44px 26px repeat-x,radial-gradient(circle at 44px 30px,#2fb862 0 20px,#0000 21px) 0 4px/44px 26px repeat-x}
+/* The book's screen-reader label sits inside the blob, not at its clipped corner. */
+[data-theme="brightflow"] .row button{height:22px;line-height:1}
+[data-theme="brightflow"] .book .sr{left:20px;top:14px}
+/* Books are blobs with a gloss; the chosen one wears a red ring. */
+[data-theme="brightflow"] .book.pending{border-radius:var(--book-radius)}
+/* The node: a sky band with a scalloped edge, its id a candy pill. */
+[data-theme="brightflow"] section.node>header{position:relative;border-radius:14px 14px 0 0;margin-bottom:12px}
+[data-theme="brightflow"] section.node>header::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px;background:radial-gradient(circle at 12px 0,var(--band) 11px,#0000 12px) 0 0/24px 12px repeat-x}
+[data-theme="brightflow"] .spine{background:var(--tom);color:var(--ink-d);border:3px solid var(--line);line-height:1.15;padding:0 12px}
+/* A file box wears three little window dots. */
+[data-theme="brightflow"] .file h4::before{content:"";display:inline-block;width:46px;height:12px;margin-right:10px;background:radial-gradient(circle at 6px 6px,var(--tom) 5px,#0000 5.5px),radial-gradient(circle at 23px 6px,var(--sun) 5px,#0000 5.5px),radial-gradient(circle at 40px 6px,#3ddc84 5px,#0000 5.5px)}
+/* A note is a speech bubble with a face and a tail. */
+[data-theme="brightflow"] .note{background:var(--bubble);border-radius:20px;padding-left:50px;margin-bottom:24px}
+[data-theme="brightflow"] .note::before{content:"";position:absolute;left:11px;top:9px;width:28px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffd23f' stroke='%2314213d' stroke-width='3'/%3E%3Ccircle cx='11' cy='13' r='2.4' fill='%2314213d'/%3E%3Ccircle cx='21' cy='13' r='2.4' fill='%2314213d'/%3E%3Cpath d='M10 20q6 5 12 0' stroke='%2314213d' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/100% 100%}
+[data-theme="brightflow"] .note::after{content:"";position:absolute;left:24px;bottom:-11px;width:16px;height:16px;background:var(--bubble);border:3px solid var(--line);border-top:0;border-left:0;border-radius:0 0 5px 0;transform:skewX(-35deg) rotate(30deg)}
