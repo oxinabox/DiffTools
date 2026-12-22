@@ -14,6 +14,8 @@ python3 -B -m unittest discover -s tests
 # fixture commits must not depend on the machine's git config
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
+# The browsers the harness scripts start put their profiles under $TMPDIR; here that is a folder of this run, so what outlives it can be told from other runs'.
+mkdir "$tmp/browsers"; export TMPDIR="$tmp/browsers"
 trap 'rm -rf "$tmp"' EXIT
 dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has run
     "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
@@ -197,7 +199,13 @@ node tests/themes.js "$tmp/index.html"
 # The picker shows the theme the stack.json names (the saved-snapshot source is in hotprobe.js, below).
 python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["theme"] = "signal"; json.dump(s, open(sys.argv[2], "w"))' "$tmp/stack.json" "$tmp/themed.json"
 python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
+# Early failures must not strand a browser: an unknown theme and a wrong picker value both make a script fail, on purpose.
+! node tests/themes.js "$tmp/index.html" --theme no-such-theme 2>/dev/null || { echo "AntiqueSteps check failed: themes.js accepted an unknown --theme" >&2; exit 1; }
+! node tests/picker.js "$tmp/themed.html" library Library 2>/dev/null || { echo "AntiqueSteps check failed: picker.js accepted the wrong theme" >&2; exit 1; }
 node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
+sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
+left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
+[ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
 cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js tests/under.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
