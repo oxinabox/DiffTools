@@ -40,7 +40,7 @@ The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side stri
 
 ![Chickens theme](docs/theme-chickens.png)
 
-*Chickens: every step is a speckled egg (mint, brown or cream by state, dashed when pending); the chosen egg hatches a chick (the animation is off under reduced motion).*
+*Chickens: every step is a speckled egg (mint, brown or cream by state; only a pending step is a dashed ghost egg). The chosen egg is hatched: its top split off along a jagged edge and lifted aside, a chick with raised wings looking out (the rock-and-pop animation is off under reduced motion; the broken egg stays).*
 
 ![Chickens theme, an egg hatched](docs/theme-chickens-selected.png)
 
