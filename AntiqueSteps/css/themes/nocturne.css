@@ -16,7 +16,7 @@
 --surface:light-dark(#ffffff,#1e2029);--surface-alt:light-dark(#f1efe8,#262938);--ink:light-dark(#2b2a33,#d9dae3);--ink-soft:light-dark(#484a5e,#bbbed2);
 --focus:light-dark(#3846a0,#b9c6ff);--focus-halo:light-dark(#ffffff,#15161c);
 --add-bg:light-dark(#e4f3e0,#254c2e);--del-bg:light-dark(#f1cdc8,#44222a);--add-word:light-dark(#bfe0b8,#2d5c39);--del-word:light-dark(#e9b3ac,#63303a);
-/* Syntax: soft inks, at least 6.3:1 on every row tint and 4.3:1 on the changed-word tints. */
+/* Syntax: soft inks, at least 6.3:1 on every row tint and 4.5:1 on the changed-word tints. */
 --syn-k:light-dark(#43318c,#d2c6fa);--syn-s:light-dark(#17492a,#b9e6c2);--syn-c:light-dark(#40404f,#cdd0e2);
 --syn-n:light-dark(#7a3010,#f3cda2);--syn-b:light-dark(#134556,#a8dcea);--syn-f:light-dark(#223f7e,#b3c8f8);
 --book-ink:light-dark(#f2f2fa,#e8e9f5);--book-bg-ok:light-dark(#34437f,#2b3a73);--book-bg-warn:light-dark(#6b3f5c,#5a3b66);--book-bg-idle:light-dark(#454a63,#343850);
