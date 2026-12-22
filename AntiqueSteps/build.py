@@ -15,9 +15,9 @@ from stack import validate
 
 HERE = Path(__file__).parent
 # Explicit lists, never a glob: the order is the cascade for CSS, and what may use what at load time for JS.
-CSS = [HERE / "css" / name for name in ("base.css", "diagram.css", "review.css")]
+CSS = [HERE / "css" / name for name in ("base.css", "diagram.css", "review.css", "comments.css")]
 JS = [HERE.parent / "shared" / "diff.js"] + [HERE / "js" / name for name in (
-    "line.js", "files.js", "stack.js", "store.js", "render.js", "diagram.js", "ribbons.js", "ui.js")]
+    "line.js", "files.js", "stack.js", "db.js", "store.js", "render.js", "diagram.js", "ribbons.js", "comments.js", "ui.js")]
 
 
 def assemble(data, css=CSS, js=JS):
