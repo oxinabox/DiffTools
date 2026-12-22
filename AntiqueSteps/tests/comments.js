@@ -396,6 +396,11 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await ev(`__db.put("review/vx", { status: "submitted", count: 1, author: "u2", at: 1, tips: {} })`);
     await until(`document.querySelector(".cmt")`, "the comment");
     await until(`document.getElementById(${q(cr.id)}).checkVisibility()`, "the commit holding it opens");
+    // the reader closes it again: saving a draft elsewhere does not open it once more
+    await ev(`document.getElementById(${q(cr.id)}).closest("details").querySelector("summary").click()`);
+    await until(`!document.getElementById(${q(cr.id)}).closest("details").open`, "the reader closes the commit"); await sleep(100);
+    await draft("a", 1, "Elsewhere."); await sleep(200);
+    assert.equal(await ev(`document.getElementById(${q(cr.id)}).closest("details").open`), false, "a commit the reader closed stays closed when something else is saved");
     await click("#book-B1"); await until(`document.querySelector("section.node").id === "node-B1"`, "B1");
     const gen = await ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, id: r.id, btn: r.closest(".code").id }))(document.querySelector("#B1-all .code[hidden] .row[data-side='new']"))`);
     assert.equal(await ev(`document.getElementById(${q(gen.id)}).checkVisibility()`), false, "the generated file's rows start folded");
