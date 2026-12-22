@@ -30,7 +30,7 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   const steps = skill.slice(skill.indexOf("**How the agent reads comments"), skill.indexOf("## Themes: adding one"));
   const must = [/\*\*Read the batch marker first\.\*\*/, /`db_query` with `collection: "review"`/, /"field": "status", "op": "==", "value": "submitted"/,
     /Only when its status is `"submitted"`/, /`db_list` with `collection: "review\/<batch>\/comments"`/, /\*\*Never read drafts\*\*/, /under `data\/users\/` or `drafts\/`/,
-    /List ALL the submitted batches/, /"limit": 1000/, /Do not add `orderBy`/, /never rely on it/, /keep going until a page comes back short/, /`"cursor"` set to its `nextCursor`/,
+    /List ALL the submitted batches/, /"limit": 1000/, /Do not add `orderBy`/, /never rely on it/, /Page while `nextCursor` is non-empty/, /`"cursor"` set to it/, /stop when it comes back empty/,
     /\*\*No marker means not submitted\*\*/, /half written/, /Ignore it and do not act on it/, /fewer rows than the marker's `count`/, /nothing in the database stops you from reading drafts/];
   for (const m of must) assert.match(steps, m);
   // the numbered order: the marker is step 1, the rows step 2
