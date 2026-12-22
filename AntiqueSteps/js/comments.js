@@ -73,6 +73,7 @@ const anchorOf=c=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds))
 const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds));
  (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&r.el.querySelector('button.add'))?.focus()};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||!DB||S.saving||S.busy&&c.edit)return;set({saving:true});
+ if(newId&&(sentIds.has(newId)||S.subs.some(x=>x.id===newId)))newId=null;   // a draft that was submitted is never written to again
  try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
   if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
   else await track(DB.putDraft(id,row),id,{...row,id});

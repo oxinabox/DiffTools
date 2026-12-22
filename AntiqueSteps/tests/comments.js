@@ -406,6 +406,20 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await click(".composer .save"); await until(`!document.querySelector(".composer")`, "saved again"); await sleep(200);
     assert.deepEqual((await draftsOf()).map(d => d.body), ["Once."], "the second Save wrote the same draft, not another");
 
+    // ---- a save whose answer was lost, then a Submit, then another text saved from the same open composer: the new text is a new draft, not the submitted one's id
+    for (const opts of [{}, { snapshotLag: 500 }]) {   // the submitted rows are seen at once, or only after the Submit is over
+    await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await ev(`__db.failAfter(1)`);
+    await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "First text.");
+    await click(".composer .save"); await until(`document.getElementById("err").textContent.startsWith("Could not save")`, "the lost answer is reported");
+    await until(`!document.getElementById("submit").disabled`, "Submit is on"); await click("#submit");
+    await until(`__db.log.some(w => w.op === "delete")`, "the first text is submitted (the draft is dropped)", 4000); await sleep(100);
+    await type(".composer textarea", "Second text."); await click(".composer .save");
+    await until(`document.querySelector(".cmt.draft p")?.textContent === "Second text."`, "the second text shows as a draft", 4000);
+    assert.equal(await text("#count"), "1 draft, not submitted");
+    assert.deepEqual((await draftsOf()).map(d => d.body), ["Second text."]);
+    }
+
     // ---- keyboard focus stays near the row when the composer closes (Save, Cancel, and the edit of a draft)
     const rid1 = await rowId("a", 0);
     await click(`#${rid1} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Focus me.");
