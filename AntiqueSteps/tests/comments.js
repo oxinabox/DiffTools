@@ -397,6 +397,26 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
       assert.equal(await ev(`document.getElementById("submit").disabled`), true, mode + ": nothing to send");
     }
 
+    // ---- a save whose answer was lost (it landed after all), pressed again, is still one draft
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await ev(`__db.failAfter(1)`);
+    await click(`#${await rowId("a", 0)} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Once.");
+    await click(".composer .save"); await until(`document.getElementById("err").textContent.startsWith("Could not save")`, "the lost answer is reported");
+    assert.equal((await draftsOf()).length, 1, "the first write did land");
+    await click(".composer .save"); await until(`!document.querySelector(".composer")`, "saved again"); await sleep(200);
+    assert.deepEqual((await draftsOf()).map(d => d.body), ["Once."], "the second Save wrote the same draft, not another");
+
+    // ---- keyboard focus stays near the row when the composer closes (Save, Cancel, and the edit of a draft)
+    const rid1 = await rowId("a", 0);
+    await click(`#${rid1} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Focus me.");
+    await click(".composer .cancel");
+    assert.equal(await ev(`document.activeElement === document.querySelector("#${rid1} button.add")`), true, "after Cancel the row's + has focus");
+    await click(`#${rid1} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Focus again.");
+    await click(".composer .save"); await until(`!document.querySelector(".composer")`, "saved");
+    assert.equal(await ev(`document.activeElement === document.querySelector("#${rid1} button.add")`), true, "after Save draft the row's + has focus");
+    await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "edit composer"); await click(".composer .cancel");
+    assert.equal(await ev(`document.activeElement?.matches(".cmt.draft .edit")`), true, "after cancelling an edit the card's Edit has focus");
+
     // ---- Save draft twice quickly makes one draft
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await ev(`__db.slow("^data/users", 150)`);
