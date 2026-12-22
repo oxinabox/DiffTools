@@ -36,7 +36,7 @@ class Assemble(unittest.TestCase):
         self.assertIn("library", [t["id"] for t in json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))["themes"]])
 
     def test_theme_file_that_ends_the_style_element_or_reaches_the_network_is_refused(self):
-        for bad in ("a{}</style>", "a{background:url(http://x/y.png)}", "a{background:url(https://x/y.png)}", "@import 'x.css';", "a{background:url(//evil.example/x.png)}", "a{background:url( 'x.png')}", 'a{background:url("//x")}'):
+        for bad in ("a{}</style>", "a{background:url(http://x/y.png)}", "a{background:url(https://x/y.png)}", "@import 'x.css';", "a{background:url(//evil.example/x.png)}", 'a{background:image-set("//evil/x.png" 1x)}', 'a{background:-webkit-image-set("x.png" 1x)}', "a{content:src(x)}", "a{background:url( 'x.png')}", 'a{background:url("//x")}'):
             with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(modules, "THEMES", Path(tmp)):
                 (Path(tmp) / "library.css").write_text("/* Library */\n")
                 (Path(tmp) / "evil.css").write_text("/* Evil */\n" + bad)
