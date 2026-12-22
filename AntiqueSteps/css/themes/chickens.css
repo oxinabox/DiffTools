@@ -21,7 +21,7 @@
 --syn-n:light-dark(#5a3c00,#f3d697);--syn-b:light-dark(#1b4750,#b3e0e2);--syn-f:light-dark(#1a3966,#c3dbf6);
 --book-ink:light-dark(#fff6df,#fff6df);--book-bg-ok:light-dark(#3d7a3e,#2f5e32);--book-bg-warn:light-dark(#a8321f,#8a2a1e);--book-bg-idle:light-dark(#8a5a2b,#6e4522);
 /* a coop: a red comb of three bumps, boards, a rope of straw along the bottom */
---book-deco:radial-gradient(circle at 42% 0,var(--comb) 0 8px,#0000 9px),radial-gradient(circle at 53% 0,var(--comb) 0 9px,#0000 10px),radial-gradient(circle at 64% 0,var(--comb) 0 8px,#0000 9px),var(--rope) 0 100%/100% 6px no-repeat,repeating-linear-gradient(90deg,#0000 0 24px,#00000022 24px 25px);
+--book-deco:radial-gradient(circle at 42% 0,var(--comb) 0 8px,#0000 9px),radial-gradient(circle at 53% 0,var(--comb) 0 9px,#0000 10px),radial-gradient(circle at 64% 0,var(--comb) 0 8px,#0000 9px),var(--rope) 0 100%/100% 4px no-repeat,repeating-linear-gradient(90deg,#0000 0 24px,#00000022 24px 25px);
 --book-border:3px solid light-dark(#3a2412,#120a05);--book-radius:38px 38px 14px 14px;--book-shadow:0 4px 0 #0000004d,0 7px 8px #0003;--book-hover-shadow:0 0 0 3px var(--ink-soft),0 4px 0 3px #0000004d;
 --book-sel-shadow:0 0 0 3px var(--ink),0 0 0 7px var(--straw),0 0 18px 9px #ffb44a99,0 14px 0 6px #0000004d;
 --stand-top:light-dark(#d2a53a,#a67c1c);--stand-bottom:light-dark(#8a6515,#5a410c);
@@ -48,3 +48,6 @@
 [data-theme="chickens"] .note::after{content:"";position:absolute;right:12px;top:9px;width:14px;height:18px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid var(--ink-soft);background:var(--egg),#fbf1da;transform:rotate(12deg)}
 /* The footer starts with a clutch of eggs: white, brown, blue, speckled. */
 [data-theme="chickens"] footer .wrap::before{content:"";display:block;width:136px;height:24px;margin-bottom:10px;background:radial-gradient(ellipse 9px 11px at 11px 12px,#fbf1da 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 45px 12px,#c99a6a 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 79px 12px,#9fc7d6 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(circle at 105px 10px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(circle at 111px 15px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(ellipse 9px 11px at 113px 12px,#f1e2bf 0 82%,#7a5a30 90% 98%,#0000)}
+
+/* The book's four summary lines end clear of the straw rope along its bottom. */
+[data-theme="chickens"] .book .sum{line-height:1.2}
