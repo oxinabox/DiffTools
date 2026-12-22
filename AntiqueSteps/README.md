@@ -14,6 +14,20 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 *The same page at 900px: the boxes fall back to one column and the ribbons run down the left edge.*
 
+## Comments
+
+Every code line has a **+** that opens the page's own composer. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3).
+
+![A draft, a submitted comment and the composer, in the Library theme](docs/comments-draft-submitted.png)
+
+A draft on an added line and the composer open with text typed but not saved (kept across a republish).
+
+![The composer under a line, with a draft above it](docs/comments-composer.png)
+
+A comment whose line changed or is gone after new commits is listed in an "Outdated comments" box with the line as it was (Ocean theme, dark).
+
+![The outdated comments box in the Ocean theme](docs/comments-outdated-ocean.png)
+
 ## Themes
 
 The page has eight looks, each one CSS file in `css/themes/`. A picker in the header chooses (next to it, a System / Light / Dark toggle forces the colour scheme or leaves it to the OS; see below), and `"theme"` in `stack.json` sets the default (`library`). Below, the example stack in each, at 1366px, light; `docs/theme-<id>-light-dark.png` holds a light and dark sheet of each. `SKILL.md` explains how to add one.
