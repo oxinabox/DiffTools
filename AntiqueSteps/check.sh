@@ -194,6 +194,10 @@ PY
 node tests/keys.js "$tmp/index.html"
 # Every theme in css/themes/, light and dark: contrast, add/remove tints, signs, the chosen book, no sideways scroll, no network, reduced motion.
 node tests/themes.js "$tmp/index.html"
+# The picker shows the theme the stack.json names (the saved-snapshot source is in hotprobe.js, below).
+python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["theme"] = "signal"; json.dump(s, open(sys.argv[2], "w"))' "$tmp/stack.json" "$tmp/themed.json"
+python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
+node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
 cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js tests/under.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
