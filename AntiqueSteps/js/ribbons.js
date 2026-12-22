@@ -13,13 +13,16 @@ const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(i
    xa=(across&&east?fb.right:fb.left)-box.left,xb=(across&&!east?tb.right:tb.left)-box.left,mx=(xa+xb)/2,
    gx=across?mx:4+Math.min(i,4)*6,gi=across?mx:gx+12,gm=across?mx:gx+6,hx=xb+(across&&!east?6:-6);
   total+=Math.abs(ym-yn);
+  // An arrow with another box across its path is only seen in the gaps, so it is dotted, and a dot marks where it starts.
+  const mine=b=>b.left===fb.left&&b.top===fb.top||b.left===tb.left&&b.top===tb.top,
+   behind=[...el.querySelectorAll('.file')].map(f=>f.getBoundingClientRect()).some(b=>!mine(b)&&b.right>box.left+Math.min(xa,xb)&&b.left<box.left+Math.max(xa,xb)&&[ym,yn].some(y=>b.top<box.top+y&&box.top+y<b.bottom));
   // across: the two outlines join the blocks' tops and bottoms. Through the gutter: both start at the first moved-from row,
   // and the outer one joins the far ends of the two blocks
   const band=across?`M${xa} ${ya}C${mx} ${ya} ${mx} ${yb} ${xb} ${yb}L${xb} ${yB}C${mx} ${yB} ${mx} ${yA} ${xa} ${yA}z`
    :ya<yb?`M${xa} ${ya}C${gx} ${ya} ${gx} ${yB} ${xb} ${yB}L${xb} ${yb}C${gi} ${yb} ${gi} ${yA} ${xa} ${yA}z`
    :`M${xa} ${ya}L${xa} ${yA}C${gx} ${yA} ${gx} ${yb} ${xb} ${yb}L${xb} ${yB}C${gi} ${yB} ${gi} ${ya} ${xa} ${ya}z`;
   return `<linearGradient id="rg-${id}-${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${ym}" x2="0" y2="${yn}"><stop offset="0" style="stop-color:var(--del)"/><stop offset="1" style="stop-color:var(--add)"/></linearGradient>`+
-   `<path class="ribbon" data-rows="${m.ids}" fill="url(#rg-${id}-${i})" d="${band}"/><path class="ribbon-arrow" d="M${xa} ${ym}C${gm} ${ym} ${gm} ${yn} ${hx} ${yn}" marker-end="url(#mv-${id})"/>`}).join('');
+   `<path class="ribbon" data-rows="${m.ids}" fill="url(#rg-${id}-${i})" d="${band}"/><path class="ribbon-arrow${behind?' behind':''}" d="M${xa} ${ym}C${gm} ${ym} ${gm} ${yn} ${hx} ${yn}" marker-end="url(#mv-${id})"/><circle class="ribbon-dot" cx="${xa}" cy="${ym}" r="5"/>`}).join('');
  el.dataset.arrows=Math.round(total)}};
 new ResizeObserver(draw).observe(document.getElementById('review'));
 document.fonts?.ready.then(draw);
