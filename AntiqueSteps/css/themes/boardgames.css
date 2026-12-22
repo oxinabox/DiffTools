@@ -35,7 +35,7 @@
 [data-look="boardgames"] h1{text-shadow:3px 3px 0 light-dark(#f6e6bd,#0b2118)}
 [data-look="boardgames"] footer .wrap::before{content:"";display:block;width:168px;height:22px;margin-bottom:10px;background:radial-gradient(circle at 107px 11px,#c8372b 0 7px,#0000 8px),radial-gradient(circle at 11px 11px,#9bd18a 0 7px,var(--edge) 7px 8.5px,#0000 9px) 0 0/24px 22px repeat-x}
 /* The diagram is the map: a graticule, routes of coloured train cars with a dark outline, rails under the tickets. */
-[data-look="boardgames"] .paper.scroll{background:linear-gradient(#2d5fa81f 1px,#0000 1px) 0 0/40px 40px,linear-gradient(90deg,#2d5fa81f 1px,#0000 1px) 0 0/40px 40px,var(--surface)}
+[data-look="boardgames"] .paper.scroll{background:linear-gradient(#2d5fa84d 1px,#0000 1px) 0 0/40px 40px,linear-gradient(90deg,#2d5fa84d 1px,#0000 1px) 0 0/40px 40px,var(--surface)}
 [data-look="boardgames"] .edge{stroke:#c8372b;stroke-width:7;stroke-dasharray:11 3;filter:drop-shadow(0 1.5px 0 #2b1b0b)}
 [data-look="boardgames"] .edge:nth-of-type(4n+2){stroke:#2d6fc0}[data-look="boardgames"] .edge:nth-of-type(4n+3){stroke:#2f9e55}[data-look="boardgames"] .edge:nth-of-type(4n){stroke:#e8b923}
 [data-look="boardgames"] .arrow{transform:scale(.3);transform-origin:9px 5px}
