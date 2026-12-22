@@ -13,9 +13,9 @@ Everything is in this folder except the diff parser and move finder, `../shared/
 |---|---|
 | `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` and `js/`. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `layout.py` gives each file box its preferred width (`--w`) |
 | `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node) |
-| `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json`, `notes.json` and `tiny-stack.json` (the layout fixture: many tiny files and very long lines) |
+| `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json`, `notes.json`, `tiny-stack.json` (the layout fixture: many tiny files and very long lines) and `moves-stack.json` (files merged into one, one file split) |
 | `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, contrast, no network, Linguist, syntax) |
-| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools); run after any change to this folder or `../shared/` |
+| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `under.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools); run after any change to this folder or `../shared/` |
 
 ## 1. Describe the stack
 

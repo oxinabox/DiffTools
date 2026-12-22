@@ -258,7 +258,7 @@ render 2400 "" >"$tmp/huge.html"
 python3 build.py "$tmp/tiny-stack.json" "$tmp/tiny.html"
 sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script></body>#' "$tmp/tiny.html"
 for w in 900 1366 1920; do dump "$tmp/tiny.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/tiny-$w.html"; done
-# The moves fixture: M1 (two files merge into a third, so a ribbon has a box in its way) and S1 (one file split into four).
+# The moves fixture: M1 (three files merge into a fourth, so a ribbon has a box in its way) and S1 (one file split into four).
 python3 build.py "$tmp/moves-stack.json" "$tmp/under.html" --node M1
 sed -i 's#</body>#<script src="under.js"></script></body>#' "$tmp/under.html"
 for w in 900 1366 1920 2400; do dump "$tmp/under.html" --hide-scrollbars --window-size=$w,5000 >"$tmp/under-$w.html"; done
@@ -356,6 +356,7 @@ for w in (900, 1366, 1920, 2400):
         rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
         gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
         expect(gaps and all(abs(g - 16) <= 1 for g in gaps), f"at {w}px rows of boxes in {node} are 16px apart: {gaps}")
+    expect(U["M1"]["behind"] == (2 if w > 900 else 0), f"at {w}px M1 dots the two arrows that pass behind a box, a to common and b to common (both in the right column), and none at 900px, one column: {U['M1']['behind']}")
     tops = U["S1"]["tops"]  # the split's five boxes: the hub and its four pieces float, except in one column at 900px
     expect((len(set(tops)) < len(tops)) == (w > 900) and (w == 900 or len(set(tops)) <= 3), f"at {w}px the pieces of a split share rows unless the window is narrow: {tops}")
 L = probe["layout"]

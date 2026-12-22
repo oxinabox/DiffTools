@@ -15,7 +15,7 @@ const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(i
   total+=Math.abs(ym-yn);
   // An arrow with another box across its path is only seen in the gaps, so it is dotted, and a dot marks where it starts.
   const mine=b=>b.left===fb.left&&b.top===fb.top||b.left===tb.left&&b.top===tb.top,
-   behind=[...el.querySelectorAll('.file')].map(f=>f.getBoundingClientRect()).some(b=>!mine(b)&&b.right>box.left+Math.min(xa,xb)&&b.left<box.left+Math.max(xa,xb)&&[ym,yn].some(y=>b.top<box.top+y&&box.top+y<b.bottom));
+   behind=[...el.querySelectorAll('.file')].map(f=>f.getBoundingClientRect()).some(b=>!mine(b)&&b.right>box.left+Math.min(xa,xb,gx)&&b.left<box.left+Math.max(xa,xb)&&[ym,yn].some(y=>b.top<box.top+y&&box.top+y<b.bottom));
   // across: the two outlines join the blocks' tops and bottoms. Through the gutter: both start at the first moved-from row,
   // and the outer one joins the far ends of the two blocks
   const band=across?`M${xa} ${ya}C${mx} ${ya} ${mx} ${yb} ${xb} ${yb}L${xb} ${yB}C${mx} ${yB} ${mx} ${yA} ${xa} ${yA}z`

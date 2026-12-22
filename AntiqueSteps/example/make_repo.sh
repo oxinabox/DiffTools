@@ -93,15 +93,15 @@ for f in a b; do for i in $(seq 1 12); do printf 'value_%s_%s = "%s"  # all of t
 commit "Add many tiny files and some long lines"
 git checkout -q main
 
-# For the ribbons: two files that each move their code into one new file (M0 adds the users, M1 merges them into common.py), so a ribbon
+# For the ribbons: three files that each move their code into one new file (M0 adds the users, M1 merges them into common.py), so a ribbon
 # between two boxes has a third box in its way. The ribbon must pass behind that box, not over its code.
 git checkout -q main && git checkout -qb feeds-m0
 mkdir merge
-for k in a b; do { echo "# user $k"; for i in $(seq 1 9); do echo "def use_${k}_$i(x): return x * $i  # $k"; done; echo "# tail $k"; } >merge/user_$k.py; done
+for k in a b c; do { echo "# user $k"; for i in $(seq 1 9); do echo "def use_${k}_$i(x): return x * $i  # $k"; done; echo "# tail $k"; } >merge/user_$k.py; done
 commit "Add two users of the same helpers"
 git checkout -q -b feeds-m1
-for k in a b; do printf '%s\n' "# user $k" "# tail $k" >merge/user_$k.py; done
-{ echo '"""shared"""'; for k in a b; do for i in $(seq 1 9); do echo "def use_${k}_$i(x): return x * $i  # $k"; done; echo; done; } >merge/common.py
+for k in a b c; do printf '%s\n' "# user $k" "# tail $k" >merge/user_$k.py; done
+{ echo '"""shared"""'; for k in a b c; do for i in $(seq 1 9); do echo "def use_${k}_$i(x): return x * $i  # $k"; done; echo; done; } >merge/common.py
 commit "Merge the helpers into common.py"
 git checkout -q main
 
