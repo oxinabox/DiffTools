@@ -155,3 +155,46 @@ test("an older batch whose read never answers is reported, the others still come
   s.hangRead("^review/b5/comments$"); w.retry(); // nothing failed now: retry asks for nothing
   await tick(); assert.equal(failed, 0);
 });
+
+test("a live batch pushed out of the newest 40 before its rows have arrived is read once, not lost", async () => {
+  const { h, s } = await opened({ seed: many(40), readDelay: { pattern: "^review/b\\d+/comments$", ms: 150 } }, 2000); let got = [], failed = -1;
+  h.watchShared((l, n, f) => { got = l; failed = f; });
+  await new Promise(r => setTimeout(r, 30));   // the markers are in, no batch's rows yet
+  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // b1 is now the 41st
+  for (let i = 0; i < 100 && got.length < 41; i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(got.length, 41, "b1 included"); assert.ok(got.some(c => c.batch === "b1")); assert.equal(failed, 0);
+});
+
+test("reads that never answer are reported, never taken for empty: a live batch, the marker list; retry() asks again", async () => {
+  const { h, s } = await opened({ seed: many(45), hangRead: "^review/b45/comments$" }, 80); let got = [], failed = -1;
+  const w = h.watchShared((l, n, f) => { got = l; failed = f; });
+  for (let i = 0; i < 100 && (got.length < 44 || failed < 1); i++) await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual([got.length, failed], [44, 1], "the newest batch's read hung: 44 shown, one reported");
+  s.hangRead(null); w.retry();
+  for (let i = 0; i < 100 && got.length < 45; i++) await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual([got.length, failed], [45, 0]);
+  const m = await opened({ seed: many(3), hangRead: "^review$" }, 80); let got2 = [], failed2 = -1;
+  const w2 = m.h.watchShared((l, n, f) => { got2 = l; failed2 = f; });
+  for (let i = 0; i < 100 && failed2 < 1; i++) await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual([got2.length, failed2], [0, 1], "no marker list: nothing shown, and it says so");
+  m.s.hangRead(null); w2.retry();
+  for (let i = 0; i < 100 && got2.length < 3; i++) await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual([got2.length, failed2], [3, 0]);
+});
+
+test("watchDrafts says whether a snapshot not from the cache has answered, and calls late() when none does in time", async () => {
+  const a = await opened({ seed: { "data/users/u1/drafts/x": draft(1) }, cacheFirst: true }, 500); const calls = [];
+  a.h.watchDrafts((l, n, ok) => calls.push([l.length, ok]), null, () => calls.push("late"));
+  for (let i = 0; i < 50 && calls.length < 2; i++) await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual(calls, [[0, false], [1, true]], "the cache's empty first answer is not an answer");
+  const b = await opened({ hangRead: "drafts$" }, 60); let late = 0;
+  b.h.watchDrafts(() => {}, null, () => late++); await new Promise(r => setTimeout(r, 150));
+  assert.equal(late, 1);
+});
+
+test("only the known fields of a row are kept: a flag a row carries cannot make it look like a draft or give it a status", async () => {
+  const row = { ...draft(1), batch: "b1", author: "u2", draft: true, status: "submitted", extra: "x" }; delete row.id;
+  const { h } = await opened({ seed: { "review/b1": { status: "submitted", count: 1, at: 1 }, "review/b1/comments/r": row } }); let got = [];
+  h.watchShared(l => { got = l; }); await tick(); await tick();
+  assert.deepEqual(Object.keys(got[0]).sort(), ["at", "author", "batch", "body", "commit", "id", "key", "line", "node", "path", "side", "text", "tip"]);
+});

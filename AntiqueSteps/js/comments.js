@@ -38,11 +38,11 @@ const paintComments=()=>{
  const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?'Comments need the database capability, and this page cannot reach it, so it cannot save comments.':
-  (n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
- document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||!!S.compose?.edit||S.pending>0;
+  (S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
+ document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
- document.getElementById('oldertext').textContent=`The comments of ${S.older} older batch${S.older>1?'es':''} could not be loaded.`;
+ document.getElementById('oldertext').textContent=`Some submitted comments could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
  document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit,sentIds.size]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
@@ -81,14 +81,14 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
  try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));ds.forEach(d=>{sentIds.add(d.id);delete ack[d.id]});attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
- catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Nothing is submitted and your drafts are kept: press Submit to try again.`});return}
+ catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written: press Submit to try again (it reuses the same batch, so nothing is sent twice).`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
  await Promise.allSettled(ds.map(d=>DB.dropDraft(d.id)));set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts((l,n)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS})},fail);retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
+ set({db:'ok'});DB.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},fail,()=>set({dl:'late'}));retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{

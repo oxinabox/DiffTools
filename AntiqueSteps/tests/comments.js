@@ -117,6 +117,7 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     ;(await ev(`__db.failWrite(2)`));
     await click("#submit");
     await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "a visible error");
+    assert.match(await text("#err"), /may or may not have been written/, "a failed write does not claim nothing was written");
     assert.equal(await ev(`document.getElementById("err").getAttribute("role")`), "alert");
     assert.equal((await keysOf("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 0, "no marker after a failure midway: nothing is submitted");
     assert.equal((await draftsOf()).length, 2, "the drafts are all kept");
@@ -451,12 +452,22 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await until(`document.querySelectorAll("#outdated .cmt.sent").length >= 42`, "the batches read before the one that hangs", 6000);
     assert.equal(await ev(`document.getElementById("older").hidden`), true, "no complaint before the 10 s are over");
     await until(`!document.getElementById("older").hidden`, "the note about the older batch", 14000);
-    assert.match(await text("#oldertext"), /^The comments of 1 older batch could not be loaded\.$/);
+    assert.match(await text("#oldertext"), /^Some submitted comments could not be loaded \(1 read got no answer\)\.$/);
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 44`, "and the others after it", 3000);
     await draft("a", 0, "A save later."); assert.equal(await ev(`document.getElementById("older").hidden`), false, "a save does not clear it");
     await ev(`__db.hangRead(null)`); await click("#retry");
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "the batch after Retry", 4000);
     assert.equal(await ev(`document.getElementById("older").hidden`), true);
+
+    // ---- the drafts list has not answered yet: the header does not say "No drafts" (a draft may be there), and when it never answers, it says so
+    await fresh({ readDelay: { pattern: "drafts$", ms: 700 } }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    assert.equal(await text("#count"), "Loading drafts..."); assert.equal(await ev(`document.getElementById("submit").disabled`), true);
+    await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the answer", 3000);
+    await fresh({ seed: { [DRAFTS + "z"]: { node: "A1", commit: null, tip: "t", path: "p", side: "new", line: 1, text: "x", key: "k", body: "Exists.", author: "u1", at: 1 } }, hangRead: "drafts$" });
+    await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await sleep(1000);
+    assert.equal(await text("#count"), "Loading drafts...", "no 'No drafts' while there is no answer");
+    await until(`document.getElementById("count").textContent.startsWith("The database has not answered")`, "the 10 s note", 12000);
+    assert.equal(await ev(`document.getElementById("submit").disabled`), true);
 
     // ---- a user capability that fails does not turn the drafts private path into the shared one
     await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");
