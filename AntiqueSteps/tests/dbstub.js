@@ -1,0 +1,37 @@
+// A stand-in for the page side of the artifact database, `claude.use("db")` and `claude.use("user")`, in memory. The real service cannot be
+// reached from here, so every test of the page's comments runs against this, written from the shapes in .village/artifact-notes.md:
+//   db.collection(path).doc(id) / .add(data) / .onSnapshot(fn, err)   db.doc(path).set(data) / .update(patch) / .delete() / .get()
+// A snapshot is {docs: [{id, data()}]} of the direct children of the collection, delivered asynchronously, once at once and again after any write under it.
+// makeStub({uid, seed, hot, noDb, hang}) -> {claude, log, docs(prefix), put(path, data), failWrite(n)}
+//   uid: the `user` capability's id (null: no `user` capability); seed: {path: data} to start with; hot: the viewer's hot reload (snapshot/ready) is present;
+//   noDb: claude.use("db") gives null (not declared, or signed out); hang: claude.use("db") never answers (offline).
+//   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
+function makeStub({ uid = "u1", seed = {}, hot = false, noDb = false, hang = false } = {}) {
+  const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
+  let failing = 0;
+  const childOf = (coll, p) => p.startsWith(coll + "/") && !p.slice(coll.length + 1).includes("/");
+  const notify = path => watchers.filter(w => childOf(w.coll, path)).forEach(w => queueMicrotask(() => w.send()));
+  const write = async (op, path, data) => {
+    if (failing && --failing === 0) throw new Error("stub: write refused");
+    log.push({ op, path, data: data === undefined ? undefined : structuredClone(data) });
+    if (op === "delete") store.delete(path);
+    else if (op === "update") { if (!store.has(path)) throw new Error("stub: update of a missing doc " + path); store.set(path, { ...store.get(path), ...structuredClone(data) }); }
+    else store.set(path, structuredClone(data));
+    notify(path);
+  };
+  const doc = path => ({ id: path.split("/").at(-1), set: d => write("set", path, d), update: d => write("update", path, d), delete: () => write("delete", path),
+    get: async () => ({ exists: store.has(path), data: () => structuredClone(store.get(path)) }) });
+  const collection = coll => ({ doc: id => doc(coll + "/" + id), add: async d => { const id = "a" + (++added); await write("set", coll + "/" + id, d); return doc(coll + "/" + id); },
+    onSnapshot(fn) {
+      const send = () => fn({ docs: [...store].filter(([p]) => childOf(coll, p)).map(([p, d]) => ({ id: p.split("/").at(-1), data: () => structuredClone(d) })) });
+      watchers.push({ coll, send }); queueMicrotask(send); return () => watchers.splice(watchers.findIndex(w => w.send === send), 1);
+    } });
+  let added = 0;
+  const db = { collection, doc };
+  const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? Promise.resolve(uid ? { id: async () => uid } : null) : Promise.resolve(null) };
+  if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; } };
+  const stub = { claude, log, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; },
+    docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };
+  return stub;
+}
+if (typeof module !== "undefined") module.exports = { makeStub };
