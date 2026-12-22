@@ -198,3 +198,14 @@ test("only the known fields of a row are kept: a flag a row carries cannot make 
   h.watchShared(l => { got = l; }); await tick(); await tick();
   assert.deepEqual(Object.keys(got[0]).sort(), ["at", "author", "batch", "body", "commit", "id", "key", "line", "node", "path", "side", "text", "tip"]);
 });
+
+test("a marker-list error, then a Retry that worked, is not followed by a late 'could not be loaded' from the first attempt's timer", async () => {
+  const { h, s } = await opened({ seed: many(3), failRead: "^review$" }, 120); let got = [], failed = -1;
+  const w = h.watchShared((l, n, f) => { got = l; failed = f; }, () => {});
+  await tick(); await tick(); assert.equal(failed, 1, "the error is reported");
+  s.failRead(null); w.retry();
+  for (let i = 0; i < 50 && got.length < 3; i++) await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual([got.length, failed], [3, 0]);
+  await new Promise(r => setTimeout(r, 300));   // past the first attempt's 120 ms timer
+  assert.equal(failed, 0, "nothing is reported late");
+});

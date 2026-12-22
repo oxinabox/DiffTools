@@ -22,7 +22,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
  const mine=author?`data/users/${author}/drafts`:'drafts',write=p=>within(p,writeMs,'a database write'),
   // [rows of the right shape, how many were ignored]; the page keeps that count in its own state, so a save cannot wipe it
   // only the known fields are kept, so a row cannot carry a flag the page reads as its own (draft: true, status: ...)
-  ids=s=>{const all=s.docs.map(d=>({...Object.fromEntries(FIELDS.filter(k=>k in d.data()).map(k=>[k,d.data()[k]])),id:d.id})),ok=all.filter(rowOk);return [ok,all.length-ok.length]};
+  ids=s=>{const all=s.docs.map(d=>{const x=d.data();return {...Object.fromEntries(FIELDS.filter(k=>k in x).map(k=>[k,x[k]])),id:d.id}}),ok=all.filter(rowOk);return [ok,all.length-ok.length]};
  return {author,
   // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
@@ -34,7 +34,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
   // Whatever has not had an answer that is not from the cache within `ms` (the marker list, a live batch, an older read) is reported, not taken for empty: the
   // third argument of fn is how many such reads there are, and retry() asks for them again. A live batch pushed out of the newest before its answer is read once.
-  watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null;
+  watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null,attempt=0;
    const emit=()=>fn(Object.values(by).flat(),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size),got_=(id,c)=>{[by[id],skipped[id]]=ids(c)},drop=off=>typeof off==='function'&&off();
    const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,done=false;
     const end=ok=>{if(done)return;done=true;clearTimeout(t);off?drop(off):queueMicrotask(()=>drop(off));if(ok){failed.delete(id);have.add(id)}else failed.add(id);reading=false;emit();pump()},
@@ -42,12 +42,12 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
     off=db.collection(`review/${id}/comments`).onSnapshot(c=>{if(done||cached(c))return;got_(id,c);end(true)},e=>{err?.(e);end(false)})};
    const goLive=id=>{const t=setTimeout(()=>{if(!have.has(id)){failed.add(id);emit()}},ms);
     live.set(id,{t,off:db.collection(`review/${id}/comments`).onSnapshot(c=>{got_(id,c);if(!cached(c)){have.add(id);clearTimeout(t);failed.delete(id)}emit()},err)})};
-   const markers=()=>{let got=false;const t=setTimeout(()=>{if(!got){failed.add('*');emit()}},ms);
+   const markers=()=>{let got=false;const mine=++attempt,t=setTimeout(()=>{if(!got&&mine===attempt){failed.add('*');emit()}},ms);   // an older attempt's timer or error must not undo a Retry that worked
     markerOff=db.collection('review').onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t);failed.delete('*')}
      const sent=s.docs.filter(d=>d.data().status==='submitted').sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
      for(const [id,l] of live)if(!keep.some(d=>d.id===id)){drop(l.off);clearTimeout(l.t);live.delete(id);failed.delete(id);if(!have.has(id))later.push(id)}   // pushed out of the newest: its rows stay shown
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);if(keep.includes(d))goLive(d.id);else later.push(d.id)}
-     pump();emit()},e=>{err?.(e);failed.add('*');emit()})};
+     pump();emit()},e=>{clearTimeout(t);if(mine!==attempt)return;err?.(e);failed.add('*');emit()})};
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
   // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
