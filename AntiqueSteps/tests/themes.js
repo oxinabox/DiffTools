@@ -6,7 +6,7 @@
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
 //  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
 //  - no http(s) request or URL;
-//  - no animation runs under prefers-reduced-motion.
+//  - no animation runs under prefers-reduced-motion, and the chosen book and its ::before/::after declare none (a finished animation would not show).
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
 const fs = require("fs"), path = require("path"), { launch } = require("./cdp");
 const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
@@ -184,6 +184,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         await b.reduceMotion(true); await sleep(150);
         const running = await b.ev(`document.getAnimations().filter(a => a.playState === "running").map(a => a.animationName || a.transitionProperty || "?")`);
         if (running.length) fail(where, `animations still run under prefers-reduced-motion: ${[...new Set(running)].join(", ")}`);
+        // a finite animation may have ended by now, so also read the styles: the chosen book and its pseudo-elements must have no animation (or one under 10 ms)
+        const anim = await b.ev(`(() => { const e = document.querySelector("button.book.sel"); if (!e) return null; return [null, "::before", "::after"].flatMap(p => { const c = getComputedStyle(e, p), n = c.animationName.split(", "), d = c.animationDuration.split(", "); return n.map((x, i) => x !== "none" && parseFloat(d[i]) > 0.01 ? (p || "book") + " " + x : null).filter(Boolean); }); })()`);
+        if (anim === null) fail(where, "no chosen book to check for animation under prefers-reduced-motion");
+        else if (anim.length) fail(where, `the chosen book still has an animation under prefers-reduced-motion (a guard is missing): ${anim.join(", ")}`);
         await b.reduceMotion(false);
         await size(1366);
       }
