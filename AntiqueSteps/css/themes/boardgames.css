@@ -33,7 +33,7 @@
 /* Headings get a wooden cube; the footer ends with an infection track. */
 [data-look="boardgames"] h3::before,[data-look="boardgames"] .shelf h2::before{content:"";display:inline-block;width:.7em;height:.7em;margin-right:.5em;border:2px solid var(--edge);border-radius:2px;background:#c8372b;box-shadow:inset .13em .13em 0 #fff7,inset -.13em -.13em 0 #0004;rotate:-8deg}
 [data-look="boardgames"] h1{text-shadow:3px 3px 0 light-dark(#f6e6bd,#0b2118)}
-[data-look="boardgames"] footer .wrap::before{content:"";display:block;width:168px;height:22px;margin-bottom:10px;background:radial-gradient(circle at 11px 11px,#9bd18a 0 7px,var(--edge) 7px 8.5px,#0000 9px) 0 0/24px 22px repeat-x,radial-gradient(circle at 107px 11px,#c8372b 0 7px,#0000 8px)}
+[data-look="boardgames"] footer .wrap::before{content:"";display:block;width:168px;height:22px;margin-bottom:10px;background:radial-gradient(circle at 107px 11px,#c8372b 0 7px,#0000 8px),radial-gradient(circle at 11px 11px,#9bd18a 0 7px,var(--edge) 7px 8.5px,#0000 9px) 0 0/24px 22px repeat-x}
 /* The diagram is the map: a graticule, routes of coloured train cars with a dark outline, rails under the tickets. */
 [data-look="boardgames"] .paper.scroll{background:linear-gradient(#2d5fa81f 1px,#0000 1px) 0 0/40px 40px,linear-gradient(90deg,#2d5fa81f 1px,#0000 1px) 0 0/40px 40px,var(--surface)}
 [data-look="boardgames"] .edge{stroke:#c8372b;stroke-width:7;stroke-dasharray:11 3;filter:drop-shadow(0 1.5px 0 #2b1b0b)}
@@ -47,8 +47,8 @@
 [data-look="boardgames"] .book.idle{border:var(--book-border)}
 [data-look="boardgames"] .book .sum{-webkit-line-clamp:3}
 [data-look="boardgames"] button.book{background-image:repeating-linear-gradient(0deg,var(--tone) 0 17px,#0000 17px 20px),repeating-linear-gradient(90deg,var(--tone) 0 12px,#0000 12px 16px),linear-gradient(135deg,#fff8 0 35%,#0000 35%),linear-gradient(315deg,#0005 0 30%,#0000 30%),linear-gradient(var(--tone),var(--tone)),linear-gradient(315deg,var(--tone) 0 20px,#0000 20px);background-position:8px 0,0 0,calc(100% - 22px) 3px,calc(100% - 22px) 3px,calc(100% - 22px) 3px,100% 100%;background-size:13px 100%,100% 6px,18px 18px,18px 18px,18px 18px,20px 20px;background-repeat:no-repeat}
-[data-look="boardgames"] button.book.sel::before{content:"";position:absolute;right:12px;bottom:-28px;width:38px;height:42px;background:var(--meeple) center/contain no-repeat}
-[data-look="boardgames"] button.book.sel::after{content:"";position:absolute;left:24px;bottom:-20px;width:34px;height:31px;background:var(--station) center/contain no-repeat}
+[data-look="boardgames"] button.book.sel::before{content:"";position:absolute;right:14px;bottom:-33px;width:33px;height:36px;background:var(--meeple) center/contain no-repeat}
+[data-look="boardgames"] button.book.sel::after{content:"";position:absolute;left:24px;bottom:-32px;width:32px;height:29px;background:var(--station) center/contain no-repeat}
 /* The node is a tile: a red lid with a mustard edge, and a meeple waiting in the corner. */
 [data-look="boardgames"] section.node>header{position:relative;padding-right:96px;border-radius:12px 12px 0 0}
 [data-look="boardgames"] section.node>header::after{content:"";position:absolute;right:26px;top:50%;width:52px;height:52px;margin-top:-30px;background:var(--meeple) center/contain no-repeat;transform:rotate(7deg)}
