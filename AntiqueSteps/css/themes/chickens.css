@@ -1,0 +1,52 @@
+/* Chickens */
+/* The farmyard: straw, cream and barn red, scalloped feathers, speckled eggshell frames, coop-shaped books with a red comb, a hen and a straw rope. Light is a sunny barnyard morning, dark the coop at dusk by lantern light. */
+:root[data-theme="chickens"]{
+/* helpers: feather scallops, eggshell speckles, a straw rope and a hen */
+--sc:light-dark(#e3cb85,#3f2a1b);--wood:light-dark(#f4e3a6,#2b1b11);--straw:#e3b94a;--comb:#d6402e;
+--feather:radial-gradient(circle at 50% 0,#0000 0 17px,var(--sc) 17px 19px,#0000 19px) 0 0/38px 19px,radial-gradient(circle at 50% 0,#0000 0 17px,var(--sc) 17px 19px,#0000 19px) 19px 9.5px/38px 19px;
+--dots:light-dark(#7a5a2c,#d9b27a);
+--speck:radial-gradient(circle at 12% 30%,var(--dots) 0 1.6px,#0000 2.1px) 0 0/29px 23px border-box,radial-gradient(circle at 60% 70%,var(--dots) 0 1.3px,#0000 1.8px) 0 0/19px 25px border-box,radial-gradient(circle at 80% 20%,var(--dots) 0 2px,#0000 2.5px) 0 0/31px 21px border-box;
+--rope:repeating-linear-gradient(135deg,#e3b94a 0 5px,#a67c1c 5px 10px);
+--egg:radial-gradient(circle at 35% 60%,#a07c4a 0 7%,#0000 9%),radial-gradient(circle at 65% 38%,#a07c4a 0 7%,#0000 9%);
+--hen:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cg stroke='%233a2412' stroke-width='1.3' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 22V27M16 22V27' fill='none' stroke='%23e3b94a' stroke-width='1.8'/%3E%3Cpath d='M7 17C2 12 3 7 6 4C6.5 9 9 11 12 12Z' fill='%23fbf3e0'/%3E%3Cellipse cx='14' cy='16' rx='9' ry='6.5' fill='%23fbf3e0'/%3E%3Cpath d='M9.5 15C12 20.5 19 20 20 14C16 15.5 12 14 9.5 15Z' fill='%23e8cf9a'/%3E%3Ccircle cx='22' cy='8.5' r='3.6' fill='%23fbf3e0'/%3E%3Cpath d='M19.8 6C19.5 3 21.6 3 21.9 4.8C22.6 2.8 24.6 3.2 24 5.6Z' fill='%23d6402e'/%3E%3Cpath d='M25.4 8L28.4 9.2L25.4 10Z' fill='%23e3b94a'/%3E%3Cellipse cx='24.4' cy='12' rx='1.1' ry='1.7' fill='%23d6402e'/%3E%3C/g%3E%3Ccircle cx='23' cy='7.8' r='.7' fill='%233a2412'/%3E%3C/svg%3E");
+--font-text:'Trebuchet MS','Segoe UI',Verdana,'DejaVu Sans',sans-serif;--font-head:'Cooper Black',Rockwell,'Bookman Old Style',C059,'Bitstream Charter',Georgia,serif;--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+--page-bg:radial-gradient(ellipse 70% 40% at 15% 0,light-dark(#fff6c8aa,#ffb44a00),transparent 70%) fixed,radial-gradient(ellipse 60% 45% at 85% 0,light-dark(#fff6c800,#ffb44a40),transparent 70%) fixed,var(--feather),var(--wood);
+--page-ink:light-dark(#3a2412,#f8e9c8);--page-ink-soft:light-dark(#5a3d1e,#e0cba4);--page-accent:light-dark(#a32a1a,#ffc65a);
+--panel-bg:linear-gradient(var(--surface),var(--surface-alt)) padding-box,var(--speck),light-dark(#ead39c,#4a3524) border-box;--border:2px solid light-dark(#b98f4e,#8a6535);--radius:14px;
+--panel-shadow:0 4px 0 light-dark(#b98f4e88,#0008),0 10px 16px #0003;--file-shadow:0 3px 0 light-dark(#b98f4e66,#0007);--note-shadow:0 3px 0 light-dark(#b98f4e66,#0007);
+--surface:light-dark(#fffbee,#2a1c13);--surface-alt:light-dark(#f7ebcb,#36251a);--ink:light-dark(#3a2412,#f8e9c8);--ink-soft:light-dark(#62452a,#d6bf96);
+--focus:light-dark(#1a4fa0,#ffd96b);--focus-halo:light-dark(#fffbee,#1a0f08);
+--add-bg:light-dark(#d9efc5,#285a2c);--del-bg:light-dark(#f2bfb0,#5a231c);--add-word:light-dark(#a6d98a,#2b6a31);--del-word:light-dark(#eda393,#8a342c);
+--syn-k:light-dark(#6a2a08,#fbd2ad);--syn-s:light-dark(#1d4522,#c4e6a8);--syn-c:light-dark(#4a4034,#e0d7c4);
+--syn-n:light-dark(#5a3c00,#f3d697);--syn-b:light-dark(#1b4750,#b3e0e2);--syn-f:light-dark(#1a3966,#c3dbf6);
+--book-ink:light-dark(#fff6df,#fff6df);--book-bg-ok:light-dark(#3d7a3e,#2f5e32);--book-bg-warn:light-dark(#a8321f,#8a2a1e);--book-bg-idle:light-dark(#8a5a2b,#6e4522);
+/* a coop: a red comb of three bumps, boards, a rope of straw along the bottom */
+--book-deco:radial-gradient(circle at 42% 0,var(--comb) 0 8px,#0000 9px),radial-gradient(circle at 53% 0,var(--comb) 0 9px,#0000 10px),radial-gradient(circle at 64% 0,var(--comb) 0 8px,#0000 9px),var(--rope) 0 100%/100% 6px no-repeat,repeating-linear-gradient(90deg,#0000 0 24px,#00000022 24px 25px);
+--book-border:3px solid light-dark(#3a2412,#120a05);--book-radius:38px 38px 14px 14px;--book-shadow:0 4px 0 #0000004d,0 7px 8px #0003;--book-hover-shadow:0 0 0 3px var(--ink-soft),0 4px 0 3px #0000004d;
+--book-sel-shadow:0 0 0 3px var(--ink),0 0 0 7px var(--straw),0 0 18px 9px #ffb44a99,0 14px 0 6px #0000004d;
+--stand-top:light-dark(#d2a53a,#a67c1c);--stand-bottom:light-dark(#8a6515,#5a410c);
+--plate-edge:light-dark(#7a5410,#7a5410);--plate-shine:light-dark(#ffe9a0,#ffe9a0);--plate-body:light-dark(#e3b94a,#e3b94a);--plate-ink:light-dark(#3a2412,#3a2412);
+--node-border:12px solid #0000;--node-shadow:0 0 0 3px light-dark(#c99a3a,#a67c1c),0 6px 0 3px light-dark(#b98f4e88,#0008),0 16px 20px #0004;
+--node-head-bg:var(--rope) 0 100%/100% 8px no-repeat,linear-gradient(light-dark(#b8382a,#8a2a1e),light-dark(#962a1c,#6c1f16));--node-head-ink:light-dark(#fff6df,#fff6df);--node-head-ink-soft:light-dark(#ffe6b8,#ffe0a8);
+--chip-bg:light-dark(#5a3a1c,#5a3a1c);--chip-ink:light-dark(#ffe08a,#ffe08a);--chip-radius:999px;
+--button-bg:linear-gradient(#c8402c,#a32a1a);--button-ink:light-dark(#fff6df,#fff6df);--button-border:2px solid light-dark(#6e1a10,#120a05)}
+
+/* Headings get an egg. */
+[data-theme="chickens"] h3::before,[data-theme="chickens"] .shelf h2::before{content:"";display:inline-block;width:.62em;height:.8em;margin-right:.45em;vertical-align:-.08em;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid currentColor;background:var(--egg),#fbf1da;transform:rotate(10deg)}
+[data-theme="chickens"] h1{text-shadow:2px 2px 0 light-dark(#fff6d0,#1a0f08)}
+/* The diagram is the yard: a corn trail between the coops, and a nest for the base. */
+[data-theme="chickens"] .edge{stroke-width:3;stroke-dasharray:.1 10;stroke-linecap:round}
+[data-theme="chickens"] .base rect{rx:22px;stroke-width:3}
+[data-theme="chickens"] .plank{rx:3px}
+/* The screen-reader span sits at the book's padding-box corner; a round corner makes themes.js sample the panel behind it. */
+[data-theme="chickens"] .book .sr{left:24px;top:24px}
+[data-theme="chickens"] .book.idle{border:3px dashed var(--book-ink)}
+/* The node is an eggshell frame round a barn-red band with a rope edge, and a hen on it. */
+[data-theme="chickens"] section.node>header{position:relative;padding-right:100px;border-radius:6px 6px 0 0}
+[data-theme="chickens"] section.node>header::after{content:"";position:absolute;right:24px;top:50%;width:58px;height:58px;margin-top:-34px;background:var(--hen) center/contain no-repeat}
+[data-theme="chickens"] .spine{border:2px solid var(--straw)}
+/* A margin note is a speech bubble of a hen, with a small egg in its corner. */
+[data-theme="chickens"] .note{border-radius:18px 18px 18px 4px;padding-right:44px}
+[data-theme="chickens"] .note::after{content:"";position:absolute;right:12px;top:9px;width:14px;height:18px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid var(--ink-soft);background:var(--egg),#fbf1da;transform:rotate(12deg)}
+/* The footer starts with a clutch of eggs: white, brown, blue, speckled. */
+[data-theme="chickens"] footer .wrap::before{content:"";display:block;width:136px;height:24px;margin-bottom:10px;background:radial-gradient(ellipse 9px 11px at 11px 12px,#fbf1da 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 45px 12px,#c99a6a 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 79px 12px,#9fc7d6 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(circle at 105px 10px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(circle at 111px 15px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(ellipse 9px 11px at 113px 12px,#f1e2bf 0 82%,#7a5a30 90% 98%,#0000)}
