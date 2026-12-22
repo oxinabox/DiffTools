@@ -35,6 +35,8 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   for (const m of must) assert.match(steps, m);
   // the numbered order: the marker is step 1, the rows step 2
   assert.ok(steps.indexOf("1. **Read the batch marker first.**") >= 0 && steps.indexOf("2. Only when") > steps.indexOf("1. **Read"));
+  assert.match(skill, /After new commits, rebuild and republish the same artifact\*\*, never a new one/, "a new artifact would leave the comments behind");
+  assert.match(steps, /row id is its draft's id\*\*.*apply it once/, "the same draft under two batches is one comment");
   assert.match(skill, /one reviewer per artifact/, "with no user capability the author is null, and the file says so");
 });
 

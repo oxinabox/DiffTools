@@ -15,7 +15,7 @@
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}; failWrite(n): the n-th write from now on throws once, and is not applied.
 function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0, readDelay = null } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [p, structuredClone(d)])), watchers = [], log = [];
-  let failing = 0, slows = [], jit = null, inflight = 0;
+  let failing = 0, failingAfter = 0, slows = [], jit = null, inflight = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const childOf = (coll, p) => p.startsWith(coll + "/") && !p.slice(coll.length + 1).includes("/");
   const notify = path => watchers.filter(w => childOf(w.coll, path)).forEach(w => { if (!snapshotLag) return queueMicrotask(() => w.send()); inflight++; const docs = w.build(); setTimeout(() => { inflight--; if (watchers.includes(w)) w.send(docs); }, snapshotLag); });   // the snapshot is what the store held when the write landed
@@ -26,11 +26,13 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
     const slow = slows.find(x => x.re.test(path)); if (slow) await sleep(slow.ms);
     if (jit) await sleep(jit());
     if (failing && --failing === 0) throw new Error("stub: write refused");
+    const late = failingAfter && --failingAfter === 0;   // failAfter(n): the n-th write is applied, but its answer is an error (a timeout that came true after all)
     log.push({ op, path, data: data === undefined ? undefined : structuredClone(data) });
     if (op === "delete") store.delete(path);
     else if (op === "update") { if (!store.has(path)) throw new Error("stub: update of a missing doc " + path); store.set(path, { ...store.get(path), ...structuredClone(data) }); }
     else store.set(path, structuredClone(data));
     notify(path);
+    if (late) throw new Error("stub: the answer was lost");
   };
   const doc = path => ({ id: path.split("/").at(-1), set: d => write("set", path, d), update: d => write("update", path, d), delete: () => write("delete", path),
     get: async () => ({ exists: store.has(path), data: () => structuredClone(store.get(path)) }) });
@@ -49,7 +51,7 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
   const db = { collection, doc };
   const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? (userError === "throw" ? Promise.reject(new Error("stub: user capability failed")) : userError === "hang" ? new Promise(() => {}) : Promise.resolve(userId ? { id: () => userId === "reject" ? Promise.reject(new Error("stub: no id")) : userId === "hang" ? new Promise(() => {}) : Promise.resolve({ null: null, empty: "", undef: undefined }[userId]) } : uid ? { id: async () => uid } : null)) : Promise.resolve(null) };
   if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; f(hotData ?? {}); } };
-  const stub = { claude, log, remove: p => { store.delete(p); notify(p); }, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, watching: () => watchers.length, inflight: () => inflight, hangRead: p => { hangRead = p; },
+  const stub = { claude, log, remove: p => { store.delete(p); notify(p); }, put: (p, d) => { store.set(p, structuredClone(d)); notify(p); }, failWrite: n => { failing = n; }, failAfter: n => { failingAfter = n; }, watching: () => watchers.length, inflight: () => inflight, hangRead: p => { hangRead = p; },
     jitter: (seed, max) => { let a = seed; jit = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 * max; }; }, slow: (pattern, ms) => { slows.push({ re: new RegExp(pattern), ms }); },
     docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };
   return stub;

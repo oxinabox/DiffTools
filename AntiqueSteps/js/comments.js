@@ -1,7 +1,7 @@
 // Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
-let retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
+let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
 // before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between. `sentIds` are
@@ -69,11 +69,14 @@ const paintComments=()=>{
 // Where the comment really is in the diff now (a composer restored after a republish may carry an old tip and line): its row's line and text, the diff's tip.
 const anchorOf=c=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)),a=r?{tip:ds.dataset.tip,line:r.line,text:r.text}:{tip:c.tip,line:c.line,text:c.text};
  return {...a,key:anchorKey({...a,path:c.path,side:c.side})}};
+// Where keyboard focus goes when the composer closes: the + of its row (an edited draft: that card's Edit), so a screen reader keeps its place.
+const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds));
+ (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&r.el.querySelector('button.add'))?.focus()};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||!DB||S.saving||S.busy&&c.edit)return;set({saving:true});
- try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||rid(),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
   if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
   else await track(DB.putDraft(id,row),id,{...row,id});
-  set({compose:null,err:''})}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
+  newId=null;set({compose:null,err:''});back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit)return;
  const key=JSON.stringify(ds.map(d=>[d.id,d.body]));if(attempt?.key!==key)attempt={key,id:rid()};
@@ -100,12 +103,12 @@ const wireComments=()=>{
    if(document.querySelector('.composer'))return document.querySelector('.composer textarea').focus();
    if(R.some(n=>n.id===S.compose.node)){focusNext=true;return set({sel:S.compose.node})}
    set({compose:null})}
-  if(add){
+  if(add){newId=null;
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
   else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
   else if(del)track(DB?.dropDraft(id),id,null).catch(x=>set({err:'Could not delete the draft: '+x.message}));
-  else if(e.target.closest('.composer .cancel')){if(!S.saving)set({compose:null})}});
+  else if(e.target.closest('.composer .cancel')){if(!S.saving){const c=S.compose;newId=null;set({compose:null});if(c)back(c,c.edit)}}});
  review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
