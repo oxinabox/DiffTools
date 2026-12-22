@@ -13,7 +13,7 @@ code,pre,.mono{font-family:var(--font-code)}
 .wrap{max-width:2200px;margin:0 auto;padding:0 clamp(8px,1.5vw,24px)}
 body>header{padding:clamp(26px,4vw,52px) 0 18px}
 .eyebrow{font:600 14px var(--font-code);letter-spacing:.14em;text-transform:uppercase;color:var(--page-accent)}
-/* The theme picker sits at the page's top right, on the title's first line (the header's top padding), out of the flow, so it moves nothing. */
+/* The theme picker sits at the page's top right, in the header's top padding, above the title, out of the flow, so it moves nothing. */
 #picker{position:absolute;right:clamp(8px,1.5vw,24px);top:calc(clamp(26px,4vw,52px) - 12px);font:600 14px var(--font-text);color:var(--page-ink-soft)}
 #picker select{font:inherit;margin-left:6px;padding:1px 6px;color:var(--button-ink);background:var(--button-bg);border:var(--button-border);border-radius:var(--radius)}
 #picker option{color:var(--ink);background:var(--surface)}
