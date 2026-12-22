@@ -3,7 +3,7 @@
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
 # selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot, hidden lines, pending steps, that
-# book text fits its book, and, at 900, 1366 and 1920px wide, that file boxes float side by side and the few long lines scroll
+# book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
@@ -287,7 +287,7 @@ def books_of(d):
 probe = probe_of(dom)
 # only one node is in the DOM at a time, so probe.js kept each node's HTML as it first showed it
 section = lambda node: probe["html"][node]
-# Floating boxes at 900, 1366 and 1920px, in every diff view (every commit open, every hidden line shown).
+# Floating boxes at 900, 1366, 1920 and 2400px, in every diff view (every commit open, every hidden line shown).
 alone = lambda b, boxes: not [o for o in boxes if o is not b and o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1]
 rows_of = lambda boxes: [r for r in ([o for o in boxes if o["diffset"] == b["diffset"] and abs(o["top"] - b["top"]) < 1] for b in boxes) if len(r) > 1]
 for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sys.argv[10]).read())]:
@@ -339,7 +339,7 @@ for w in (900, 1366, 1920):
     expect(all(b["w"] <= layout.MAX + layout.GUTTER and abs(b["basis"] - b["w"] * b["ch"]) < 1 for b in box.values()), f"at {w}px no box prefers more than 122ch + gutters")
     expect(box["tiny/t01.py"]["w"] == layout.MIN + layout.GUTTER and box["tiny/wide.py"]["w"] == layout.MAX + layout.GUTTER, "a tiny file prefers the minimum width, the file with a 200-character line the maximum")
     shared = rows_of(list(box.values()))
-    expect(bool(shared) == (w > 900) and (w < 1920 or any(len(r) > 1 for r in shared)), f"at {w}px tiny files share rows only when the width allows: {[[b['id'] for b in r] for r in shared]}")
+    expect(bool(shared) == (w > 900) and (w < 1920 or any(len(r) > 2 for r in shared)), f"at {w}px tiny files share rows only when the width allows: {[[b['id'] for b in r] for r in shared]}")
     expect(not [b for b in box.values() if b["right"] > T["vw"]], f"at {w}px no box reaches past the window")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
