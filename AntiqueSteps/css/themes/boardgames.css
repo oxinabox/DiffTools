@@ -38,7 +38,7 @@
 [data-look="boardgames"] .paper.scroll{background:linear-gradient(#2d5fa81f 1px,#0000 1px) 0 0/40px 40px,linear-gradient(90deg,#2d5fa81f 1px,#0000 1px) 0 0/40px 40px,var(--surface)}
 [data-look="boardgames"] .edge{stroke:#c8372b;stroke-width:7;stroke-dasharray:11 3;filter:drop-shadow(0 1.5px 0 #2b1b0b)}
 [data-look="boardgames"] .edge:nth-of-type(4n+2){stroke:#2d6fc0}[data-look="boardgames"] .edge:nth-of-type(4n+3){stroke:#2f9e55}[data-look="boardgames"] .edge:nth-of-type(4n){stroke:#e8b923}
-[data-look="boardgames"] .arrow{transform:scale(.4);transform-origin:9px 5px}
+[data-look="boardgames"] .arrow{transform:scale(.3);transform-origin:9px 5px}
 [data-look="boardgames"] .base rect{rx:22px;stroke-width:4}
 [data-look="boardgames"] .plank{rx:1px;stroke:var(--edge);stroke-width:2;stroke-dasharray:3 4}
 /* A ticket: a train of cars down the left, a row of cars and a wooden cube along the top, a corner strip, all in the colour of its state. Pawn and station stand on the chosen one. */
