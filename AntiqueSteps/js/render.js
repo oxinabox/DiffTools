@@ -41,10 +41,10 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={})=>{
 <button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4><div class="code" id="${p}-code" hidden>${html}</div></div>`};
  moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
  if(moves.length)sets.push({id,moves});
- // A file code moves between starts a new row unless it is linked to the file before it, so each pair (or chain) sits side by side, not split across rows.
+ // A file that code moves between, linked to the file after it but not the one before, starts a new row, so each pair (or chain) sits side by side, not split across rows; a file that is only a piece of a split goes on the row it finds.
  // shortcut: a chain wider than one row still wraps, and its ribbon then runs through the gutter behind other boxes; upgrade by routing through the row gaps.
  const order=fileOrder(files.length,moves,ORIGINAL_ORDER),link=new Set(moves.flatMap(m=>[m.from[0]+' '+m.to[0],m.to[0]+' '+m.from[0]])),
-  breaks=new Set(ORIGINAL_ORDER?[]:order.filter((i,k)=>k&&moves.some(m=>m.from[0]===i||m.to[0]===i)&&!link.has(order[k-1]+' '+i)));
+  breaks=new Set(ORIGINAL_ORDER?[]:order.filter((i,k)=>k&&moves.some(m=>m.from[0]===i||m.to[0]===i)&&!link.has(order[k-1]+' '+i)&&link.has(i+' '+order[k+1])));
  return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${order.map(i=>(breaks.has(i)?'<div class="brk"></div>':'')+file(files[i],i)).join('')}</div></div>`};
 
 const commitId=(n,c)=>`c-${n.id}-${c.sha.slice(0,12)}`;
