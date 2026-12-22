@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r));
   const state = () => ({ snap: window.__snap(), pressed: [...document.querySelectorAll("#diagram .book[aria-pressed=true]")].map(b => b.id),
                          shown: [...document.querySelectorAll("section.node")].map(n => n.id), open: [...document.querySelectorAll("details[open]")].map(e => e.id),
-                         attr: document.documentElement.dataset.theme, picked: $("theme").value });
+                         attr: document.documentElement.dataset.look, picked: $("theme").value });
   // the ids of B1's and A1's commits, from the page's data (the other node's commits are not in the DOM)
   const nodes = JSON.parse($("data").textContent).nodes, commit = (id, i) => { const n = nodes.find(n => n.id === id); return `c-${id}-${n.commits[i].sha.slice(0, 12)}`; };
   const [b1, a1] = [commit("B1", 0), commit("A1", 0)], out = { b1, a1 };

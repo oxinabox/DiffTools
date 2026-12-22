@@ -1,6 +1,6 @@
 /* BrightFlow */
 /* A bright picture book, like the BrightFlow page: candy colours, thick outlines, cartoon blob books, floating file boxes and speech-bubble notes. Light is a sunny sky, dark the same book at night. */
-:root[data-theme="brightflow"]{
+:root[data-look="brightflow"]{
 /* helpers: outline ink, candy colours, clouds (light) and stars (dark) */
 --line:light-dark(#14213d,#040b17);--tom:#ff5d5d;--sun:#ffd23f;--band:light-dark(#4cc9f0,#2a5bb0);--bubble:light-dark(#fff6c7,#3a3410);--ink-d:#14213d;
 --cl:light-dark(#ffffffe0,#0000);--st:light-dark(#0000,#ffffffcc);--st2:light-dark(#0000,#ffd23fb0);--ct:0 0/560px 340px;
@@ -29,21 +29,21 @@
 --button-bg:var(--sun);--button-ink:light-dark(#14213d,#14213d);--button-border:2px solid var(--line)}
 
 /* Headings: a squiggle under each, and a sticker shadow on the title. */
-[data-theme="brightflow"] h1{text-shadow:3px 3px 0 light-dark(#fff,#7a3df0)}
-[data-theme="brightflow"] h2,[data-theme="brightflow"] h3{text-decoration:underline wavy var(--tom) 2px;text-underline-offset:7px;text-decoration-skip-ink:none}
-[data-theme="brightflow"] section.node>header h2{text-decoration:none}
+[data-look="brightflow"] h1{text-shadow:3px 3px 0 light-dark(#fff,#7a3df0)}
+[data-look="brightflow"] h2,[data-look="brightflow"] h3{text-decoration:underline wavy var(--tom) 2px;text-underline-offset:7px;text-decoration-skip-ink:none}
+[data-look="brightflow"] section.node>header h2{text-decoration:none}
 /* The shelf is a grassy bank of bushes under the diagram. */
-[data-theme="brightflow"] .shelf::after{content:"";display:block;height:26px;margin:12px -6px 0;background:radial-gradient(circle at 22px 28px,#4fd37a 0 21px,#0000 22px) 0 0/44px 26px repeat-x,radial-gradient(circle at 22px 30px,#2fb862 0 20px,#0000 21px) 22px 4px/44px 26px repeat-x}
-[data-theme="brightflow"] .row button{height:22px;line-height:1}
+[data-look="brightflow"] .shelf::after{content:"";display:block;height:26px;margin:12px -6px 0;background:radial-gradient(circle at 22px 28px,#4fd37a 0 21px,#0000 22px) 0 0/44px 26px repeat-x,radial-gradient(circle at 22px 30px,#2fb862 0 20px,#0000 21px) 22px 4px/44px 26px repeat-x}
+[data-look="brightflow"] .row button{height:22px;line-height:1}
 /* Books are blobs with a gloss; the chosen one wears a red ring. */
-[data-theme="brightflow"] .book.pending{border-radius:var(--book-radius)}
+[data-look="brightflow"] .book.pending{border-radius:var(--book-radius)}
 /* The node: a sky band with a scalloped edge, its id a candy pill. */
-[data-theme="brightflow"] section.node>header{position:relative;border-radius:14px 14px 0 0;margin-bottom:12px}
-[data-theme="brightflow"] section.node>header::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px;background:radial-gradient(circle at 12px 0,var(--band) 11px,#0000 12px) 0 0/24px 12px repeat-x}
-[data-theme="brightflow"] .spine{background:var(--tom);color:var(--ink-d);border:3px solid var(--line);line-height:1.15;padding:0 12px}
+[data-look="brightflow"] section.node>header{position:relative;border-radius:14px 14px 0 0;margin-bottom:12px}
+[data-look="brightflow"] section.node>header::after{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px;background:radial-gradient(circle at 12px 0,var(--band) 11px,#0000 12px) 0 0/24px 12px repeat-x}
+[data-look="brightflow"] .spine{background:var(--tom);color:var(--ink-d);border:3px solid var(--line);line-height:1.15;padding:0 12px}
 /* A file box wears three little window dots. */
-[data-theme="brightflow"] .file h4::before{content:"";display:inline-block;width:46px;height:12px;margin-right:10px;background:radial-gradient(circle at 6px 6px,var(--tom) 5px,#0000 5.5px),radial-gradient(circle at 23px 6px,var(--sun) 5px,#0000 5.5px),radial-gradient(circle at 40px 6px,#3ddc84 5px,#0000 5.5px)}
+[data-look="brightflow"] .file h4::before{content:"";display:inline-block;width:46px;height:12px;margin-right:10px;background:radial-gradient(circle at 6px 6px,var(--tom) 5px,#0000 5.5px),radial-gradient(circle at 23px 6px,var(--sun) 5px,#0000 5.5px),radial-gradient(circle at 40px 6px,#3ddc84 5px,#0000 5.5px)}
 /* A note is a speech bubble with a face and a tail. */
-[data-theme="brightflow"] .note{background:var(--bubble);border-radius:20px;padding-left:50px;margin-bottom:24px}
-[data-theme="brightflow"] .note::before{content:"";position:absolute;left:11px;top:9px;width:28px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffd23f' stroke='%2314213d' stroke-width='3'/%3E%3Ccircle cx='11' cy='13' r='2.4' fill='%2314213d'/%3E%3Ccircle cx='21' cy='13' r='2.4' fill='%2314213d'/%3E%3Cpath d='M10 20q6 5 12 0' stroke='%2314213d' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/100% 100%}
-[data-theme="brightflow"] .note::after{content:"";position:absolute;left:24px;bottom:-11px;width:16px;height:16px;background:var(--bubble);border:3px solid var(--line);border-top:0;border-left:0;border-radius:0 0 5px 0;transform:skewX(-35deg) rotate(30deg)}
+[data-look="brightflow"] .note{background:var(--bubble);border-radius:20px;padding-left:50px;margin-bottom:24px}
+[data-look="brightflow"] .note::before{content:"";position:absolute;left:11px;top:9px;width:28px;height:28px;background:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23ffd23f' stroke='%2314213d' stroke-width='3'/%3E%3Ccircle cx='11' cy='13' r='2.4' fill='%2314213d'/%3E%3Ccircle cx='21' cy='13' r='2.4' fill='%2314213d'/%3E%3Cpath d='M10 20q6 5 12 0' stroke='%2314213d' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") 0 0/100% 100%}
+[data-look="brightflow"] .note::after{content:"";position:absolute;left:24px;bottom:-11px;width:16px;height:16px;background:var(--bubble);border:3px solid var(--line);border-top:0;border-left:0;border-radius:0 0 5px 0;transform:skewX(-35deg) rotate(30deg)}

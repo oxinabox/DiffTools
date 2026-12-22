@@ -1,6 +1,6 @@
 /* Chickens */
 /* The farmyard: straw, cream and barn red, scalloped feathers, speckled eggshell frames, coop-shaped books with a red comb, a hen and a straw rope. Light is a sunny barnyard morning, dark the coop at dusk by lantern light. */
-:root[data-theme="chickens"]{
+:root[data-look="chickens"]{
 /* helpers: feather scallops, eggshell speckles, a straw rope and a hen */
 --sc:light-dark(#e3cb85,#3f2a1b);--wood:light-dark(#f4e3a6,#2b1b11);--straw:#e3b94a;--comb:#d6402e;
 --feather:radial-gradient(circle at 50% 0,#0000 0 17px,var(--sc) 17px 19px,#0000 19px) 0 0/38px 19px,radial-gradient(circle at 50% 0,#0000 0 17px,var(--sc) 17px 19px,#0000 19px) 19px 9.5px/38px 19px;
@@ -32,22 +32,22 @@
 --button-bg:linear-gradient(#c8402c,#a32a1a);--button-ink:light-dark(#fff6df,#fff6df);--button-border:2px solid light-dark(#6e1a10,#120a05)}
 
 /* Headings get an egg. */
-[data-theme="chickens"] h3::before,[data-theme="chickens"] .shelf h2::before{content:"";display:inline-block;width:.62em;height:.8em;margin-right:.45em;vertical-align:-.08em;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid currentColor;background:var(--egg),#fbf1da;transform:rotate(10deg)}
-[data-theme="chickens"] h1{text-shadow:2px 2px 0 light-dark(#fff6d0,#1a0f08)}
+[data-look="chickens"] h3::before,[data-look="chickens"] .shelf h2::before{content:"";display:inline-block;width:.62em;height:.8em;margin-right:.45em;vertical-align:-.08em;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid currentColor;background:var(--egg),#fbf1da;transform:rotate(10deg)}
+[data-look="chickens"] h1{text-shadow:2px 2px 0 light-dark(#fff6d0,#1a0f08)}
 /* The diagram is the yard: a corn trail between the coops, and a nest for the base. */
-[data-theme="chickens"] .edge{stroke-width:3;stroke-dasharray:.1 10;stroke-linecap:round}
-[data-theme="chickens"] .base rect{rx:22px;stroke-width:3}
-[data-theme="chickens"] .plank{rx:3px}
-[data-theme="chickens"] .book.idle{border:3px dashed var(--book-ink)}
+[data-look="chickens"] .edge{stroke-width:3;stroke-dasharray:.1 10;stroke-linecap:round}
+[data-look="chickens"] .base rect{rx:22px;stroke-width:3}
+[data-look="chickens"] .plank{rx:3px}
+[data-look="chickens"] .book.idle{border:3px dashed var(--book-ink)}
 /* The node is an eggshell frame round a barn-red band with a rope edge, and a hen on it. */
-[data-theme="chickens"] section.node>header{position:relative;padding-right:100px;border-radius:6px 6px 0 0}
-[data-theme="chickens"] section.node>header::after{content:"";position:absolute;right:24px;top:50%;width:58px;height:58px;margin-top:-34px;background:var(--hen) center/contain no-repeat}
-[data-theme="chickens"] .spine{border:2px solid var(--straw)}
+[data-look="chickens"] section.node>header{position:relative;padding-right:100px;border-radius:6px 6px 0 0}
+[data-look="chickens"] section.node>header::after{content:"";position:absolute;right:24px;top:50%;width:58px;height:58px;margin-top:-34px;background:var(--hen) center/contain no-repeat}
+[data-look="chickens"] .spine{border:2px solid var(--straw)}
 /* A margin note is a speech bubble of a hen, with a small egg in its corner. */
-[data-theme="chickens"] .note{border-radius:18px 18px 18px 4px;padding-right:44px}
-[data-theme="chickens"] .note::after{content:"";position:absolute;right:12px;top:9px;width:14px;height:18px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid var(--ink-soft);background:var(--egg),#fbf1da;transform:rotate(12deg)}
+[data-look="chickens"] .note{border-radius:18px 18px 18px 4px;padding-right:44px}
+[data-look="chickens"] .note::after{content:"";position:absolute;right:12px;top:9px;width:14px;height:18px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;border:2px solid var(--ink-soft);background:var(--egg),#fbf1da;transform:rotate(12deg)}
 /* The footer starts with a clutch of eggs: white, brown, blue, speckled. */
-[data-theme="chickens"] footer .wrap::before{content:"";display:block;width:136px;height:24px;margin-bottom:10px;background:radial-gradient(ellipse 9px 11px at 11px 12px,#fbf1da 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 45px 12px,#c99a6a 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 79px 12px,#9fc7d6 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(circle at 105px 10px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(circle at 111px 15px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(ellipse 9px 11px at 113px 12px,#f1e2bf 0 82%,#7a5a30 90% 98%,#0000)}
+[data-look="chickens"] footer .wrap::before{content:"";display:block;width:136px;height:24px;margin-bottom:10px;background:radial-gradient(ellipse 9px 11px at 11px 12px,#fbf1da 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 45px 12px,#c99a6a 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(ellipse 9px 11px at 79px 12px,#9fc7d6 0 82%,#7a5a30 90% 98%,#0000),radial-gradient(circle at 105px 10px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(circle at 111px 15px,#7a5a30 0 1.5px,#0000 2px),radial-gradient(ellipse 9px 11px at 113px 12px,#f1e2bf 0 82%,#7a5a30 90% 98%,#0000)}
 
 /* The book's four summary lines end clear of the straw rope along its bottom. */
-[data-theme="chickens"] .book .sum{line-height:1.2}
+[data-look="chickens"] .book .sum{line-height:1.2}

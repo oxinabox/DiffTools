@@ -30,9 +30,9 @@ class Assemble(unittest.TestCase):
 
     def test_theme_files_come_after_the_structural_css_and_the_page_opens_in_the_stack_s_theme(self):
         page = build.assemble(DATA)
-        self.assertIn('<html lang="en" data-theme="library">', page)
-        self.assertIn('<html lang="en" data-theme="paperink">', build.assemble({**DATA, "theme": "paperink"}))
-        self.assertLess(page.index("section.node{margin"), page.index(':root[data-theme="library"]'))
+        self.assertIn('<html lang="en" data-look="library">', page)
+        self.assertIn('<html lang="en" data-look="paperink">', build.assemble({**DATA, "theme": "paperink"}))
+        self.assertLess(page.index("section.node{margin"), page.index(':root[data-look="library"]'))
         self.assertIn("library", [t["id"] for t in json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))["themes"]])
 
     def test_theme_file_that_ends_the_style_element_or_reaches_the_network_is_refused(self):
