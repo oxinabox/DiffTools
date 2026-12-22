@@ -133,6 +133,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         const other = scheme === "light" ? "dark" : "light";
         await b.ev(`document.documentElement.dataset.theme = ${JSON.stringify(other)}`);
         const forced = await b.ev(probe);
+        // the picker still works under the override: pick another theme and back
+        const via = await b.ev(`(() => { const s = document.getElementById("theme"), id = ${JSON.stringify(theme)}, o = [...s.options].map(x => x.value).find(v => v !== id), pick = v => { s.value = v; s.dispatchEvent(new Event("change")); return document.documentElement.dataset.look; }; return [pick(o), o, pick(id)]; })()`);
+        if (via[0] !== via[1] || via[2] !== theme) fail(where, `with data-theme="${other}" on <html> the picker no longer sets the look (${via.join(", ")})`);
         await b.ev(`delete document.documentElement.dataset.theme`); await b.scheme(other);
         const real = await b.ev(probe);
         await b.scheme(scheme);
