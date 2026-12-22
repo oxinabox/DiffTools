@@ -2,7 +2,7 @@
 
 import re
 
-MIN, MAX = 60, 122  # characters: a box is never narrower than 60, and 122 is 120 plus a little air
+MIN, MAX = 40, 122  # characters: a box is never narrower than 40, and 122 is 120 plus a little air
 # The row's line numbers, sign and + button, in ch of the box's monospace font (check.sh measures them in Chromium).
 GUTTER = 21
 

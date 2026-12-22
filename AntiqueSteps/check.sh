@@ -323,17 +323,18 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sy
     expect(all(r["sameRow"] or not r["beside"] for r in ribbons), f"at {name}px no pair is split across rows and columns: {[r for r in ribbons if r['beside'] and not r['sameRow']]}")
     want = lambda r: (("right", "left") if r["east"] else ("left", "right")) if r["sameRow"] and r["beside"] else ("left", "left")
     expect(all(tuple(r["edges"]) == want(r) for r in ribbons), f"at {name}px each ribbon leaves the edges that face its pair, or the left edges through the gutter: {[(r['edges'], want(r)) for r in ribbons if tuple(r['edges']) != want(r)]}")
-    if name in ("1920", "2400"):
-        expect(any(r["beside"] and r["sameRow"] for r in ribbons), f"at {name}px a ribbon crosses the gap between boxes side by side")
+    if name == "900":
+        expect(any(not r["sameRow"] for r in ribbons) and not any(r["beside"] for r in ribbons), "at 900px moved pairs are in different rows, and their ribbons go through the gutter")
     else:
-        expect(any(not r["sameRow"] for r in ribbons) and not any(r["beside"] for r in ribbons), f"at {name}px moved pairs are in different rows, and their ribbons go through the gutter")
-# The layout fixture: tiny files share rows (two at 1366, not at 900); the 200- and 600-character lines scroll in their own boxes,
+        expect(all(r["beside"] and r["sameRow"] for r in ribbons), f"at {name}px every moved pair sits side by side, its ribbon across the gap: {[r for r in ribbons if not (r['beside'] and r['sameRow'])]}")
+# The layout fixture: tiny files share rows (not at 900; two at 1366, three at 1920); the 200- and 600-character lines scroll in their own boxes,
 # which never prefer more than 122ch + gutters; the tiny boxes never scroll; the page never scrolls sideways.
 for w in (900, 1366, 1920):
     T = json.loads(html.unescape(re.search(r'<pre id="tiny">(.*?)</pre>', open(f"{sys.argv[9]}/tiny-{w}.html").read()).group(1)))
     box = {b["path"]: b for b in T["boxes"] if b["diffset"] == "T1-all"}
     expect(len(box) == 14 and T["docScroll"] <= T["vw"], f"at {w}px the fixture's 14 boxes are in the page, which does not scroll sideways: {len(box)} {T['docScroll']} > {T['vw']}")
-    expect(box["tiny/wide.py"]["scrolls"] and box["tiny/oneline.txt"]["scrolls"] and box["tiny/oneline.txt"]["longest"] == 600, f"at {w}px the long lines scroll in their own boxes")
+    wd = box["tiny/wide.py"]  # alone in its row at 1920px it grows wide enough to show its 200-character line whole, else it scrolls
+    expect(wd["scrolls"] == (wd["width"] < (wd["longest"] + layout.GUTTER) * wd["ch"]) and box["tiny/oneline.txt"]["scrolls"] and box["tiny/oneline.txt"]["longest"] == 600, f"at {w}px the long lines scroll in their own boxes unless the box is wide enough")
     expect(not [p for p, b in box.items() if p.startswith("tiny/t") and b["scrolls"]], f"at {w}px the tiny files do not scroll")
     expect(all(b["w"] <= layout.MAX + layout.GUTTER and abs(b["basis"] - b["w"] * b["ch"]) < 1 for b in box.values()), f"at {w}px no box prefers more than 122ch + gutters")
     expect(box["tiny/t01.py"]["w"] == layout.MIN + layout.GUTTER and box["tiny/wide.py"]["w"] == layout.MAX + layout.GUTTER, "a tiny file prefers the minimum width, the file with a 200-character line the maximum")
