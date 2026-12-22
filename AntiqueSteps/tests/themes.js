@@ -5,6 +5,7 @@
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
 //  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
+//  - nothing is drawn just right of a step nothing builds on (a stub leading nowhere);
 //  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion, and the chosen book and its ::before/::after declare none (a finished animation would not show).
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
@@ -160,6 +161,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           fail(where, `the move ribbon runs from rgb(${f.ribbon[0].slice(0, 3)}) to rgb(${f.ribbon[1].slice(0, 3)}), not from red to green`);
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
+        // nothing may stick out of the right side of a step nothing builds on (a twig stub, a rail): the strip just right of such a book looks like the strip above it
+        await b.ev(`document.activeElement.blur()`); await tall(1366); await sleep(300);
+        const leaves = await b.ev(`(() => { const par = new Set(JSON.parse(document.getElementById("data").textContent).nodes.flatMap(n => n.parents || [])); return [...document.querySelectorAll(".book")].filter(e => !par.has(e.id.slice(5))).map(e => { const r = e.getBoundingClientRect(); return [r.right + 3 + scrollX, r.top + r.height / 2 + scrollY]; }); })()`);
+        const strip = `(async (b64, pts) => { const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode(); const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height; const g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0);
+          return pts.map(([x, y]) => { const a = g.getImageData(x, y - 3, 12, 6).data, c = g.getImageData(x, y - 40, 12, 6).data; let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - c[i]); return d / a.length; }); })`;
+        const diff = await b.ev(`${strip}(${JSON.stringify((await png()).toString("base64"))}, ${JSON.stringify(leaves)})`);
+        if (diff.some(d => d > 25)) fail(where, `something is drawn right of a step that nothing builds on (a stub leading nowhere?): strip difference ${Math.max(...diff).toFixed(0)}`);
         if (shots) for (const w of [900, 1366]) {
           await b.ev(`document.getElementById("book-${nodes[0]}").click(); document.activeElement.blur()`); await sleep(700);   // the first node's diff (it has a note and a move), nothing left focused
           await size(w); await sleep(300); await tall(w);
