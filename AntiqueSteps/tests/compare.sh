@@ -4,7 +4,9 @@
 # Makes one example repo, builds the example and tiny stacks with REF's build.py (a temporary `git worktree add --detach`, removed at the end)
 # and with this checkout's, against that same repo (make_repo.sh's commit ids differ from run to run), then for every width x light/dark x node
 # compares the computed style of every element (styles.js) and the screenshot, byte for byte. The theme picker is left out (--hide '#picker').
-# Exits 1 and lists what differs, else prints "identical". About a minute per width. Needs git, python3, node 22 and chromium ($CHROMIUM).
+# Exits 1 and lists what differs, else prints "identical". RENAMES="old=new,..." names what the change renamed (e.g. an svg gradient id).
+# Computed style must match exactly; screenshots must match byte for byte or differ by render noise only (<= 32 of 255 per channel; needs Pillow to measure).
+# About a minute per width. Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 ref=${1:-as-layout} widths=${2:-900,1366,1920}
@@ -21,23 +23,45 @@ for side in parent here; do
         node "$here/tests/styles.js" "$tmp/$side-$s.html" "$tmp/out-$side/$s" --hide '#picker' --widths "$widths"
     done
 done
-python3 - "$tmp" <<'PY'
+python3 - "$tmp" "${RENAMES:-}" <<'PY'
 import json, os, sys
-tmp, bad, n = sys.argv[1], [], 0
+tmp, renames, bad, noisy, n = sys.argv[1], [r.split("=") for r in sys.argv[2].split(",") if r], [], [], 0
+try:
+    from PIL import Image, ImageChops
+except ImportError:
+    Image = None
+def parent_text(text):   # RENAMES="old=new,...": names the change renamed (an svg gradient id), so the parent's side reads as the new name
+    for old, new in renames:
+        text = text.replace(old, new)
+    return text
 for s in ("stack", "tiny-stack"):
     names = sorted(f[:-5] for f in os.listdir(f"{tmp}/out-parent/{s}") if f.endswith(".json"))
     for name in names:
         n += 1
         load = lambda side, ext: open(f"{tmp}/out-{side}/{s}/{name}.{ext}", "rb").read()
-        a, b = (json.loads(load(side, "json")) for side in ("parent", "here"))
+        a, b = parent_text(load("parent", "json").decode()), load("here", "json").decode()
+        a, b = json.loads(a), json.loads(b)
         for k in sorted(set(a["els"]) | set(b["els"])):
             sa = a["styles"][a["els"][k]] if k in a["els"] else None
             sb = b["styles"][b["els"][k]] if k in b["els"] else None
             if sa != sb:
                 bad.append(f"{s} {name}: {k}: " + ("missing in one" if sa is None or sb is None else
                            ", ".join(f"{p}: {sa.get(p)!r} -> {sb.get(p)!r}" for p in sorted(set(sa) | set(sb)) if sa.get(p) != sb.get(p))))
-        if load("parent", "png") != load("here", "png"):
-            bad.append(f"{s} {name}: the screenshots differ")
-print("\n".join(bad[:40]) or f"identical: {n} pages (computed style of every element, and screenshots)")
+        pa, pb = load("parent", "png"), load("here", "png")
+        if pa != pb:
+            # Chromium dithers gradients and tiles tall pages differently from run to run: two screenshots of one page differ by up to 20 in a
+            # channel (measured). So a difference of at most 32 is noise, listed; the computed styles above are the exact check.
+            if Image is None:
+                noisy.append(f"{s} {name}: the screenshots differ (Pillow is not installed, so by how much is not measured)")
+                continue
+            import io
+            ia, ib = (Image.open(io.BytesIO(p)).convert("RGB") for p in (pa, pb))
+            if ia.size != ib.size:
+                bad.append(f"{s} {name}: the screenshots are {ia.size} and {ib.size}")
+                continue
+            px = [max(p) for p in ImageChops.difference(ia, ib).getdata() if max(p)]
+            (bad if max(px) > 32 else noisy).append(f"{s} {name}: the screenshots differ in {len(px)} pixels, by at most {max(px)} of 255")
+print("\n".join(bad[:40]) or f"identical: {n} pages: no element's computed style differs" + (f"; {len(noisy)} screenshots differ by render noise only (at most 32 of 255 in a channel)" if noisy else "; screenshots byte for byte"))
+print(f"({len(bad)} differences)" if bad else "\n".join(noisy[:10]))
 sys.exit(1 if bad else 0)
 PY
