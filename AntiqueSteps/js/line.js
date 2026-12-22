@@ -30,3 +30,13 @@ const code=(t,runs,marks=[])=>{let seg=[],at=0;
  if(at!==t.length)seg=[[0,t.length,'.']];
  const paint=(a,b)=>seg.filter(([s,e])=>e>a&&s<b).map(([s,e,c])=>{const x=esc(t.slice(Math.max(s,a),Math.min(e,b)));return c==='.'?x:`<span class="t-${c}">${x}</span>`}).join('');
  let html='';at=0;for(const [a,b] of marks){html+=paint(at,a)+`<span class="w">${paint(a,b)}</span>`;at=b}return html+paint(at,t.length)};
+// Comment anchors. A row is named by its diff's tip (a node's, or a commit's), file, side (old or new), line number and line text, never by an
+// element id, which shifts when a file is added ahead of it. JSON keeps the parts apart whatever characters they hold.
+const anchorKey=({tip,path,side,line,text})=>JSON.stringify([tip,path,side,line,text]);
+// The row (of {path, side, line, text}) a comment belongs on after the diff changed, or null when it is outdated: the same file and side,
+// the same text, on the nearest line (the line itself when it is still there; the earlier of two equally near).
+// shortcut: a common line such as "}" moved far may land on another "}"; upgrade by also matching the lines around it.
+const place=(c,rows)=>rows.filter(r=>r.path===c.path&&r.side===c.side&&r.text===c.text)
+ .sort((p,q)=>Math.abs(p.line-c.line)-Math.abs(q.line-c.line)||p.line-q.line)[0]??null;
+// Drafts not yet in the shared rows: a Submit that wrote its rows and marker but could not delete a draft leaves it in both places.
+const unsent=(drafts,subs)=>{const done=new Set(subs.map(s=>s.id));return drafts.filter(d=>!done.has(d.id))};
