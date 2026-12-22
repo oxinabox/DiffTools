@@ -4,6 +4,8 @@ import re
 import unittest
 from pathlib import Path
 
+import modules
+
 CSS = Path(__file__).parent.parent / "css"
 THEMES = sorted((CSS / "themes").glob("*.css"))
 HEX = r"#[0-9a-fA-F]{6}"
@@ -102,7 +104,7 @@ class Contract(unittest.TestCase):
         for path in THEMES:
             text = path.read_text()
             self.assertLessEqual(len(text.encode()), 10 * 1024, f"{path.name} is over 10 KB")
-            self.assertNotRegex(text, r"(?i)url\(\s*(?![\"']?(?:data:|#))|image-set\(|\bsrc\(|\bimage\(|cross-fade\(|\\\\|@import|https?://|</style", path.name)
+            self.assertNotRegex(text, modules.REFUSED, path.name)   # the build's own pattern, so the two cannot drift
             self.check_scoped(path, blocks(text))
 
     def check_scoped(self, path, rules):
