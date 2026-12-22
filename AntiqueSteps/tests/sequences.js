@@ -35,7 +35,7 @@ const ACTIONS = {
   "edit back": m => m.touched && m.before && m.bodies.includes(m.touched) && { js: edit(m.touched, m.before), to: { bodies: m.bodies.map(b => b === m.touched ? m.before : b), touched: m.before, before: m.touched } },
   delete: m => m.bodies.includes("other") && { js: del("other"), to: { ...m, bodies: m.bodies.filter(b => b !== "other") } },
   "delete the last touched": m => m.touched && m.bodies.includes(m.touched) && { js: del(m.touched), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
-  // another tab, on the draft last touched here (only once its write is in the db: `go` says whether it was)
+  // another tab, on the draft last touched here (only once its write is in the db: the answer of its `js` says whether it was; a run where it was not fails, below)
   "other tab rewords it": (m, k) => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.put(e[0], { ...e[1], body: "X${k}" })`), to: { bodies: m.bodies.map(b => b === m.touched ? "X" + k : b), touched: "X" + k, before: m.touched } },
   "other tab deletes it": m => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.remove(e[0])`), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
   cancel: m => ({ js: `(c => { c?.click(); return false; })(document.querySelector(".composer .cancel"))`, to: m }),   // while a save runs the page must not drop the edit
@@ -76,7 +76,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             if (r.en && !frozen) { frozen = [...model.bodies]; shown = r.shown; }
           };
           await Promise.all([
-            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ACTIONS[name](model, i + 1); if (a && await ev(a.js)) model = a.to; } })(),
+            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ACTIONS[name](model, i + 1), took = a && await ev(a.js); if (took) model = a.to; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); } })(),
             (async () => { await sleep(T); await attempt(); })(),
           ]);
           await quiet();
