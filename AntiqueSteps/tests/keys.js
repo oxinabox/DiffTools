@@ -1,6 +1,6 @@
 // Keyboard-only use of the diagram, with real (trusted) key events through Chromium's DevTools protocol, since a scripted
 // KeyboardEvent does not make a button click. Usage: node keys.js PAGE.html. Exits 1, saying why, if a step differs.
-// Tab reaches the books with a branch, in order, and none of the pending ones; Space and Enter select; the selected book keeps focus.
+// Tab reaches the theme picker, then the books with a branch, in order, and none of the pending ones; Space and Enter select; the selected book keeps focus.
 const { spawn } = require("child_process"), assert = require("node:assert/strict"), fs = require("fs"), os = require("os"), path = require("path");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keys-"));
 const chrome = spawn(process.env.CHROMIUM || "chromium", ["--headless", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true });
@@ -35,7 +35,8 @@ async function run(url) {
   const tab = () => key("Tab", "Tab", 9), space = () => key(" ", "Space", 32, " "), enter = () => key("Enter", "Enter", 13, "\r");
   const at = (s, focus, node) => assert.deepEqual(s, { focus: "book-" + focus, pressed: ["book-" + node], sections: ["node-" + node] });
 
-  at(await tab(), "A1", "A1");              // the first Tab lands on the first book, which is the selected one
+  assert.equal((await tab()).focus, "theme", "the first Tab lands on the theme picker, in the header");
+  at(await tab(), "A1", "A1");              // the next lands on the first book, which is the selected one
   at(await tab(), "A2", "A1");              // Tab alone selects nothing
   at(await space(), "A2", "A2");            // Space selects, and the book keeps focus
   at(await tab(), "B1", "A2");

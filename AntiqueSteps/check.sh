@@ -206,7 +206,8 @@ dom, hot = open(sys.argv[1]).read(), json.loads(html.unescape(re.search(r'<pre i
 def expect(got, want, what):
     if got != want:
         sys.exit(f"AntiqueSteps check failed: {what}: {got} != {want}")
-state = lambda node, snap_open, dom_open: {"snap": {"sel": node, "open": snap_open}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open}
+state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
+                                                            "attr": theme, "picked": theme}
 expect(re.findall(r'<section [^>]*id="(node-[\w-]+)"', dom), ["node-B1"], "--node B1 builds only B1 into the page")
 expect(re.findall(r'id="(book-[\w-]+)"[^>]*aria-pressed="true"', dom), ["book-B1"], "--node B1 presses only B1's book")
 b1, a1 = hot["b1"], hot["a1"]
