@@ -1,7 +1,7 @@
-// Moved-code ribbons, drawn over each visible diff that has moves: a band from the moved-from rows (red) to the moved-to rows
+// Moved-code ribbons, drawn behind the file boxes of each visible diff that has moves: a band from the moved-from rows (red) to the moved-to rows
 // (green), with an arrow along it. Boxes side by side in one row: across the gap between their facing edges. Any other pair
 // (stacked, or in different rows): out through the left gutter, from each box's left edge.
-// shortcut: a pair in one row with a box between them, or in different rows and columns, is drawn across the boxes in between; upgrade by routing through the row gaps.
+// shortcut: a pair in one row with a box between them, or in different rows and columns, passes behind the boxes in between, so the ribbon shows only in the gaps and gutter there; upgrade by routing through the row gaps.
 const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(id);if(!el.offsetParent)continue;
  const svg=el.querySelector('svg'),box=el.getBoundingClientRect(),hh=el.scrollHeight;
  svg.setAttribute('height',hh);svg.setAttribute('viewBox',`0 0 ${box.width} ${hh}`);
