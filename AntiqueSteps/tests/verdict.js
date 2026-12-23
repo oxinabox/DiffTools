@@ -150,6 +150,49 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await fresh(); await ready();
     same("all books start neutral although the stack names a tone and a state for each", await b.ev(`[...document.querySelectorAll("#diagram button.book")].map(x => [...x.classList].sort().join(" "))`), ["book idle sel", "book idle", "book idle", "book idle"]);
 
+    // ---- quick clicks while a write is out: the last click wins, and the page shows what was asked for
+    const st = async () => JSON.stringify([Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]), (await b.ev(panel)).pressed, (await b.ev(panel)).blocking]);
+    const slowed = async (first, ...rest) => {
+      await fresh(); await ready(); await press(first); await upto(`document.querySelector('.vbtns button[data-v="${first}"]').getAttribute("aria-pressed") === "true"`, first + " pressed"); await sleep(200);
+      await b.ev(`__db.slow("^data/", 150)`); for (const f of rest) { await f(); await sleep(30); } await sleep(1100); return st();
+    };
+    const tick = () => b.ev(`document.getElementById("vblock").click()`), clear = () => b.ev(`document.getElementById("vclear").click()`);
+    same("approve, then Changes, then Approve again within the write: Approve, not Changes", await slowed("approve", () => press("changes"), () => press("approve")), q([[["approve", false]], ["approve"], false]));
+    same("changes, then Approve, then Changes again: Changes, not a false approval", await slowed("changes", () => press("approve"), () => press("changes")), q([[["changes", false]], ["changes"], false]));
+    same("comment, then Changes, then the Blocking box: Changes and blocking", await slowed("comment", () => press("changes"), tick), q([[["changes", true]], ["changes"], true]));
+    same("approve, then Changes, then Comment, then Discard: no draft is left", await slowed("approve", () => press("changes"), () => press("comment"), clear), q([[], [], false]));
+    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^data/", 150)`); await b.ev(`document.querySelector('.vbtns [data-v=approve]').focus()`);
+    await key(b, "ArrowRight", "ArrowRight", 39); await sleep(30); await key(b, "ArrowLeft", "ArrowLeft", 37); await sleep(1100);
+    same("the arrow Right, then Left within the write: Approve, with the focus on it", [await st(), await b.ev(`document.activeElement.dataset.v`)], [q([[["approve", false]], ["approve"], false]), "approve"]);
+    await fresh(); await ready(); await b.ev(`__db.slow("^data/", 300)`); await press("changes");
+    same("a click shows at once what it asked for (the write is still out)", [(await b.ev(panel)).pressed, await b.ev(`document.getElementById("seal-A1").hidden`), Object.keys(await docs(DR)).length], [["changes"], false, 0]);
+    await sleep(900);
+
+    // ---- Submit does not delete a verdict draft another tab wrote meanwhile
+    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^review/", 300)`); await b.ev(`document.getElementById("submit").click()`); await sleep(100);
+    await b.ev(`__db.put(${q(DR + "v-A1")}, { kind: "verdict", node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: Date.now() + 5 })`); await sleep(1500);
+    same("another tab's newer draft of the node survives this tab's Submit, and is the one shown", [Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]), (await b.ev(panel)).pressed, (await b.ev(panel)).state, Object.keys(await docs("review/")).length],
+      [[["changes", true]], ["changes"], "Draft, not submitted.", 2]);
+    same("and what this tab sent is in the batch", Object.values(await docs("review/")).filter(d => d.node).map(d => [d.verdict, d.blocking]), [["approve", false]]);
+
+    // ...and when the snapshot of this tab's own last write is late, the older version it still lists is this tab's, not another's
+    await fresh({ snapshotLag: 500 }); await ready(); await press("approve"); await sleep(900); await press("changes"); await sleep(100); await b.ev(`document.getElementById("submit").click()`); await sleep(150);
+    same("Submit before the snapshot of the last click: the older version does not come back as a draft", [(await b.ev(panel)).pressed.includes("approve"), /^Draft/.test((await b.ev(panel)).state), await b.ev(`document.getElementById("count").textContent`)], [false, false, "No drafts, nothing to submit"]);
+    await sleep(900);
+    same("and its draft is deleted, and what was sent shows", [Object.keys(await docs(DR)), (await b.ev(panel)).pressed], [[], ["changes"]]);
+
+    // ---- submitted verdicts that are still being read are not 'no verdict'
+    const seedV = { "review/bx": { status: "submitted", count: 0, verdicts: 1, at: 6, author: "u2" }, "review/bx/verdicts/A1": { node: "A1", verdict: "changes", blocking: true, tips: { A1: tipOf("A1") }, author: "u2", at: 5, batch: "bx", sent: 6 } };
+    for (const [pattern, what] of [["verdicts$", "the verdicts"], ["^review$", "the list of batches"]]) {
+      await fresh({ seed: seedV, readDelay: { pattern, ms: 2500 } }); await upto(`document.documentElement.dataset.db === "ok" && document.getElementById("verdict")`, "the panel");
+      await sleep(400); same(`while ${what} are not read: it says it is loading, not 'no verdict', and the book is not sealed`, [/Loading submitted verdicts/.test((await b.ev(panel)).state), /No verdict yet/.test((await b.ev(panel)).state), (await b.ev(book("A1"))).seal], [true, false, null]);
+      await upto(`/Submitted by u2/.test(document.getElementById("vstate").textContent)`, "the verdict, once read", 5000);
+      same(`and once ${what} are read: the verdict shows`, [(await b.ev(panel)).pressed, (await b.ev(book("A1"))).seal, /Loading/.test((await b.ev(panel)).state)], [["changes"], "Changes blocking", false]);
+    }
+    await fresh({ seed: seedV, hangRead: "verdicts$" }); await upto(`document.documentElement.dataset.db === "ok" && document.getElementById("verdict")`, "the panel");
+    await upto(`!document.getElementById("older").hidden`, "the 10 s limit of the verdicts read", 12000);
+    same("a verdicts read that never answers: after 10 s the panel says that rows could not be loaded, so 'no verdict' is not claimed alone", (await b.ev(panel)).state, "No verdict yet. Some submitted rows could not be loaded, so this may not be the newest verdict.");
+
     // ---- no db, a failing user capability, reads that never answer
     await fresh({ noDb: true }); await upto(`document.documentElement.dataset.db === "none"`, "no db");
     same("no db capability: the buttons are off, with the note", [(await b.ev(panel)).off, /database capability/.test((await b.ev(panel)).state), await b.ev(`__db.log.length`)], [true, true, 0]);
