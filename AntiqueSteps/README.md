@@ -58,7 +58,7 @@ The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side stri
 
 ## Light, dark or the system's choice
 
-Beside the theme picker is a three-way toggle: System (the default) is whatever the page had when it loaded: the OS preference, or the colour scheme its host forced. Light and Dark force that colour scheme in every theme. The choice is kept like the theme and the chosen branch; it changes only the colours, never the theme.
+Beside the theme picker is a three-way toggle: System (the default) is whatever the page had when you last left System (at first, when it loaded): the OS preference, or the colour scheme its host forced. Light and Dark force that colour scheme in every theme. The choice is kept like the theme and the chosen branch; it changes only the colours, never the theme.
 
 ![Library theme, System, Light and Dark pressed in turn, on a dark OS](docs/scheme-library.png)
 

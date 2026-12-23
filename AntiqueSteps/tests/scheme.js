@@ -18,7 +18,7 @@ fs.writeFileSync(forcedPage, html.replace('<html lang="en"', '<html data-theme="
 process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const state = `(() => ({ attr: document.documentElement.getAttribute("data-theme"), look: document.documentElement.dataset.look, cs: getComputedStyle(document.documentElement).colorScheme,
-  pressed: [...document.querySelectorAll("#scheme button")].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.scheme),
+  pressed: [...document.querySelectorAll("#scheme button")].filter(b => b.getAttribute("aria-pressed") === "true").map(b => b.dataset.scheme), tabs: [...document.querySelectorAll("#scheme button")].map(b => b.tabIndex),
   buttons: [...document.querySelectorAll("#scheme button")].map(b => b.dataset.scheme + ":" + b.textContent.trim()),
   group: document.getElementById("scheme")?.getAttribute("role") + "|" + document.getElementById("scheme")?.getAttribute("aria-label") }))()`;
 // the colours a theme paints in the scheme in force
@@ -42,7 +42,8 @@ const CS = { system: "light dark", light: "light", dark: "dark" };
     same("by default System is pressed, the page has no data-theme and follows the OS", [s.pressed, s.attr, s.cs], [["system"], null, "light dark"]);
     for (const [click1, attr, pressed] of [["light", "light", ["light"]], ["dark", "dark", ["dark"]], ["system", null, ["system"]], ["dark", "dark", ["dark"]], ["light", "light", ["light"]]]) {
       await click(b, click1); s = await b.ev(state);
-      same(`clicking ${click1}: data-theme, pressed, computed color-scheme`, [s.attr, s.pressed, s.cs], [attr, pressed, CS[click1]]);
+      same(`clicking ${click1}: data-theme, pressed, computed color-scheme, the one Tab stop on the pressed button`, [s.attr, s.pressed, s.cs, s.tabs], [attr, pressed, CS[click1], ["system", "light", "dark"].map(x => x === click1 ? 0 : -1)]);
+      if (click1 !== "system") same(`${click1} pressed: the check mark has empty alt text, so the button's name stays "${click1}"`, /^"\u2713 ?" \/ ""$/.test(await b.ev(`getComputedStyle(document.getElementById("scheme-${click1}"), "::before").content`)), true);
     }
     await click(b, "system");
     // a host forcing data-theme=dark before load: System returns to it, Light overrides it, Dark keeps it
@@ -57,6 +58,17 @@ const CS = { system: "light dark", light: "light", dark: "dark" };
     await b.open(page, 1366);
     await b.ev(`document.documentElement.setAttribute("data-theme", "dark"); document.querySelector("#diagram button.book:not(.sel)").click()`);
     same("a host's later data-theme survives the reader's other actions", await b.ev(`document.documentElement.getAttribute("data-theme")`), "dark");
+    // System is what the page had when the reader left System: a host that set dark after load, then Light, then System: dark again
+    const host = v => b.ev(`document.documentElement.setAttribute("data-theme", ${JSON.stringify(v)})`), attr = () => b.ev(`document.documentElement.getAttribute("data-theme")`);
+    await b.open(page, 1366); await host("dark"); await click(b, "light"); await click(b, "system");
+    same("a host sets dark after load, the reader presses Light, then System: back to the host's dark", await attr(), "dark");
+    // a host that flips data-theme while Light is pressed: the page is no longer light, so pressing Light again brings it back
+    await b.open(page, 1366); await click(b, "light"); await host("dark");
+    await click(b, "light"); same("a host flips data-theme while Light is pressed: pressing Light again re-applies it", await attr(), "light");
+    // the arrow keys are the toggle's (the page must not scroll), but not with a modifier (that is the browser's)
+    await b.open(page, 1366, 300); await b.ev(`document.addEventListener("keydown", e => (window.__dp ??= []).push(e.defaultPrevented)); document.getElementById("scheme-system").focus()`);
+    for (const k of ["Down", "Right", "Up", "Left"]) await keys[k](b);
+    same("the four arrow keys on the toggle are handled (defaultPrevented) and the page does not scroll", await b.ev(`[window.__dp.slice(-4), scrollY, document.documentElement.scrollHeight > innerHeight]`), [[true, true, true, true], 0, true]);
 
     // --- rendering, every theme ---
     await b.open(page, 1366);
