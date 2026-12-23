@@ -17,7 +17,7 @@ const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
  return [...m.values()]};
 const gone=d=>sentIds.has(d.id)&&(!d.kind||sentIds.get(d.id).has(d.at));
 const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d));
-// A verdict is not sent until the submitted ones have been read: without their times it could be ordered below one of them.
+// A verdict is not sent until the submitted ones have all been read: without them it could be ordered below one, or be a leftover draft that was already sent.
 const waitsForVerdicts=ds=>S.vread!=='ok'&&ds.some(d=>d.kind);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
 // An acknowledgement ends when a snapshot has the write, or after ACK_MS: a snapshot may have come before the answer (so no later one need follow), and then
@@ -88,19 +88,19 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
   if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
   else await track(DB.putDraft(id,row),id,{...row,id});
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
-// Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs; if the
-// marker did land and only its answer was lost, the batch is submitted and the retry writes nothing.
+// Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id and time, so what it writes again is the same docs with the same data.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds))return;
- const key=JSON.stringify(ds.map(d=>[d.id,d.body,d.at,d.verdict,d.blocking])),retry=attempt?.key===key;if(!retry)attempt={key,id:rid(),at:Date.now()};
+ const key=JSON.stringify(ds.map(d=>[d.id,d.body,d.at,d.verdict,d.blocking]));if(attempt?.key!==key)attempt={key,id:rid(),at:Date.now()};
+ // The newest submitted time wins (verdict.js), so a batch with a verdict goes above every other batch's verdict seen, whatever that device's clock says. If that moves a
+ // failed try's time, it is a new batch: that try's marker may have landed, and a submitted batch is never rewritten.
+ const top=S.vsubs.reduce((t,r)=>r.batch===attempt.id?t:Math.max(t,r.sent+1),attempt.at);
+ if(top>attempt.at&&ds.some(d=>d.kind))attempt={key,id:rid(),at:top};
  if(ds.some(d=>d.id===newId))newId=null;   // the composer may still hold this draft's id (a lost save answer): what is saved while this Submit runs is a new draft
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
- try{const there=retry&&await DB.landed(attempt.id);
-  // The newest submitted time wins (verdict.js), so this batch goes above every other batch's verdict seen, whatever that device's clock says. A retry keeps its time unless a newer one has been seen since.
-  if(!there)attempt.at=S.vsubs.reduce((t,r)=>r.batch===attempt.id?t:Math.max(t,r.sent+1),attempt.at);
-  await DB.submit(planSubmit(ds,DB.author,attempt.id,attempt.at),there);ds.forEach(d=>{sentIds.set(d.id,new Set([...sentIds.get(d.id)??[],...written.get(d.id)??[],d.at]));delete ack[d.id]});set({drafts:merge(rawD,false)});attempt=null;clearTimeout(slow);set({err:S.err.startsWith('Still waiting')?'':S.err})}
- catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
+ try{await DB.submit(planSubmit(ds,DB.author,attempt.id,attempt.at));ds.forEach(d=>{sentIds.set(d.id,new Set([...sentIds.get(d.id)??[],...written.get(d.id)??[],d.at]));delete ack[d.id]});set({drafts:merge(rawD,false)});attempt=null;clearTimeout(slow);set({err:S.err.startsWith('Still waiting')?'':S.err})}
+ catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, nothing is applied twice.`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
  // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
  // A verdict draft another tab wrote (a version this tab neither sent nor wrote over) is not ours to delete. shortcut: only the last snapshot says so, a write it has not shown yet is deleted; the db has no delete-if.

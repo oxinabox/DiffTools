@@ -253,23 +253,32 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
       same(`after ${what} it is not a draft again`, [await now1(), await b.ev(`document.getElementById("vclear").hidden`), await b.ev(warn)], [[["approve"], "Submitted by you", "No drafts, nothing to submit"], true, false]);
     }
 
-    // ---- a first Submit whose marker landed and only its answer was lost: the retry writes no row or marker again, though a newer verdict has been seen since
+    // ---- a first Submit whose marker landed and only its answer was lost, then a newer verdict seen before this batch's own marker: the retry is a new batch above it, the first left as it was
     const shared = () => b.ev(`__db.log.filter(x => x.path.startsWith("review/")).map(x => [x.path, x.data.sent ?? x.data.at])`);
+    const kinds = l => l.map(([p]) => p.split("/")[2] ?? "marker"), batches = l => new Set(l.map(([p]) => p.split("/")[1]));
     await fresh({ snapshotLag: 900 }); await ready(); await press("approve"); await sleep(1100);
     await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
     await sleep(600); await b.ev(`__db.failAfter(2)`); await submit(); await sleep(450);
     const first = (await shared());
     same("the newer verdict is read, the own batch not yet: Submit can be pressed again", [first.length, (await submitting())[0]], [2, false]);
     await submit(); await sleep(1500);
-    same("the retry leaves the submitted batch as it was, and finishes: the draft is gone", [await shared(), Object.keys(await docs(DR)), (await submitting())[1], await b.ev(`document.getElementById("err").textContent`)], [first, [], "No drafts, nothing to submit", ""]);
+    const second = (await shared()).slice(first.length);
+    same("the retry writes a new batch with a time above the newer verdict's, and finishes: the draft is gone", [kinds(second), batches([...first, ...second]).size, second[0]?.[1] > first[0][1] + 50000, Object.keys(await docs(DR)), (await submitting())[1], await b.ev(`document.getElementById("err").textContent`)],
+      [["verdicts", "marker"], 2, true, [], "No drafts, nothing to submit", ""]);
 
-    // ...and when the marker did not land and a newer verdict has been seen, every row and the marker get the same new time, the marker last
+    // ...and the same when the marker did not land (the page cannot tell): a new batch, its rows and marker with one time, the marker last
     await fresh(); await ready(); await press("approve"); await sleep(300); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("comment"); await sleep(300);
     await b.ev(`__db.failWrite(3)`); await submit(); await sleep(300);
     await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
     await sleep(300); const was = (await shared()).length; await submit(); await sleep(400);
     const again = (await shared()).slice(was);
-    same("rows, then the marker, all with one new time above the newer verdict's", [again.map(([p]) => p.split("/")[2] ?? "marker"), new Set(again.map(x => x[1])).size, again[0]?.[1] > Date.now() + 50000], [["verdicts", "verdicts", "marker"], 1, true]);
+    same("a new batch: rows, then the marker, all with one time above the newer verdict's", [kinds(again), batches((await shared())).size, new Set(again.map(x => x[1])).size, again[0]?.[1] > Date.now() + 50000], [["verdicts", "verdicts", "marker"], 2, 1, true]);
+
+    // ...but comments alone have no verdict to order: their retry keeps the batch, so they are not in two
+    await fresh(); await ready(); await fx.comment(b, "a", 1, "Only a comment."); await b.ev(`__db.failWrite(2)`); await submit(); await sleep(300);
+    await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
+    await sleep(300); await submit(); await sleep(400);
+    same("comments alone: the retry after a newer verdict is the same batch", [kinds(await shared()), batches(await shared()).size], [["comments", "comments", "marker"], 1]);
 
     // ---- a failed write's error stays until the same node succeeds
     await fresh(); await ready(); await b.ev(`__db.slow("^data/", 150); __db.failWrite(1)`); await press("approve"); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("changes"); await sleep(700);
