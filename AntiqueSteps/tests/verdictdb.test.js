@@ -4,7 +4,7 @@ const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./load.js"), { makeStub } = require("./dbstub.js");
 const { openDb, planSubmit, mkVerdict, BATCHES } = load(["openDb", "planSubmit", "mkVerdict", "BATCHES"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
 const tick = () => new Promise(r => setTimeout(r, 5)), wait = async (f, n = 200) => { for (let i = 0; i < n && !f(); i++) await new Promise(r => setTimeout(r, 10)); };
-const P = "data/users/u1/drafts/";
+const P = "data/users/u1/lists/drafts/";
 
 const vdraft = (node, verdict = "changes", extra = {}) => ({ ...mkVerdict({ node, verdict, blocking: false, tips: { [node]: "tip-" + node }, author: "u1", at: 100, ...extra }), id: "v-" + node });
 const cdraft = n => ({ id: "d" + n, node: "A1", commit: null, tip: "tip1", path: "a.py", side: "new", line: n, text: "line " + n, key: "k" + n, body: "comment " + n, author: "u1", at: 100 + n });
@@ -13,7 +13,7 @@ const row = (batch, node, extra = {}) => [`review/${batch}/verdicts/${node}`, { 
 const marker = (batch, at) => [`review/${batch}`, { status: "submitted", count: 0, verdicts: 1, at }];
 const many = n => { const seed = {}; for (let i = 1; i <= n; i++) { const [rp, r] = row("b" + i, "N" + i, { sent: i }); seed[rp] = r; const [mp, m] = marker("b" + i, i); seed[mp] = m; } return Object.fromEntries(Object.entries(seed)); };
 
-test("a verdict draft is private: under data/users/<id>/drafts, never under review/ (also with no user capability: the shared drafts/ path, still not review/)", async () => {
+test("a verdict draft is private: under data/users/<id>/lists/drafts, never under review/ (also with no user capability: the shared drafts/ path, still not review/)", async () => {
   const { h, s } = await opened();
   await h.putDraft("v-A1", vdraft("A1"));
   assert.deepEqual(Object.keys(s.docs("")), [P + "v-A1"]);
