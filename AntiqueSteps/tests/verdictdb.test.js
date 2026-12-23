@@ -23,6 +23,15 @@ test("a verdict draft is private: under data/users/<id>/drafts, never under revi
   assert.equal(Object.keys(s.docs("review")).length + Object.keys(anon.s.docs("review")).length, 0);
 });
 
+test("landed() takes a batch's marker only from a snapshot that is not the cache, and fails when none comes; submit() of a landed plan writes nothing", async () => {
+  const [p, m] = marker("b1", 7), { h, s } = await opened({ seed: { [p]: m }, cacheFirst: true });
+  assert.deepEqual([await h.landed("b1"), await h.landed("b2"), s.watching()], [true, false, 0], "the empty cached snapshot is not 'no marker', and no listener is left");
+  await h.submit(planSubmit([vdraft("A1")], "u1", "b1", 7), true);
+  assert.deepEqual(s.log, []);
+  const silent = await opened({ hangRead: "^review$" }, 30);
+  await assert.rejects(silent.h.landed("b1"), /did not answer/);
+});
+
 test("watchDrafts gives verdict drafts with their kind, mixed with comment drafts; one of the wrong shape is ignored and counted", async () => {
   const bad = { ...vdraft("A2"), verdict: "<b>x</b>" }, evil = { ...vdraft("A3"), blocking: true, verdict: "approve" };
   const { h } = await opened({ seed: { [P + "v-A1"]: vdraft("A1"), [P + "d1"]: cdraft(1), [P + "v-A2"]: bad, [P + "v-A3"]: evil } });
