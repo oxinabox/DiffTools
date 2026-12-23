@@ -2,7 +2,7 @@
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
 // The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card.
-let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
+let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,skipM=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees (writes.js): Submit must not send a
 // draft that was deleted, or the old text of an edited one, in between. `sentIds` are
@@ -43,7 +43,7 @@ const paintComments=()=>{
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
  document.getElementById('oldertext').textContent=`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
- document.getElementById('note').textContent=S.skipped?`${S.skipped} comment or verdict row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
+ document.getElementById('note').textContent=S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,S.drafts.filter(d=>!d.kind),S.subs,S.compose?.edit,sentIds.size]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
@@ -104,11 +104,12 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  if(!h.author)return set({db:'none',need});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
  DB=h;set({db:h.canWrite?'ok':'view'});
- if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;set({drafts:own.snap(l),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
+ if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;set({drafts:own.snap(l),skipped:skipD+skipS+skipM,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
  retryOlder=h.watchShared((l,n,f,v,w,r)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
   if(!S.busy&&attempt&&[...l,...v].some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
-  set({subs:l,vsubs:v,skipped:skipD+skipS,older:f,loading:w,vread:r})},fail).retry;rewrite()};
+  set({subs:l,vsubs:v,skipped:skipD+skipS+skipM,older:f,loading:w,vread:r})},fail).retry;rewrite();
+ if(h.canWrite)startMarks(fail,n=>{skipM=n;set({skipped:skipD+skipS+skipM})})};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{

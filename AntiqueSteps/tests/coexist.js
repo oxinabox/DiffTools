@@ -1,18 +1,19 @@
 // The colour-scheme toggle (System / Light / Dark), the comment UI and the verdicts on one page, in chromium: node coexist.js PAGE.html
 // PAGE is the built example page. The page gets the db stub and a viewer (window.claude.hot), comments in every state (tests/commentfx.js populate: a
-// submitted comment, drafts, an outdated one, an open composer with typed text) and verdicts in every state (tests/verdictfx.js: submitted, draft, stale, blocking). Then:
+// submitted comment, drafts, an outdated one, an open composer with typed text) and verdicts in every state (tests/verdictfx.js: submitted, draft, stale, blocking) and read marks (tests/markfx.js: fresh and stale). Then:
 //  - toggling System / Light / Dark (and changing the theme) changes the attribute and the pressed button, and nothing about the comments: same cards, same open composer with its text,
 //    same counter and Submit, no db write, and a toggle click never opens a composer;
 //  - in every theme the toggle repaints the comment cards (a card that ignores the scheme would look the same in Light and Dark); that they stay readable in both
 //    schemes, with the comments on screen, is measured in pixels by themes.js;
 //  - at 320, 360, 390, 420, 900 and 1366 px, in every theme, the buttons of a draft card and of the open composer are as wide as their labels and inside their card, and the cards inside the window;
 //    the verdict panel (of a stale verdict, with Confirm again; of a draft, with Discard) has its buttons as wide as their labels, inside the panel and the window, no two controls overlapping,
-//    and the seals do not make the diagram scroll up and down;
+//    and the seals do not make the diagram scroll up and down; the label of every book lies clear of the books and seals and is not cut (markfx.js), and the read marks
+//    of the heading and of the files' headers are inside them, over nothing;
 //  - at 360 and 1366 px the batch bar and the toggle do not overlap, and the page does not scroll sideways;
 //  - the viewer's snapshot has both the scheme and the open composer, and a page started from it shows both again;
 //  - Submit still works with Dark chosen.
 // Exits 1 and lists every failure.
-const { launch } = require("./cdp"), fx = require("./commentfx"), { addVerdicts } = require("./verdictfx");
+const { launch } = require("./cdp"), fx = require("./commentfx"), { addVerdicts } = require("./verdictfx"), { addMarks, fitM } = require("./markfx");
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: coexist.js PAGE.html"); process.exit(2); }
 const q = JSON.stringify, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -42,7 +43,7 @@ const fitV = `(() => { const R = e => e.getBoundingClientRect(), w = innerWidth,
   if (c.left < -0.5 || c.right > w + 0.5) bad.push("the verdict panel is outside the window");
   const sc = document.getElementById("diagram").parentElement; if (sc.scrollHeight > sc.clientHeight + 1) bad.push("the seals make the diagram scroll up and down");
   return { bad: [...new Set(bad)], buttons: items.length }; })()`;
-const populate = async b => { await fx.populate(b); await addVerdicts(b); };
+const populate = async b => { await fx.populate(b); await addVerdicts(b); await addMarks(b); };
 const click = (b, s) => b.ev(`document.querySelector('#scheme button[data-scheme="${s}"]').click()`);
 const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("theme"); s.value = ${q(t)}; s.dispatchEvent(new Event("change")); })()`);
 
@@ -96,7 +97,9 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
       for (const w of [320, 360, 390, 420, 900, 1366]) {
         await b.cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(150);
         await b.ev(`document.getElementById("book-A1").click()`); await sleep(60);   // the comments are on A1
-        const r = await b.ev(fit);
+        const r = await b.ev(fit), m = await b.ev(fitM);
+        if (m.labels < 4 || m.boxes < 4) fail(`${theme} at ${w}px: the test found only ${m.labels} progress labels and ${m.boxes} Viewed boxes`);
+        if (m.bad.length) fail(`${theme} at ${w}px: ${m.bad.join("; ")}`);
         if (r.buttons < 4) fail(`${theme} at ${w}px: the test found only ${r.buttons} card buttons`);
         if (r.bad.length) fail(`${theme} at ${w}px: ${r.bad.join("; ")}`);
         if (r.width > w + 2) fail(`${theme} at ${w}px: the page scrolls sideways (${r.width}px wide)`);   // the bare page is 2px over at 360
