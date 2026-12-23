@@ -1,7 +1,7 @@
 // Verdicts in chromium against the db stub: node verdict.js PAGE.html. PAGE is the built example page. Checked, each in a fresh page:
 //  - the panel: a labelled group of three buttons (Approve, Changes, Comment) and a Blocking checkbox, one pressed at most, one roving Tab stop, the arrows change it
 //    (Alt, Ctrl and Meta with an arrow are left to the browser), accessible names; Blocking is off for approve and for no verdict; another node shows its own verdict;
-//  - what is written: a draft under data/users/<id>/drafts (never review/), Submit writes the verdict rows first and the marker last, with only a verdict too;
+//  - what is written: a draft under data/users/<id>/lists/drafts (never review/), Submit writes the verdict rows first and the marker last, with only a verdict too;
 //    the counter and the leave-page warning count verdict drafts; a pending step has no verdict; a verdict change moves no comment and outdates none;
 //  - stale: a submitted verdict whose tips differ (the node's, an ancestor's, an ancestor gone) is still shown and pressed, says "stale: set at X, now Y", and
 //    Confirm again makes a draft with the current tips; a draft is shown on top of a submitted verdict; another tab's submitted verdict arrives at any moment;
@@ -10,7 +10,7 @@
 const { launch } = require("./cdp"), fx = require("./commentfx");
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: verdict.js PAGE.html"); process.exit(2); }
-const q = JSON.stringify, sleep = ms => new Promise(r => setTimeout(r, ms)), DR = "data/users/u1/drafts/";
+const q = JSON.stringify, sleep = ms => new Promise(r => setTimeout(r, ms)), DR = "data/users/u1/lists/drafts/";
 
 const panel = `(() => { const v = document.getElementById("verdict"); if (!v) return null; const bs = [...v.querySelectorAll(".vbtns button")];
   return { pressed: bs.filter(x => x.getAttribute("aria-pressed") === "true").map(x => x.dataset.v), tabs: bs.map(x => x.tabIndex), off: bs.every(x => x.disabled), blocking: v.querySelector("#vblock").checked, blockOff: v.querySelector("#vblock").disabled,
@@ -91,7 +91,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await upto(`document.querySelectorAll(".cmt.sent").length === 1 && document.getElementById("count").textContent === "No drafts, nothing to submit"`, "the batch sent");
     const w = (await b.ev(`__db.log.slice(${log0}).map(x => x.op + " " + x.path.replace(/^review\\/[^/]+/, "review/B"))`));
     same("write order: the verdict rows, the comment row, the marker, and only then the drafts' deletes", w.slice(0, 4), ["set review/B/verdicts/A1", "set review/B/verdicts/A2", "set review/B/comments/" + (w[2] || "").split("/").pop(), "set review/B"]);
-    ok("the drafts are deleted after the marker: " + w.join(" | "), w.slice(4).every(x => x.startsWith("delete data/users/u1/drafts/")) && w.length === 7);
+    ok("the drafts are deleted after the marker: " + w.join(" | "), w.slice(4).every(x => x.startsWith("delete data/users/u1/lists/drafts/")) && w.length === 7);
     const rows = Object.entries(await docs("review/")).filter(([p]) => /verdicts/.test(p)).map(([p, d]) => [p.split("/").pop(), d.verdict, d.blocking, d.author, "kind" in d, typeof d.batch, typeof d.sent]);
     same("the shared rows carry the verdict, who, the batch and when it was sent, no kind", rows, [["A1", "changes", false, "u1", false, "string", "number"], ["A2", "changes", false, "u1", false, "string", "number"]]);
     same("after Submit the verdict shows as submitted by you, not stale", (await b.ev(`(p => [p.pressed, p.state, p.stale, p.clear])(${panel})`)), [["changes"], "Submitted by you.", false, false]);
@@ -142,7 +142,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     same("a newer submitted verdict does not push my draft off the top", [(await b.ev(panel)).pressed, (await b.ev(panel)).state], [["approve"], "Draft, not submitted."]);
     await b.ev(`document.getElementById("vclear").click()`); await upto(`document.querySelector('.vbtns button[data-v="comment"]').getAttribute("aria-pressed") === "true"`, "without a draft, the newest submitted batch shows");
     same("without my draft the newest submitted batch's verdict is current", (await b.ev(panel)).state, "Submitted by u2.");
-    await b.ev(`__db.put("data/users/u1/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: 30 })`);
+    await b.ev(`__db.put("data/users/u1/lists/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: 30 })`);
     await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "a draft written by another tab");
     same("a draft another tab wrote shows on top too", (await b.ev(panel)).state, "Draft, not submitted.");
 

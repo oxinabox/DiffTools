@@ -64,7 +64,7 @@ const VACTIONS = {
   "confirm again": m => !m.v && m.sub.stale && { js: vclick("vconfirm"), to: { ...m, v: { verdict: m.sub.verdict, blocking: m.sub.blocking } } },
   // another tab: submits a verdict (a newer batch, on the current tips), or writes the reviewer's own verdict draft
   "other tab submits a verdict": m => ({ ext: true, js: `(() => { __db.put("review/bt/verdicts/A1", { node: "A1", verdict: "comment", blocking: true, tips: { A1: ${q(TIP)} }, author: "u2", at: 50, batch: "bt", sent: 60 }); __db.put("review/bt", { status: "submitted", count: 0, verdicts: 1, at: 60, author: "u2" }); return true; })()`, to: { ...m, sub: { verdict: "comment", blocking: true, stale: false } } }),
-  "other tab drafts a verdict": m => ({ ext: true, js: `(() => { __db.put("data/users/u1/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(TIP)} }, author: "u1", at: ${Date.now() + 1e6} }); return true; })()`, to: { ...m, v: { verdict: "changes", blocking: false } } }),
+  "other tab drafts a verdict": m => ({ ext: true, js: `(() => { __db.put("data/users/u1/lists/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(TIP)} }, author: "u1", at: ${Date.now() + 1e6} }); return true; })()`, to: { ...m, v: { verdict: "changes", blocking: false } } }),
 };
 const isExt = n => /^other tab/.test(n);
 // another tab acts second, after a write that makes or changes the draft it acts on
@@ -79,8 +79,8 @@ const sorted = l => [...l].sort();
 const SETS = ["set verdict", "change verdict", "press approve"];
 // in the page: the pressed verdict button and Blocking; the db's truth (the draft, else the newest submitted verdict of A1) and how many drafts it holds
 const PV = `(() => { const v = document.getElementById("verdict"), p = v && [...v.querySelectorAll(".vbtns button")].find(x => x.getAttribute("aria-pressed") === "true"); return p ? [p.dataset.v, v.querySelector("#vblock").checked] : null; })()`;
-const TRUTH = `(() => { const d = __db.docs(""), draft = d["data/users/u1/drafts/v-A1"], rows = Object.entries(d).filter(([p]) => /^review\\/[^/]+\\/verdicts\\/A1$/.test(p) && d[p.replace(/\\/verdicts.*/, "")]?.status === "submitted").map(([, r]) => r).sort((a, b) => b.sent - a.sent || b.at - a.at), cur = draft || rows[0] || null;
-  return { cur: cur && [cur.verdict, cur.blocking], drafts: Object.keys(d).filter(p => p.startsWith("data/users/u1/drafts/")).length }; })()`;
+const TRUTH = `(() => { const d = __db.docs(""), draft = d["data/users/u1/lists/drafts/v-A1"], rows = Object.entries(d).filter(([p]) => /^review\\/[^/]+\\/verdicts\\/A1$/.test(p) && d[p.replace(/\\/verdicts.*/, "")]?.status === "submitted").map(([, r]) => r).sort((a, b) => b.sent - a.sent || b.at - a.at), cur = draft || rows[0] || null;
+  return { cur: cur && [cur.verdict, cur.blocking], drafts: Object.keys(d).filter(p => p.startsWith("data/users/u1/lists/drafts/")).length }; })()`;
 let TIP;   // A1's tip (the node's, from the page)
 
 (async () => {
@@ -94,7 +94,7 @@ let TIP;   // A1's tip (the node's, from the page)
   // and a stale submitted approval of A1, set on an older tip, by someone else (the node's verdict starts as that)
   const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2), "review/s0/verdicts/A1": { node: "A1", verdict: "approve", blocking: false, tips: { A1: "0".repeat(40) }, author: "u2", at: 1, batch: "s0", sent: 1 }, "review/s0": { status: "submitted", count: 0, verdicts: 1, at: 1, author: "u2" } };
   // the verdict pairs also run from a fresh draft of this reviewer's own (an approval on the current tip), so a click is judged against a verdict that is already acknowledged: "change, then change back"
-  const vdraft = { "data/users/u1/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: 3 } };
+  const vdraft = { "data/users/u1/lists/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: 3 } };
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
 const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
@@ -128,13 +128,13 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           const c = draft ?? sub, verdict = c ? NEXT[c[0]] : "changes", to = [verdict, verdict !== "approve"], at = `(__real() + ${other})`;
           if (step === "I set") { assert.ok(await ev(vpress(verdict)), "the press was taken"); draft = [verdict, verdict !== "approve" && !!c?.[1]]; }
           else if (step === "I submit") { await fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"); await ev(`document.getElementById("submit").click()`); [sub, draft] = [draft, null]; }
-          else if (step === "other tab drafts") { await ev(`(() => { const p = "data/users/u1/drafts/v-A1", d = __db.docs("data/")[p]; __db.put(p, { kind: "verdict", node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u1", at: Math.max(${at}, (d?.at ?? 0) + 1) }); })()`); draft = to; }
+          else if (step === "other tab drafts") { await ev(`(() => { const p = "data/users/u1/lists/drafts/v-A1", d = __db.docs("data/")[p]; __db.put(p, { kind: "verdict", node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u1", at: Math.max(${at}, (d?.at ?? 0) + 1) }); })()`); draft = to; }
           else if (LOST.includes(step)) {
             const on = () => fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"), press = `document.getElementById("submit").click()`;
             await on(); await ev(`__db.slow("^review/[^/]+$", 700); __db.failAfter(2); ${press}`);
             if (step !== LOST[0]) { await sleep(20); await ev(submits(`${at} + 60000`, `other${i}`, to)); }
             await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the lost answer"); await on(); await ev(press); [sub, draft] = [draft, null];
-          } else { await ev(`__db.remove("data/users/u1/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }
+          } else { await ev(`__db.remove("data/users/u1/lists/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }
           await quiet(); await sleep(700);
           assert.deepEqual(await ev(`(() => { const was = {}; return __db.log.filter(x => x.path.startsWith("review/")).filter(x => (was[x.path] ??= JSON.stringify(x.data)) !== JSON.stringify(x.data)).map(x => x.path); })()`), [], `after step ${i + 1}, '${step}': no doc of a batch is written again with other data`);
           assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`)], [draft ?? sub, draft ? "1 draft, not submitted" : "No drafts, nothing to submit"], `after step ${i + 1}, '${step}': the last verdict set or submitted is the one shown`);
@@ -146,7 +146,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
       __db.put("review/" + batch + "/verdicts/A1", { node: "A1", verdict: ${q(verdict)}, blocking: ${blocking}, tips: { A1: ${q(TIP)} }, author: "u2", at: sent, batch, sent }); __db.put("review/" + batch, { status: "submitted", count: 0, verdicts: 1, at: sent, author: "u2" }); })()`;
     // Submit is never offered for a leftover draft that was sent; once everything is read, the page counts only a draft that was not.
     const leftRun = async ({ left: { older, read, sent } }) => {
-      const at = older ? 10 : 1000, newest = BATCHES + 2, seed = { "data/users/u1/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: sent ? at : at + 1 } };
+      const at = older ? 10 : 1000, newest = BATCHES + 2, seed = { "data/users/u1/lists/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: sent ? at : at + 1 } };
       for (let i = 1; i <= newest; i++) {
         const mine = i === 1, t = mine ? at : i * 10;
         seed[`review/b${i}/verdicts/A1`] = { node: "A1", verdict: mine ? "approve" : "changes", blocking: !mine, tips: { A1: TIP }, author: mine ? "u1" : "u2", at: t, batch: `b${i}`, sent: t };
