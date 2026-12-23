@@ -12,17 +12,20 @@ const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
 let vchain=Promise.resolve();const asked=Object.create(null);
 const curOf=id=>id in asked?asked[id].r:verdictOf(id);
 const ask=(node,r,what,write)=>{const e=asked[node]={r};set({});
- return vchain=vchain.then(async()=>{try{await write();if(S.err.startsWith('Could not '+what))set({err:''})}catch(x){set({err:`Could not ${what}: ${x.message}`})}
+ return vchain=vchain.then(async()=>{try{await write();if(S.err.startsWith(`Could not ${what}:`))set({err:''})}catch(x){set({err:`Could not ${what}: ${x.message}`})}
   finally{if(asked[node]===e){delete asked[node];set({})}}})};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
 // confirm: the same verdict again on the tips of now (Confirm again, or pressing the verdict that is already pressed while it is stale).
 const setVerdict=(node,verdict,blocking,confirm)=>{
  if(!DB)return;if(S.busy)return set({err:BUSY});
  const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm)return;   // nothing would change
- const id='v-'+node,rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),(draftOf(node)?.at??0)+1,(asked[node]?.r?.at??0)+1)});
- return ask(node,{...rec,source:'draft',changes:[],stale:false},'save the verdict',()=>track(DB.putDraft(id,rec),id,{...rec,id}))};
+ // the versions written over, and this one, are this tab's own past: comments.js, `written`
+ const id='v-'+node,over=[draftOf(node)?.at,asked[node]?.r?.at].filter(Boolean),
+  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[]].map(t=>t+1))});
+ written.set(id,new Set([...written.get(id)??[],...over,rec.at]));
+ return ask(node,{...rec,source:'draft',changes:[],stale:false},`save the verdict on ${node}`,()=>track(DB.putDraft(id,rec),id,{...rec,id}))};
 const clearVerdict=node=>{if(!DB)return;if(S.busy)return set({err:BUSY});const id='v-'+node;
- return ask(node,shownVerdict(node,S.vsubs,null,tipsNow(node)),'discard the verdict draft',()=>track(DB.dropDraft(id),id,null))};
+ return ask(node,shownVerdict(node,S.vsubs,null,tipsNow(node)),`discard the verdict draft on ${node}`,()=>track(DB.dropDraft(id),id,null))};
 const paintVerdict=()=>{
  const up=S.dl==='ok'&&S.db==='ok';
  for(const n of R){const v=curOf(n.id),bk=document.getElementById('book-'+n.id),seal=document.getElementById('seal-'+n.id),tone=toneOf(v);

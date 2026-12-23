@@ -17,6 +17,8 @@ const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
  for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(snap&&(r===null?!d:d&&d.at===r.at))delete ack[id];else r===null?m.delete(id):m.set(id,r)}
  return [...m.values()]};
 const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d));
+// A verdict is not sent until the submitted ones have been read: without their times it could be ordered below one of them.
+const waitsForVerdicts=ds=>S.vread!=='ok'&&ds.some(d=>d.kind);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
 // An acknowledgement ends when a snapshot has the write, or after ACK_MS: a snapshot may have come before the answer (so no later one need follow), and then
 // what another tab does to the draft would be hidden for good. If the drafts' listener has ended, no snapshot will come, and the acknowledgement stays. shortcut: a service that lags more than ACK_MS behind its answers shows the old draft again; raise it then.
@@ -40,11 +42,12 @@ const reveal_=row=>{
 // Put every comment of the shown node where it belongs, the open composer, and the header's counter. Cards are rebuilt only when the node, the
 // drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
 const paintComments=()=>{
- const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
+ const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated'),held=waitsForVerdicts(left());
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
-  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
- document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
+  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'')+
+  (!held?'':S.vread==='wait'?' (reading the submitted verdicts before a verdict can be sent)':' (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)');
+ document.getElementById('submit').disabled=!n||held||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
  document.getElementById('oldertext').textContent=`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
@@ -87,13 +90,15 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
   else await track(DB.putDraft(id,row),id,{...row,id});
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
-const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit)return;
- const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid()};
+const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds))return;
+ const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid(),at:Date.now()};
+ // The newest submitted time wins (verdict.js), so this batch goes above every other batch's verdict seen, whatever that device's clock says. A retry keeps its time unless a newer one has been seen since.
+ attempt.at=S.vsubs.reduce((t,r)=>r.batch===attempt.id?t:Math.max(t,r.sent+1),attempt.at);
  if(ds.some(d=>d.id===newId))newId=null;   // the composer may still hold this draft's id (a lost save answer): what is saved while this Submit runs is a new draft
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const late=()=>set({err:'No answer from the database yet. Your drafts are saved: reload the page to check whether they show as submitted.'});let answered;
- try{answered=await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()),late);ds.forEach(d=>{markSent(d);delete ack[d.id]});attempt=null;
+ try{answered=await DB.submit(planSubmit(ds,DB.author,attempt.id,attempt.at),late);ds.forEach(d=>{markSent(d);delete ack[d.id]});attempt=null;
   set({drafts:merge(rawD,false),err:!answered?"Submitted, but the database's answer was lost. Reload to check.":S.err.startsWith('No answer')?'':S.err})}
  catch(e){set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
  // the drafts' deletes, only once the marker's own write was answered: a list that has the marker can still be wrong. One not deleted is hidden anyway, since the submitted row has its id (unsent)
@@ -108,10 +113,10 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
  DB=h;set({db:h.canWrite?'ok':'view'});
  if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
- retryOlder=h.watchShared((l,n,f,v,w)=>{skipS=n;
+ retryOlder=h.watchShared((l,n,f,v,w,r)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
   if(!S.busy&&attempt&&l.some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
-  set({subs:l,vsubs:v,skipped:skipD+skipS,older:f,loading:w})},fail).retry};
+  set({subs:l,vsubs:v,skipped:skipD+skipS,older:f,loading:w,vread:r})},fail).retry};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{

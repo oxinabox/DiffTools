@@ -45,11 +45,11 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
   // Whatever has not had an answer that is not from the cache within `ms` (the marker list, a live batch, an older read) is reported, not taken for empty: the
   // third argument of fn is how many such reads there are, and retry() asks for them again. A live batch pushed out of the newest before its answer is read once.
-  // fn(comment rows, rows ignored, reads without an answer, verdict rows, whether any read is still out and within its limit). A batch is two reads (a unit: "<batch>/comments", "<batch>/verdicts"), each with those limits.
+  // fn(comment rows, rows ignored, reads without an answer, verdict rows, whether any read is still out and within its limit, newestKnown below). A batch is two reads (a unit: "<batch>/comments", "<batch>/verdicts"), each with those limits.
   watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null,attempt=0,mgot=false;
    const rows=k=>Object.entries(by).filter(([u])=>u.endsWith('/'+k)).flatMap(([,r])=>r),batchOf=u=>u.slice(0,u.indexOf('/')),KINDS=['comments','verdicts'];
    const waiting=()=>!mgot&&!failed.has('*')||reading||later.length>0||[...live.keys()].some(u=>!have.has(u)&&!failed.has(u)),
-    emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,verdicts(),waiting()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
+    emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,verdicts(),waiting(),newestKnown()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
    const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,done=false;
     const end=ok=>{if(done)return;done=true;clearTimeout(t);off?drop(off):queueMicrotask(()=>drop(off));if(ok){failed.delete(id);have.add(id)}else failed.add(id);reading=false;emit();pump()},
      t=setTimeout(()=>end(false),ms);
@@ -63,6 +63,9 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);for(const k of KINDS)if(keep.includes(d))goLive(d.id+'/'+k);else later.push(d.id+'/'+k)}
      pump();emit()};
     markerOff=db.collection('review').onSnapshot(take,e=>{clearTimeout(t);if(mine!==attempt)return;err?.(e);failed.add('*');emit()})};
+   // Whether every submitted verdict that could be the newest has been read, so a new one can be ordered above it: the marker list and the live batches' verdicts (older
+   // batches are older by their markers, and this tab knows what it sent itself). 'ok', 'wait', or 'failed' when a read got no answer in time.
+   const newestKnown=()=>{if(failed.has('*'))return 'failed';if(!mgot)return 'wait';const out=[...live.keys()].filter(u=>u.endsWith('/verdicts')&&!have.has(u)&&!(u in sent_));return !out.length?'ok':out.some(u=>failed.has(u))?'failed':'wait'};
    // What a list of markers says of our own marker write. Asked for after the write's error, it says whether the write landed. Before any answer it is proof only if the same marker
    // was marked pending and no longer is: a service that never sends hasPendingWrites, or always false, proves nothing.
    const judge=s=>{if(!own)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted'),p=s.metadata?.hasPendingWrites;
