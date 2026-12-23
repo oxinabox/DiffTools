@@ -16,7 +16,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 ## Themes
 
-The page has eight looks, each one CSS file in `css/themes/`. A picker in the header chooses, and `"theme"` in `stack.json` sets the default (`library`). Below, the example stack in each, at 1366px, light; `docs/theme-<id>-light-dark.png` holds a light and dark sheet of each. `SKILL.md` explains how to add one.
+The page has eight looks, each one CSS file in `css/themes/`. A picker in the header chooses (next to it, a System / Light / Dark toggle forces the colour scheme or leaves it to the OS; see below), and `"theme"` in `stack.json` sets the default (`library`). Below, the example stack in each, at 1366px, light; `docs/theme-<id>-light-dark.png` holds a light and dark sheet of each. `SKILL.md` explains how to add one.
 
 The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side strip) have less room for text than a plain box, so they show a summary of at most 2 and 3 lines, and `chickens` cuts the state to one line. The whole title and summary are in the node's tooltip (its `title` attribute); a node with a branch also shows them, and its state, in its panel below.
 
@@ -55,5 +55,15 @@ The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side stri
 ![Signal theme](docs/theme-signal.png)
 
 *Signal: high contrast and colour-blind safe: added blue, removed orange and hatched, big signs.*
+
+## Light, dark or the system's choice
+
+Beside the theme picker is a three-way toggle: System (the default) follows the OS or the host the page is shown in, Light and Dark force that colour scheme in every theme. The choice is kept like the theme and the chosen branch; it changes only the colours, never the theme.
+
+![Library theme, System, Light and Dark pressed in turn, on a dark OS](docs/scheme-library.png)
+
+![Ocean theme, System, Light and Dark pressed in turn, on a dark OS](docs/scheme-ocean.png)
+
+*Library and Ocean on a computer set to dark: System is dark, Light forces light, Dark forces dark (the pressed button is underlined).*
 
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.

@@ -194,6 +194,8 @@ PY
 
 # Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
 node tests/keys.js "$tmp/index.html"
+# The System / Light / Dark toggle beside the picker: markup, attribute, every theme painted in the forced scheme whatever the OS prefers, keys, layout, independence.
+node tests/scheme.js "$tmp/index.html"
 # Every theme in css/themes/, light and dark: contrast, add/remove tints, signs, the chosen book, no sideways scroll, no network, reduced motion.
 node tests/themes.js "$tmp/index.html"
 # The picker shows the theme the stack.json names (the saved-snapshot source is in hotprobe.js, below).
@@ -220,7 +222,7 @@ dom, hot = open(sys.argv[1]).read(), json.loads(html.unescape(re.search(r'<pre i
 def expect(got, want, what):
     if got != want:
         sys.exit(f"AntiqueSteps check failed: {what}: {got} != {want}")
-state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
+state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme, "scheme": "system"}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
                                                             "attr": theme, "picked": theme}
 expect(re.findall(r'<section [^>]*id="(node-[\w-]+)"', dom), ["node-B1"], "--node B1 builds only B1 into the page")
 expect(re.findall(r'id="(book-[\w-]+)"[^>]*aria-pressed="true"', dom), ["book-B1"], "--node B1 presses only B1's book")
@@ -236,6 +238,9 @@ expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a com
 expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 expect(hot["themed"], state("A1", [], [], "paperink"), "a saved theme comes back: on the page root, in the picker and in the snapshot")
 expect(hot["picked"], state("A1", [], [], "library"), "choosing a theme in the picker changes the page root and the snapshot")
+expect([hot["schemed"], hot["schemedAttr"], hot["schemedPressed"]], [{"sel": "A1", "open": [], "theme": "paperink", "scheme": "dark"}, "dark", ["dark"]], "a saved colour scheme comes back: on the page root, on the toggle and in the snapshot")
+expect([hot["noScheme"], hot["noSchemeAttr"], hot["noSchemePressed"], hot["badScheme"]], ["system", None, ["system"], "system"], "a snapshot without a scheme, or with an unknown one, means System, which sets no data-theme")
+expect([hot["clickedScheme"], hot["clickedAttr"]], ["light", "light"], "pressing Light changes the snapshot and the page root")
 PY
 
 # A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
