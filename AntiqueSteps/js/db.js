@@ -58,7 +58,8 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    // What a list of markers says of our own marker write. Asked for after the write's error, it says whether the write landed. Before any answer it is proof only if the same marker
    // was marked pending and no longer is: a service that never sends hasPendingWrites, or always false, proves nothing.
    const judge=s=>{if(!own)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted'),p=s.metadata?.hasPendingWrites;
-    if(own.refused)own.said(here);else if(here&&p===true)own.pending=true;else if(here&&p===false&&own.pending)own.said(true)};
+    if(own.refused){if(!here||p!==true)own.said(here)}   // still marked pending: a refused write not yet taken out of our snapshots, so the next one tells
+    else if(here&&p===true)own.pending=true;else if(here&&p===false&&own.pending)own.said(true)};
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
