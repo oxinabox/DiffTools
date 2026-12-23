@@ -34,11 +34,11 @@ test("mkVerdict gives the draft record: kind, node, verdict, blocking, a copy of
   tips.A1 = "y"; assert.equal(v.tips.A1, "x");
 });
 
-test("verdictOk is the shape of a shared row: a wrong one is not a verdict", () => {
-  const ok = { node: "A1", verdict: "changes", blocking: true, tips: { A1: "x" }, author: null, at: 1, batch: "b1", sent: 2 };
+test("verdictOk is the shape of a verdict record: a wrong one is not a verdict", () => {
+  const ok = { node: "A1", verdict: "changes", blocking: true, tips: { A1: "x" }, author: null, at: 1 };
   assert.equal(verdictOk(ok), true);
   assert.equal(verdictOk({ ...ok, author: "u1" }), true);
-  for (const bad of [{ node: 3 }, { verdict: "x" }, { blocking: "yes" }, { verdict: "approve", blocking: true }, { tips: null }, { tips: [] }, { tips: { A1: 5 } }, { author: {} }, { at: "1" }, { batch: 1 }, { sent: "1" }])
+  for (const bad of [{ node: 3 }, { verdict: "x" }, { blocking: "yes" }, { verdict: "approve", blocking: true }, { tips: null }, { tips: [] }, { tips: { A1: 5 } }, { author: {} }, { at: "1" }])
     assert.equal(verdictOk({ ...ok, ...bad }), false, JSON.stringify(bad));
 });
 

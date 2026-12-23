@@ -6,9 +6,9 @@ const verdictProblem=({verdict,blocking})=>!VERDICTS.includes(verdict)?`unknown 
  verdict==='approve'&&blocking?'an approval is never blocking':null;
 // A verdict as a draft record (what is stored, and what a Submit turns into a shared row).
 const mkVerdict=v=>{const p=verdictProblem(v);if(p)throw new Error(p);return {kind:'verdict',node:v.node,verdict:v.verdict,blocking:v.blocking,tips:{...v.tips},author:v.author??null,at:v.at}};
-// A shared row from the database is data: only this shape is a verdict (the rest is ignored, and counted).
+// A record from the database is data: only this shape is a verdict (the rest is ignored, and counted). A shared row also has `batch` and `sent` (db.js checks those).
 const verdictOk=d=>typeof d.node==='string'&&verdictProblem(d)===null&&!!d.tips&&typeof d.tips==='object'&&!Array.isArray(d.tips)&&Object.values(d.tips).every(t=>typeof t==='string')&&
- (d.author==null||typeof d.author==='string')&&typeof d.at==='number'&&typeof d.batch==='string'&&typeof d.sent==='number';
+ (d.author==null||typeof d.author==='string')&&typeof d.at==='number';
 // {id: tip} of a node and every ancestor, from a table of {tip, parents} by id (no prototype, so an id such as toString is a key).
 const tipsOf=(id,nodes)=>{const out=Object.create(null),walk=i=>{if(i in out||!nodes[i])return;out[i]=nodes[i].tip;(nodes[i].parents??[]).forEach(walk)};walk(id);return out};
 // What differs between the tips a verdict was set on and the tips `now`: [{id, was, now}], the node's own first. now null: that branch is gone from the stack;

@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { load } = require("./load.js");
-const { planSubmit } = load(["planSubmit"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/db.js");
+const { planSubmit } = load(["planSubmit"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
 const skill = fs.readFileSync(path.join(__dirname, "..", "SKILL.md"), "utf8");
 const block = info => JSON.parse(skill.match(new RegExp("```json " + info + "\\n([\\s\\S]*?)\\n```"))[1]);
 const kind = v => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
