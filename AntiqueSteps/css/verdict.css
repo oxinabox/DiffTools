@@ -1,0 +1,31 @@
+/* Verdicts (verdicts.js): the panel of the shown node, and the seal on a book. Structure only, painted with the tokens of css/tokens.md.
+   A verdict is told by words and shape, not colour alone: the seal says its verdict inside it, a blocking seal has a double ring, a stale one a dashed ring and the word "stale",
+   and a stale verdict is dimmed (its colour kept, less saturated), never taken away. */
+.verdict{margin:14px 0 10px;padding:10px 14px;background:var(--surface-alt);color:var(--ink);border:var(--border);border-radius:var(--radius);font:16px/1.45 var(--font-text)}
+.verdict h3{margin:0 0 8px;font-size:19px}
+.vrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.vbtns{display:flex;flex-wrap:wrap;gap:6px}
+.vbtns button,.vacts button{padding:2px 14px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:600 14px var(--font-text);cursor:pointer}
+.vbtns button:disabled,.vblock:has(:disabled){opacity:.55;cursor:default}
+/* The pressed one is told by shape too, like the colour-scheme toggle: a check mark (empty alt text, so the name stays), underlined, and a chip's colours. */
+.vbtns button[aria-pressed=true]{color:var(--chip-ink);background:var(--chip-bg);text-decoration:underline;text-underline-offset:3px;font-weight:800}
+.vbtns button[aria-pressed=true]::before{content:"\2713 " / ""}
+.vblock{display:inline-flex;align-items:center;gap:6px;font:600 14px var(--font-text)}
+.vstate{margin:8px 0 0;overflow-wrap:anywhere}
+.vacts{display:flex;flex-wrap:wrap;gap:8px}.vacts:has(:not([hidden])){margin-top:6px}
+.verdict.stale{border-style:dashed}
+.verdict.stale .vbtns button[aria-pressed=true]{border-style:dashed}
+.verdict.stale .vstate::before{content:"\26A0  " / ""}
+/* The seal hangs on the foot of its book (diagram.js puts it there). Its radius is a theme's token; the tone is the book's. */
+.seal{position:absolute;z-index:2;width:70px;height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;overflow:hidden;text-align:center;pointer-events:none;
+ font:700 12px/1.15 var(--font-text);color:var(--book-ink);border:2px solid var(--book-ink);border-radius:var(--seal-radius);
+ background:radial-gradient(circle,transparent 58%,color-mix(in srgb,black 30%,transparent)) var(--book-bg-idle);
+ box-shadow:0 3px 5px color-mix(in srgb,black 55%,transparent),inset 0 0 0 3px color-mix(in srgb,black 18%,transparent)}
+.seal[hidden]{display:none}
+.seal.ok{background-color:var(--book-bg-ok)}.seal.warn{background-color:var(--book-bg-warn)}
+.seal i{font:600 10.5px/1.1 var(--font-text);font-style:normal;letter-spacing:.03em;white-space:pre-line}
+.seal.blocking{border:5px double var(--book-ink)}
+.seal.stale{border-style:dashed}
+.seal.stale,.book.stale{filter:saturate(.4)}
+/* The seal covers the book's lower right corner: a sealed book's summary stops two lines sooner, so no word is under it. */
+.book.sealed .sum{-webkit-line-clamp:2}
