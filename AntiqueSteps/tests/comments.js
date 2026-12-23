@@ -355,8 +355,8 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     // the db answers the Submit's writes before it sends the snapshots that show them (600 ms later): the sent drafts are not offered for a second Submit meanwhile
     await fresh({ snapshotLag: 600 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "Sent once."); await sleep(800); await click("#submit");
-    await until(`__db.log.some(w => w.op === "delete")`, "the Submit has written its marker and dropped the draft", 4000); await sleep(150);   // the snapshots with all that are still 450 ms away
-    assert.equal(await ev(`document.querySelectorAll(".cmt").length`), 0, "so the page shows neither the draft nor the submitted comment for now");
+    await until(`__db.log.some(w => w.op === "delete")`, "the Submit has written its marker and dropped the draft", 4000); await sleep(150);   // the snapshots of the landed writes are still 450 ms away
+    assert.equal(await ev(`document.querySelectorAll(".cmt.sent").length + "/" + document.querySelectorAll(".cmt.draft").length`), "1/0", "the page's own marker was in its snapshots already, so the comment shows as submitted, and not as a draft too");
     assert.equal(await text("#count"), "No drafts, nothing to submit"); assert.equal(await ev(`document.getElementById("submit").disabled`), true, "nothing to submit again before the snapshots catch up");
     await ev(`document.getElementById("submit").click()`); await sleep(1500);
     assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");
@@ -373,6 +373,47 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await until(`document.querySelector(".cmt.sent")`, "the slow marker lands", 6000);
     assert.equal(await text("#err"), "", "and the note goes");
     assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");
+
+    // ---- a Submit looks submitted only once its marker is in: a slow, a refused, and a landed one whose answer was lost (with and without hasPendingWrites in the snapshots)
+    const MARKER = "^review/[^/]+$", badges = () => ev(`[...document.querySelectorAll(".cmt")].map(c => c.querySelector(".badge").textContent)`);
+    for (const opts of [{}, { noPending: true }]) {
+      await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+      await draft("a", 0, "One."); await ev(`__db.slow(${q(MARKER)}, 700); __db.failWrite(1, "invalid_argument", ${q(MARKER)})`); await click("#submit"); await sleep(400);
+      assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 draft, submitting...", ["Draft"], true, true], "the marker is still out: submitting, a draft, and leaving warns");
+      await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the refusal", 4000); await sleep(200);
+      assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 draft, not submitted", ["Draft"], true, false], "refused: still a draft, and Submit is on");
+      assert.match(await text("#err"), /write refused/); assert.equal((await draftsOf()).length, 1);
+      await click("#submit"); await until(`document.querySelector(".cmt.sent")`, "sent the second time", 4000); await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "no draft left"); assert.equal(await text("#err"), ""); assert.equal(await leave(), false);
+      await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+      await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)})`); await click("#submit");
+      await until(`document.querySelector(".cmt.sent")`, "it landed, so it shows as submitted, without a reload"); await until(`!__db.inflight() && !Object.keys(__db.docs(${q(DRAFTS)})).length`, "and its draft is dropped");
+      assert.deepEqual([await text("#count"), await text("#err"), await badges()], ["No drafts, nothing to submit", "", ["Submitted"]]);
+    }
+    // the read that would tell gets no answer in 10 s: it is a failure, until a list of markers shows the batch
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)}); __db.hangRead("^review$")`); await click("#submit");
+    await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "no way to tell", 13000); assert.deepEqual(await badges(), ["Draft"]);
+    await ev(`__db.hangRead(null)`); await click("#retry"); await until(`document.querySelector(".cmt.sent")`, "Retry finds it"); assert.deepEqual([await text("#err"), await badges(), await leave()], ["", ["Submitted"], false], "and the error goes");
+
+    // ---- after Submit the drafts are deleted one at a time; one the service was too busy for is tried once more
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    for (let i = 0; i < 3; i++) await draft("a", i, "c" + i);
+    await ev(`__db.slow("lists/drafts", 80); __db.failWrite(2, "resource_exhausted", "lists/drafts"); window.__most = 0; window.__iv = setInterval(() => { __most = Math.max(__most, __db.inflight()); }, 5); document.getElementById("submit").click()`);
+    await until(`!Object.keys(__db.docs(${q(DRAFTS)})).length`, "every draft deleted, the refused one too", 5000); assert.equal(await ev(`clearInterval(__iv), __most`), 1, "never two writes at once");
+    // a database that stops answering then does not keep the page busy for 20 s per draft: the first delete without an answer is the last
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    for (let i = 0; i < 2; i++) await draft("a", i, "c" + i);
+    await ev(`__db.slow(Object.keys(__db.docs(${q(DRAFTS)})).join("|"), 60000)`); await click("#submit"); await until(`document.querySelectorAll(".cmt.sent").length === 2`, "both sent");
+    await draft("a", 2, "The next one."); assert.equal(await ev(`document.getElementById("submit").disabled`), true, "the Submit is still deleting its drafts");
+    await until(`!document.getElementById("submit").disabled`, "the Submit is over", 25000); assert.equal(await text("#count"), "1 draft, not submitted");
+
+    // ---- the drafts list ends with an error: nothing vanishes or comes back, Submit is off, and the page says to reload; a later save does not clear that
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "Before."); await draft("d", 0, "Deleted later."); await ev(`__db.endRead("lists/drafts$")`); await sleep(100);
+    const ended = async () => { assert.match(await text("#count"), /^Your drafts stopped updating: reload the page\./); assert.equal(await ev(`document.getElementById("submit").disabled`), true); };
+    await ended(); await draft("a", 1, "After."); await click(".cmt.draft .del"); await sleep(3500);
+    await ended(); assert.equal(await text("#err"), ""); assert.equal((await draftsOf()).length, 2);
+    assert.deepEqual((await ev(`[...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent)`)).sort(), (await draftsOf()).map(d => d.body).sort(), "past the 3 s of an acknowledgement the page still shows what the db holds");
 
     // ---- a composer with text on another node: + takes you to it; one whose node is gone is dropped, so + never goes dead
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
