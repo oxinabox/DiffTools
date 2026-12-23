@@ -348,7 +348,7 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sy
     expect(sum(r["diffset"] == "A1-all" for r in ribbons) == 3, f"at {name}px A1's three ribbons are drawn: {ribbons}")
     expect(all(r["from"] and r["to"] for r in ribbons), f"at {name}px a ribbon end is off its rows' box: {[r for r in ribbons if not (r['from'] and r['to'])]}")
     wrong = [r["gradient"] for r in ribbons if not r["gradient"]["ok"]]
-    expect(not wrong, f"at {name}px each ribbon's gradient runs from red at its source to green at its destination: {wrong}")
+    expect(not wrong, f"at {name}px each ribbon's gradient runs from the removed colour at its source to the added colour at its destination: {wrong}")
     # the route: a pair beside each other is in one row (the row break), and its ribbon leaves the facing edges; any other pair leaves both left edges
     expect(all(r["sameRow"] or not r["beside"] for r in ribbons), f"at {name}px no pair is split across rows and columns: {[r for r in ribbons if r['beside'] and not r['sameRow']]}")
     want = lambda r: (("right", "left") if r["east"] else ("left", "right")) if r["sameRow"] and r["beside"] else ("left", "left")
@@ -380,7 +380,7 @@ for w in (900, 1366, 1920, 2400):
     expect(w == 900 or any(U["M1"]["inTheWay"]), f"at {w}px a ribbon in M1 reaches a box that is not its own: {U['M1']['inTheWay']}")
     for node, u in U.items():
         wrong = [g for g in u["gradients"] if not g["ok"]]
-        expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from red at its source to green at its destination: {wrong}")
+        expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from the removed colour at its source to the added colour at its destination: {wrong}")
     for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
         rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
         gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
@@ -389,7 +389,7 @@ for w in (900, 1366, 1920, 2400):
     tops = U["S1"]["tops"]  # the split's five boxes: the hub and its four pieces float, except in one column at 900px
     expect((len(set(tops)) < len(tops)) == (w > 900) and (w == 900 or len(set(tops)) <= 3), f"at {w}px the pieces of a split share rows unless the window is narrow: {tops}")
 west = json.loads(html.unescape(re.search(r'<pre id="under"[^>]*>(.*?)</pre>', open(f"{sys.argv[9]}/under-original.html").read()).group(1)))["nodes"]["M1"]["gradients"]
-expect(any(g["way"] == "west" for g in west) and all(g["ok"] for g in west), f"a ribbon running westwards is red at its source and green at its destination too: {west}")
+expect(any(g["way"] == "west" for g in west) and all(g["ok"] for g in west), f"a ribbon running westwards has the removed colour at its source and the added colour at its destination too: {west}")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
@@ -441,7 +441,7 @@ expect(len(gone) == 4 and all(re.match(rf'<div class="file"[^>]*><h4>{path}<em>d
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
 expect(len(re.findall(r'class="ribbon" data-rows="[^"]*" fill="url\(#rg-A1-all-\d\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
-expect('style="stop-color:var(--del-bg)"' in a1 and 'style="stop-color:var(--add-bg)"' in a1, "ribbons run from the removed red to the added green")
+expect('style="stop-color:var(--del-bg)"' in a1 and 'style="stop-color:var(--add-bg)"' in a1, "ribbons run from the removed colour to the added colour")
 expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")

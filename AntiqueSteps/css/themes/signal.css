@@ -38,7 +38,5 @@
 [data-look="signal"] .book.warn{background-image:repeating-linear-gradient(135deg,#0000 0 6px,var(--hatch) 6px 8px),var(--book-deco)}
 /* A note has a thick blue edge. */
 [data-look="signal"] .note{border-left:12px solid var(--page-accent)}
-/* A move ribbon stays red to green, but with a dashed ink outline, so it is not mistaken for the blue and orange of added and removed lines. */
-[data-look="signal"] .diffset>svg stop:first-child{stop-color:light-dark(#d6402b,#ff6b57)!important}
-[data-look="signal"] .diffset>svg stop:last-child{stop-color:light-dark(#1f9d55,#4cd17a)!important}
+/* A move ribbon is in the tints of removed and added lines; a dashed ink outline tells it apart from the lines themselves. */
 [data-look="signal"] .ribbon{stroke:var(--ink);stroke-width:2;stroke-dasharray:7 4}

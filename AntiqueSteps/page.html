@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title><!--TITLE--></title>
-<meta name="claude:search" content="A code review page for a stack of git branches, in a choice of themes (by default an antique wood-panelled library). A diagram shows each branch as a book with its title, state, short hash and summary; press a branch to read its commits and diff, with removed lines marked − and added lines marked +, and moved code joined by a red-to-green ribbon. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
+<meta name="claude:search" content="A code review page for a stack of git branches, in a choice of themes (by default an antique wood-panelled library). A diagram shows each branch as a book with its title, state, short hash and summary; press a branch to read its commits and diff, with removed lines marked − and added lines marked +, and moved code joined by a ribbon that runs from the removed colour to the added one. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 /*CSS*/</style>
@@ -26,7 +26,7 @@
 <p id="none" class="paper" style="padding:14px 18px" hidden>Every step in this stack is pending, so there is no branch to review yet.</p>
 <div id="review"></div>
 </main>
-<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch from where they meet, or, for a branch with several parents, against the merge of them. Removed lines have a − and a tint, added lines a + and another tint. In a changed line, the words that changed have a stronger tint and are underlined. Lines with a ⇢ and a band on the left moved unchanged, and a ribbon runs from where they were (red) to where they go (green).</div></footer>
+<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch from where they meet, or, for a branch with several parents, against the merge of them. Removed lines have a − and a tint, added lines a + and another tint. In a changed line, the words that changed have a stronger tint and are underlined. Lines with a ⇢ and a band on the left moved unchanged, and a ribbon runs from where they were, in the removed colour, to where they go, in the added colour.</div></footer>
 <!--DATA-->
 <script>
 {

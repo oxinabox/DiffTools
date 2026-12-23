@@ -42,6 +42,3 @@
 /* A margin note carries a periwinkle edge and a small crescent. */
 [data-look="nocturne"] .note{border-left:3px solid var(--page-accent)}
 [data-look="nocturne"] .note::before{content:"";position:absolute;right:12px;top:-8px;width:16px;height:16px;background:var(--page-accent);-webkit-mask:var(--moon) center/contain no-repeat;mask:var(--moon) center/contain no-repeat}
-/* Move ribbons stay red to green, a little stronger than the row tints so they show on the panel. */
-[data-look="nocturne"] .diffset>svg stop:first-child{stop-color:light-dark(#d9786f,#a8484a)!important}
-[data-look="nocturne"] .diffset>svg stop:last-child{stop-color:light-dark(#62ad73,#3f8a55)!important}
