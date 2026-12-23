@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./load.js"), { makeStub } = require("./dbstub.js");
-const { openDb, planSubmit } = load(["openDb", "planSubmit"], "AntiqueSteps/js/db.js");
+const { openDb, planSubmit, BATCHES } = load(["openDb", "planSubmit", "BATCHES"], "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
 const tick = () => new Promise(r => setTimeout(r, 5));
 
 const draft = (n, extra = {}) => ({ id: "d" + n, node: "A1", commit: null, tip: "tip1", path: "a.py", side: "new", line: n, text: "line " + n, key: "k" + n, body: "comment " + n, author: "u1", at: 100 + n, ...extra });
@@ -49,7 +49,7 @@ test("planSubmit: one shared row per draft under review/<batch>/comments, then a
   const plan = planSubmit([draft(1), draft(2, { commit: "c0ffee", tip: "c0ffee" })], "u1", "b9", 555);
   assert.deepEqual(plan.rows.map(r => r.path), ["review/b9/comments/d1", "review/b9/comments/d2"]);
   assert.equal(plan.marker.path, "review/b9");
-  assert.deepEqual(plan.marker.data, { status: "submitted", count: 2, author: "u1", at: 555, tips: { A1: "tip1" } });   // a commit's comment says nothing of the node's tip
+  assert.deepEqual(plan.marker.data, { status: "submitted", count: 2, verdicts: 0, author: "u1", at: 555, tips: { A1: "tip1" } });   // a commit's comment says nothing of the node's tip
   assert.equal(plan.rows[0].data.batch, "b9");
   assert.equal(plan.rows[0].data.body, "comment 1");
   assert.equal("status" in plan.rows[0].data, false, "a row has no status of its own: a half-written batch must not look submitted");
@@ -125,18 +125,18 @@ test("a marker write that is slow is waited for, never given up on (a late marke
   await assert.rejects(second.h.submit(planSubmit([draft(1)], "u1", "b2", 1)), /did not answer/);
 });
 
-test("watchShared shows every submitted batch, 45 of them: the newest 40 are listened to live, older ones are read once and let go", async () => {
-  const seed = {};
-  for (let i = 1; i <= 45; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; }
+test("watchShared shows every submitted batch, BATCHES + 15 of them: the newest BATCHES are listened to live (two collections each), older ones are read once and let go", async () => {
+  const N = BATCHES + 15, seed = {};
+  for (let i = 1; i <= N; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; }
   const { h, s } = await opened({ seed }); let got = [], errs = [];
   h.watchShared(l => { got = l; }, e => errs.push(e.message));
   for (let i = 0; i < 80; i++) await tick();
-  assert.equal(got.length, 45, "no batch is missing, the oldest included");
+  assert.equal(got.length, N, "no batch is missing, the oldest included");
   assert.deepEqual(errs, []);
-  assert.ok(s.watching() <= 41, "at most the marker list and the newest 40 batches stay subscribed: " + s.watching());
-  s.put("review/b46/comments/c46", { ...draft(1), batch: "b46", author: "u1" }); s.put("review/b46", { status: "submitted", count: 1, at: 46 });   // a new submit
+  assert.ok(s.watching() <= 2 * BATCHES + 1, "at most the marker list and the newest batches' comments and verdicts stay subscribed: " + s.watching());
+  s.put(`review/b${N + 1}/comments/c${N + 1}`, { ...draft(1), batch: "b" + (N + 1), author: "u1" }); s.put("review/b" + (N + 1), { status: "submitted", count: 1, at: N + 1 });   // a new submit
   for (let i = 0; i < 20; i++) await tick();
-  assert.equal(got.length, 46); assert.ok(s.watching() <= 41, "still: " + s.watching());
+  assert.equal(got.length, N + 1); assert.ok(s.watching() <= 2 * BATCHES + 1, "still: " + s.watching());
 });
 
 const many = n => { const seed = {}; for (let i = 1; i <= n; i++) { seed["review/b" + i] = { status: "submitted", count: 1, at: i }; seed[`review/b${i}/comments/c${i}`] = { ...draft(1), batch: "b" + i, author: "u1" }; } return seed; };
@@ -145,7 +145,7 @@ test("an older batch's first answer from the cache (empty) is not taken as final
   const { h } = await opened({ seed: many(45), cacheFirst: true }, 500); let got = [], failed = -1;
   h.watchShared((l, n, f) => { got = l; failed = f; });
   for (let i = 0; i < 200 && got.length < 45; i++) await new Promise(r => setTimeout(r, 10));
-  assert.equal(got.length, 45, "batches 1-5, which are read once, are there although each first answered empty from the cache");
+  assert.equal(got.length, 45, "batches 1-15, which are read once, are there although each first answered empty from the cache");
   assert.equal(failed, 0);
 });
 
@@ -163,13 +163,13 @@ test("an older batch whose read never answers is reported, the others still come
   await tick(); assert.equal(failed, 0);
 });
 
-test("a live batch pushed out of the newest 40 before its rows have arrived is read once, not lost", async () => {
+test("a live batch pushed out of the newest 30 before its rows have arrived is read once, not lost", async () => {
   const { h, s } = await opened({ seed: many(40), readDelay: { pattern: "^review/b\\d+/comments$", ms: 150 } }, 2000); let got = [], failed = -1;
   h.watchShared((l, n, f) => { got = l; failed = f; });
   await new Promise(r => setTimeout(r, 30));   // the markers are in, no batch's rows yet
-  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // b1 is now the 41st
+  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // b11, the oldest of the 30 live ones, is pushed out of the newest 30
   for (let i = 0; i < 100 && got.length < 41; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(got.length, 41, "b1 included"); assert.ok(got.some(c => c.batch === "b1")); assert.equal(failed, 0);
+  assert.equal(got.length, 41, "b11 included"); assert.ok(got.some(c => c.batch === "b11")); assert.equal(failed, 0);
 });
 
 test("reads that never answer are reported, never taken for empty: a live batch, the marker list; retry() asks again", async () => {
