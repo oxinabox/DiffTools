@@ -78,7 +78,7 @@ const checkRibbons = node => [...document.querySelectorAll("path.ribbon")].filte
   const row = (a, z) => [a.getBoundingClientRect().top, z.getBoundingClientRect().bottom];
   const [f0, f1] = row(fa, fz), [t0, t1] = row(ta, tz), y = v => v + o.top, x = v => v + o.left;
   const edge = (v, b, tol) => Math.abs(v - b.left) <= tol ? "left" : Math.abs(v - b.right) <= tol ? "right" : null;
-  ribbons.push({ node, diffset: p.closest(".diffset").id, edges: [edge(x(sx), fb, 3), edge(x(ex), tb, 8)], east: fb.right <= tb.left, from: near(x(sx), fb.left, fb.right, 3) && y(sy) >= f0 - 2 && y(sy) <= f1 + 2,
+  ribbons.push({ gradient: checkGradient(p), node, diffset: p.closest(".diffset").id, edges: [edge(x(sx), fb, 3), edge(x(ex), tb, 8)], east: fb.right <= tb.left, from: near(x(sx), fb.left, fb.right, 3) && y(sy) >= f0 - 2 && y(sy) <= f1 + 2,
     to: near(x(ex), tb.left, tb.right, 8) && y(ey) >= t0 - 2 && y(ey) <= t1 + 2, sameRow: Math.abs(fb.top - tb.top) < 1, beside: fb.right <= tb.left || tb.right <= fb.left });
 });
 const boxes = ["A1", "A2", "B1", "C1"].flatMap(id => {
