@@ -86,9 +86,11 @@ let TIP;   // A1's tip (the node's, from the page)
   const row = (id, body, w, n) => ({ [`data/users/u1/lists/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
   // and a stale submitted approval of A1, set on an older tip, by someone else (the node's verdict starts as that)
   const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2), "review/s0/verdicts/A1": { node: "A1", verdict: "approve", blocking: false, tips: { A1: "0".repeat(40) }, author: "u2", at: 1, batch: "s0", sent: 1 }, "review/s0": { status: "submitted", count: 0, verdicts: 1, at: 1, author: "u2" } };
+  // the verdict pairs also run from a fresh draft of this reviewer's own (an approval on the current tip), so a click is judged against a verdict that is already acknowledged: "change, then change back"
+  const vdraft = { "data/users/u1/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: 3 } };
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
-const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : [])])));
+const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : [])])));
     if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(`${jobs[i].pair.join(", then ")}; ${jobs[i].mode}`)) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
   const total = jobs.length; let failure = null;
   const worker = async () => {
@@ -97,13 +99,13 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
     const quiet = async () => { for (let ok = 0; ok < 4; await sleep(50)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
     try {
       for (let job; !failure && (job = jobs.shift());) {
-        const { mode, pair, T, single } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}; Submit at ${T} ms`;
+        const { mode, pair, T, single, fresh } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}${fresh ? "; from a fresh verdict draft" : ""}; Submit at ${T} ms`;
         try {
           if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-          script = await fx.install(b, { ...MODES[mode].opts, seed: single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`], "review/s0/verdicts/A1": seed["review/s0/verdicts/A1"], "review/s0": seed["review/s0"] } : seed }); await b.open(page, 1366);
+          script = await fx.install(b, { ...MODES[mode].opts, seed: { ...(fresh ? vdraft : {}), ...(single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`], "review/s0/verdicts/A1": seed["review/s0/verdicts/A1"], "review/s0": seed["review/s0"] } : seed) } }); await b.open(page, 1366);
           await fx.until(b, `document.querySelectorAll(".cmt.draft").length === ${single ? 1 : 2}`, "the drafts");
           await quiet(); await ev(MODES[mode].setup);
-          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: null, sub: { verdict: "approve", blocking: false, stale: true } }, frozen = null, shown = null;
+          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: fresh ? { verdict: "approve", blocking: false } : null, sub: { verdict: "approve", blocking: false, stale: true } }, frozen = null, shown = null;
           const attempt = async () => {
             const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), v: ${PV}, click: s.disabled || s.click() }))(document.getElementById("submit"))`);
             if (r.en && !frozen) { frozen = { bodies: [...model.bodies], v: model.v, shownV: [shownV(model).verdict, shownV(model).blocking] }; shown = r; }

@@ -45,18 +45,19 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
   // Whatever has not had an answer that is not from the cache within `ms` (the marker list, a live batch, an older read) is reported, not taken for empty: the
   // third argument of fn is how many such reads there are, and retry() asks for them again. A live batch pushed out of the newest before its answer is read once.
-  // fn(comment rows, rows ignored, reads without an answer, verdict rows). A batch is two reads (a unit: "<batch>/comments", "<batch>/verdicts"), each with those limits.
-  watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null,attempt=0;
+  // fn(comment rows, rows ignored, reads without an answer, verdict rows, whether any read is still out and within its limit). A batch is two reads (a unit: "<batch>/comments", "<batch>/verdicts"), each with those limits.
+  watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null,attempt=0,mgot=false;
    const rows=k=>Object.entries(by).filter(([u])=>u.endsWith('/'+k)).flatMap(([,r])=>r),batchOf=u=>u.slice(0,u.indexOf('/')),KINDS=['comments','verdicts'];
-   const emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,rows('verdicts')),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
+   const waiting=()=>!mgot&&!failed.has('*')||reading||later.length>0||[...live.keys()].some(u=>!have.has(u)&&!failed.has(u)),
+    emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,rows('verdicts'),waiting()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
    const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,done=false;
     const end=ok=>{if(done)return;done=true;clearTimeout(t);off?drop(off):queueMicrotask(()=>drop(off));if(ok){failed.delete(id);have.add(id)}else failed.add(id);reading=false;emit();pump()},
      t=setTimeout(()=>end(false),ms);
     off=db.collection(`review/${id}`).onSnapshot(c=>{if(done||cached(c))return;got_(id,c);end(true)},e=>{err?.(e);end(false)})};
    const goLive=id=>{const t=setTimeout(()=>{if(!have.has(id)){failed.add(id);emit()}},ms);
     live.set(id,{t,off:db.collection(`review/${id}`).onSnapshot(c=>{got_(id,c);if(!cached(c)){have.add(id);clearTimeout(t);failed.delete(id)}emit()},err)})};
-   const markers=()=>{let got=false;const mine=++attempt,t=setTimeout(()=>{if(!got&&mine===attempt){failed.add('*');emit()}},ms);   // an older attempt's timer or error must not undo a Retry that worked
-    const take=s=>{again=()=>take(s);if(!cached(s)){got=true;clearTimeout(t);failed.delete('*');judge(s)}
+   const markers=()=>{let got=mgot=false;const mine=++attempt,t=setTimeout(()=>{if(!got&&mine===attempt){failed.add('*');emit()}},ms);   // an older attempt's timer or error must not undo a Retry that worked
+    const take=s=>{again=()=>take(s);if(!cached(s)){got=mgot=true;clearTimeout(t);failed.delete('*');judge(s)}
      const sent=s.docs.filter(d=>d.data().status==='submitted'&&(d.id!==own?.id||seen.has(d.id))).sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
      for(const [id,l] of live)if(!keep.some(d=>d.id===batchOf(id))){drop(l.off);clearTimeout(l.t);live.delete(id);failed.delete(id);if(!have.has(id))later.push(id)}   // pushed out of the newest: its rows stay shown
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);for(const k of KINDS)if(keep.includes(d))goLive(d.id+'/'+k);else later.push(d.id+'/'+k)}
