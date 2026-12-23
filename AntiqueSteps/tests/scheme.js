@@ -26,9 +26,9 @@ const paint = `(() => { const d = document.createElement("div"); d.style.cssText
   const c = getComputedStyle(d), b = getComputedStyle(document.body), r = [c.backgroundColor, c.color, b.backgroundImage, b.backgroundColor].join(" | "); d.remove(); return r; })()`;
 const click = (b, s) => b.ev(`document.querySelector('#scheme button[data-scheme="${s}"]').click()`);
 const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("theme"); s.value = ${JSON.stringify(t)}; s.dispatchEvent(new Event("change")); })()`);
-const key = async (b, k, code, vk, text) => { for (const type of ["keyDown", "keyUp"]) await b.cmd("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" && text ? { text } : {}) }); };
+const key = async (b, k, code, vk, text, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await b.cmd("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers, ...(type === "keyDown" && text ? { text } : {}) }); };
 const keys = { Tab: b => key(b, "Tab", "Tab", 9), Space: b => key(b, " ", "Space", 32, " "), Enter: b => key(b, "Enter", "Enter", 13, "\r"),
-  Left: b => key(b, "ArrowLeft", "ArrowLeft", 37), Up: b => key(b, "ArrowUp", "ArrowUp", 38), Right: b => key(b, "ArrowRight", "ArrowRight", 39), Down: b => key(b, "ArrowDown", "ArrowDown", 40) };
+  Left: b => key(b, "ArrowLeft", "ArrowLeft", 37), Up: b => key(b, "ArrowUp", "ArrowUp", 38), Right: b => key(b, "ArrowRight", "ArrowRight", 39), Down: b => key(b, "ArrowDown", "ArrowDown", 40), Alt: (b, m) => key(b, "ArrowRight", "ArrowRight", 39, undefined, m) };   // modifiers: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift
 const CS = { system: "light dark", light: "light", dark: "dark" };
 
 (async () => {
@@ -72,6 +72,8 @@ const CS = { system: "light dark", light: "light", dark: "dark" };
           await click(b, c); s = await b.ev(state);
           const want = c === "system" ? os_ : c;
           if (await b.ev(paint) !== ref[want]) fail(`${theme}, OS ${os_}, ${c}: the page is not painted in the ${want} scheme`);
+          const marks = await b.ev(`[...document.querySelectorAll("#scheme button")].map(x => /\\u2713/.test(getComputedStyle(x, "::before").content))`);
+          same(`${theme}, OS ${os_}, ${c}: only the pressed button carries a check mark (a mark that does not depend on the theme's colours)`, marks, ["system", "light", "dark"].map(x => x === c));
           if (s.cs !== CS[c] || s.look !== theme) fail(`${theme}, OS ${os_}, ${c}: color-scheme ${s.cs}, data-look ${s.look}`);
         }
       }
@@ -91,6 +93,7 @@ const CS = { system: "light dark", light: "light", dark: "dark" };
       await b.ev(`document.getElementById("scheme-light").focus()`); r = await at(); ring("an unpressed button focused", r);
       await keys.Space(b); r = await at(); same(`${theme}: Space presses the focused button`, [r.pressed, r.attr, r.id], [["light"], "light", "scheme-light"]); ring("the pressed button focused", r);
       await b.ev(`document.getElementById("scheme-dark").focus()`); await keys.Enter(b); r = await at(); same(`${theme}: Enter presses the focused button`, [r.pressed, r.attr, r.id], [["dark"], "dark", "scheme-dark"]);
+      for (const m of [1, 2, 4]) { await b.ev(`document.getElementById("scheme-dark").focus()`); await keys.Alt(b, m); r = await at(); same(`${theme}: an arrow with a modifier (${m}) is left to the browser`, [r.pressed, r.attr], [["dark"], "dark"]); }
       await keys.Left(b); r = await at(); same(`${theme}: ArrowLeft goes to the one before and presses it`, [r.pressed, r.attr, r.id], [["light"], "light", "scheme-light"]); ring("after an arrow", r);
       await keys.Up(b); r = await at(); same(`${theme}: ArrowUp likewise`, [r.pressed, r.attr, r.id], [["system"], null, "scheme-system"]);
       await keys.Down(b); r = await at(); same(`${theme}: ArrowDown goes to the next`, [r.pressed, r.id], [["light"], "scheme-light"]);

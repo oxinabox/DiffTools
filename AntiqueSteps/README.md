@@ -58,12 +58,12 @@ The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side stri
 
 ## Light, dark or the system's choice
 
-Beside the theme picker is a three-way toggle: System (the default) follows the OS or the host the page is shown in, Light and Dark force that colour scheme in every theme. The choice is kept like the theme and the chosen branch; it changes only the colours, never the theme.
+Beside the theme picker is a three-way toggle: System (the default) is whatever the page had when it loaded: the OS preference, or the colour scheme its host forced, Light and Dark force that colour scheme in every theme. The choice is kept like the theme and the chosen branch; it changes only the colours, never the theme.
 
 ![Library theme, System, Light and Dark pressed in turn, on a dark OS](docs/scheme-library.png)
 
 ![Ocean theme, System, Light and Dark pressed in turn, on a dark OS](docs/scheme-ocean.png)
 
-*Library and Ocean on a computer set to dark: System is dark, Light forces light, Dark forces dark (the pressed button is underlined).*
+*Library and Ocean on a computer set to dark: System is dark, Light forces light, Dark forces dark (the pressed button has a check mark and is underlined).*
 
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.

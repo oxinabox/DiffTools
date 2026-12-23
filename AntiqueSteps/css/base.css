@@ -21,7 +21,8 @@ body>header{padding:clamp(26px,4vw,52px) 0 18px}
 #picker option{color:var(--ink);background:var(--surface)}
 #scheme{display:flex;gap:4px}
 #scheme button{font:inherit;padding:1px 9px;color:var(--button-ink);background:var(--button-bg);border:var(--button-border);border-radius:var(--radius);cursor:pointer}
-/* The pressed one is told by shape, not only colour: underlined and a chip's colours. */
+/* The pressed one is told by shape, not only colour (a theme's chip may match its buttons): a check mark (empty alt text, so the name stays), underlined, and a chip's colours. */
+#scheme button[aria-pressed=true]::before{content:"\2713 " / ""}
 #scheme button[aria-pressed=true]{color:var(--chip-ink);background:var(--chip-bg);text-decoration:underline;text-underline-offset:3px;font-weight:800}
 /* Narrow windows: they join the flow, under the intro, instead of lying over the eyebrow. */
 @media(max-width:860px){#controls{position:static;margin-top:10px;justify-content:flex-start}}
