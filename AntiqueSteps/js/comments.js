@@ -61,7 +61,7 @@ const paintComments=()=>{
  const anchor=r&&(r.el.nextElementSibling?.classList.contains('cmts')?r.el.nextElementSibling:r.el),where=c&&(r?r.el.id:'out')+'|'+c.edit;
  if(form&&(!c||form.dataset.at!==where||r&&form.previousElementSibling!==anchor)){form.remove();form=null}
  if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
-  form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;
+  form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;redraw.observe(form.querySelector('textarea'));
   if(focusNext){form.querySelector('textarea').focus();focusNext=false}}
  if(form){form.querySelector('.save').disabled=!c.body.trim()||!DB||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
  out.hidden=!out.children.length;
