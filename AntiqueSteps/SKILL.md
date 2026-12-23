@@ -111,7 +111,7 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 ```
 
 ```json batch-marker
-{"status": "submitted", "count": 3, "author": "u_2TAGexample", "at": 1766400000500, "tips": {"A1": "9c1f0e2a7b3d4c5e6f708192a3b4c5d6e7f80912"}}
+{"status": "submitted", "count": 3, "verdicts": 0, "author": "u_2TAGexample", "at": 1766400000500, "tips": {"A1": "9c1f0e2a7b3d4c5e6f708192a3b4c5d6e7f80912"}}
 ```
 
 `node` is the stack id. `path`, `side` and `line` name the line: `side` is `"new"` for a line of the branch's version (added or unchanged; `line` is its number there) and `"old"` for a removed line (its number in the parent's version). `text` is that line as it was, `tip` the commit the comment was made against (the node's tip, or, when `commit` is a sha, that commit, for a comment made inside one commit's diff), `body` the comment. `key` is the same line's identity (tip, path, side, line, text): two rows with the same `key` are about the same line. `author` is the user id the writer put in the row; anyone with write access to the artifact's database can write a row or a marker, so it is a label, not proof of who wrote it. `tips` in the marker maps each node commented on (whole diff) to its tip at the time.
