@@ -9,13 +9,15 @@ html[data-db="none"] .row button.add{display:none}
 .cmts,.composer{font-size:16px;margin:8px 14px 12px 8em;width:min(72ch,calc(100cqw - 150px));justify-self:start}
 .cmt,.composer,.outdated{font:16px/1.45 var(--font-text);color:var(--ink)}
 .cmt,.composer{background:var(--surface-alt);border:var(--border);border-radius:var(--radius);box-shadow:var(--note-shadow);padding:8px 14px}
+/* On a phone the 8em set-in leaves a card 150px wide: use the width instead. */
+@media(max-width:600px){.cmts,.composer{margin-left:14px;width:calc(100cqw - 28px)}}
 .cmt+.cmt{margin-top:8px}
 .cmt.draft,.composer{border-style:dashed}
 .cmt .who,.composer .where{color:var(--ink-soft);font-size:14px}
 .badge{display:inline-block;margin-right:8px;padding:0 8px;background:var(--chip-bg);color:var(--chip-ink);border-radius:var(--chip-radius);font:600 13px var(--font-text)}
 .badge.sent{background:none;color:var(--ink);border:var(--border)}
 .cmt p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.acts{display:flex;gap:8px;margin-top:6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .composer textarea{display:block;width:100%;margin:6px 0 0;padding:6px 8px;font:16px/1.45 var(--font-text);color:var(--ink);background:var(--surface);border:var(--border);border-radius:var(--radius);resize:vertical}
 /* The outdated box: comments whose line has changed or is gone, each with the line as it was. */
 .outdated{margin:10px 0;padding:0 4px}
