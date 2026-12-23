@@ -1,8 +1,8 @@
 // Read marks, the pure part (js/mark.js): what a mark's row is called and holds, whether it is unset, fresh or stale, and how many of a node's files are viewed.
 const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./load.js");
-const { nodeMark, fileMark, sidesOf, markOk, nodeState, fileState, progress, progressText, tipsOf } =
-  load(["nodeMark", "fileMark", "sidesOf", "markOk", "nodeState", "fileState", "progress", "progressText", "tipsOf"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/mark.js");
+const { nodeMark, fileMark, markAt, sidesOf, markOk, nodeState, fileState, progress, progressText, tipsOf } =
+  load(["nodeMark", "fileMark", "markAt", "sidesOf", "markOk", "nodeState", "fileState", "progress", "progressText", "tipsOf"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/mark.js");
 const O = "0".repeat(40), A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 const sec = (path, old, new_, body = "@@ -1 +1 @@\n-x\n+y\n", head = "", from = path) => `diff --git a/${from} b/${path}\n${head}${old ? `index ${old}..${new_} 100644\n--- a/${from}\n+++ b/${path}\n` : ""}${body}`;
 const plain = o => JSON.parse(JSON.stringify(o));
@@ -15,6 +15,19 @@ test("a mark's id: one per node and one per file of a node, only letters, digits
   for (const id of ids) assert.match(id, /^[A-Za-z0-9._-]+$/);
   assert.notEqual(fileMark("A", "1/x"), fileMark("A-1", "x"));
   assert.notEqual(fileMark("A1", "x"), nodeMark("A1"));
+});
+
+test("an id is at most 200 bytes whatever the path or the node, and long paths that differ only at the end keep apart", () => {
+  const long = "déjà/vu/".repeat(60), ids = [long + "a", long + "b", long, "x".repeat(400)].map(p => fileMark("A1", p)).concat(nodeMark("N".repeat(300)));
+  for (const id of ids) assert.match(id, /^[A-Za-z0-9._~-]{1,200}$/);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(!fileMark("A1", "a~b").includes("~"), "a shortened id has a ~, which no other id has");
+});
+
+test("markAt: a row counts only for the node and path it names, so two files that shared an id would not share a tick", () => {
+  const row = { node: "A1", path: "a", old: A, new: B, at: 1 }, recOf = () => row;
+  assert.equal(markAt(recOf, "A1", "a"), row); assert.equal(markAt(recOf, "A1", "b"), null); assert.equal(markAt(recOf, "B1", "a"), null); assert.equal(markAt(recOf, "A1"), null);
+  assert.equal(markAt(() => undefined, "A1", "a"), null); assert.equal(markAt(() => ({ node: "A1", tips: {}, at: 1 }), "A1").node, "A1");
 });
 
 test("sidesOf: the two blobs of every file box of a diff; new, deleted, binary, renamed and mode-only files; generated ones are left out", () => {
@@ -58,7 +71,7 @@ test("a node mark follows the verdicts' stale rule: its own tip, an ancestor's, 
 
 test("progress: fresh ticks over the files shown; stale ticks and other nodes' are not counted, nor is a tick of a file no longer in the diff", () => {
   const sides = sidesOf(sec("a", A, B) + sec("b", A, B) + sec("c", A, B) + sec("gen", A, B), ["gen"]);
-  const rows = { [fileMark("A1", "a")]: { old: A, new: B, at: 1 }, [fileMark("A1", "b")]: { old: A, new: C, at: 1 }, [fileMark("B1", "c")]: { old: A, new: B, at: 1 }, [fileMark("A1", "gen")]: { old: A, new: B, at: 1 }, [fileMark("A1", "gone")]: { old: A, new: B, at: 1 }, [nodeMark("A1")]: { tips: { A1: A }, at: 1 } };
+  const rows = { ...Object.fromEntries([["A1", "a", B], ["A1", "b", C], ["B1", "c", B], ["A1", "gen", B], ["A1", "gone", B]].map(([node, path, new_]) => [fileMark(node, path), { node, path, old: A, new: new_, at: 1 }])), [nodeMark("A1")]: { node: "A1", tips: { A1: A }, at: 1 } };
   assert.deepEqual(progress("A1", sides, id => rows[id]), { n: 1, m: 3 });
   assert.deepEqual(progress("A1", sidesOf(""), id => rows[id]), { n: 0, m: 0 }, "a node with no files");
   // renamed in a later commit: the new path has not been viewed, and the old one is not in the diff
@@ -72,8 +85,8 @@ test("progressText: n of m files viewed; before the marks are read only how many
 });
 
 test("markOk is the shape of a mark's row, by its id: a wrong one is not a mark", () => {
-  const file = { id: "f_A1_x", old: A, new: B, at: 1 }, node = { id: "n_A1", tips: { A1: A }, at: 1 };
+  const file = { id: "f_A1_x", node: "A1", path: "x", old: A, new: B, at: 1 }, node = { id: "n_A1", node: "A1", tips: { A1: A }, at: 1 };
   assert.equal(markOk(file), true); assert.equal(markOk(node), true);
-  for (const bad of [{ old: 1 }, { new: undefined }, { at: "1" }, { id: "n_A1" }, { id: "x" }]) assert.equal(markOk({ ...file, ...bad }), false, JSON.stringify(bad));
-  for (const bad of [{ tips: null }, { tips: [] }, { tips: { A1: 5 } }, { at: undefined }, { id: "f_A1_x" }]) assert.equal(markOk({ ...node, ...bad }), false, JSON.stringify(bad));
+  for (const bad of [{ old: 1 }, { new: undefined }, { at: "1" }, { id: "n_A1" }, { id: "x" }, { node: 1 }, { path: undefined }]) assert.equal(markOk({ ...file, ...bad }), false, JSON.stringify(bad));
+  for (const bad of [{ tips: null }, { tips: [] }, { tips: { A1: 5 } }, { at: undefined }, { id: "f_A1_x" }, { node: undefined }]) assert.equal(markOk({ ...node, ...bad }), false, JSON.stringify(bad));
 });
