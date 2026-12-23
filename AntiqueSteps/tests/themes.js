@@ -5,7 +5,7 @@
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
 //  - the move ribbon runs from the removed line's background to the added line's (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker and scheme toggle clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
-//  - verdicts (verdictfx.js: an approval, a comment, a blocking change, a stale approval): the seal's label and the verdict panel's text have 4.5:1 like the books', no text of a sealed book is under its seal,
+//  - verdicts (verdictfx.js: an approval, a comment, a blocking change, a stale approval): the seal's label and the verdict panel's text have 4.5:1 like the books', no text of a sealed book is under its seal, the seal's words lie inside its ring,
 //    and a stale verdict has cues that are not colour (a dashed ring, the word, a dashed panel, a dimmed book);
 //  - nothing is drawn just right of a step nothing builds on (a stub leading nowhere); only the example's pending leaf is checked, not a chosen one;
 //  - no http(s) request or URL;
@@ -106,8 +106,17 @@ const sealFacts = `(() => { const over = []; let seals = 0;
         for (let e = t.parentElement; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX === "visible" && cs.overflowY === "visible") continue; const w = e.getBoundingClientRect(); x0 = Math.max(x0, w.left); y0 = Math.max(y0, w.top); x1 = Math.min(x1, w.right); y1 = Math.min(y1, w.bottom); }
         if (x1 - x0 < 1 || y1 - y0 < 1) continue; const q = { left: x0, right: x1, top: y0, bottom: y1 };
         const dx = Math.max(q.left - cx, 0, cx - q.right), dy = Math.max(q.top - cy, 0, cy - q.bottom); if (Math.hypot(dx, dy) < rad - 4) over.push(b.id + ' "' + t.textContent.trim().slice(0, 24) + '"'); } } }
+  // the words of a seal lie inside its border and its shape: a line's middle band (the glyphs, not the line box) is within the inner ellipse, or the inner box when the seal is not round.
+  // Checked on the seals there are and on the worst one: the widest label, blocking and stale (three lines).
+  const cut = [], fits = (e, tag) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e), bw = parseFloat(cs.borderTopWidth), pd = parseFloat(cs.paddingLeft), round = parseFloat(cs.borderTopLeftRadius) >= r.width * .45,
+      cx = r.left + r.width / 2, cy = r.top + r.height / 2, a = r.width / 2 - bw - pd, h = r.height / 2 - bw - pd, w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let t; (t = w.nextNode());) { if (!t.textContent.trim()) continue; const g = document.createRange(); g.selectNodeContents(t);
+      for (const q of g.getClientRects()) { const m = (q.top + q.bottom) / 2, hh = (q.bottom - q.top) / 4, ok = [[q.left, m - hh], [q.right, m - hh], [q.left, m + hh], [q.right, m + hh]].every(([x, y]) => round ? ((x - cx) / a) ** 2 + ((y - cy) / h) ** 2 <= 1.03 : Math.abs(x - cx) <= a + .5 && Math.abs(y - cy) <= h + .5);
+        if (!ok) cut.push(tag + ' "' + t.textContent.trim() + '"'); } } };
+  for (const e of document.querySelectorAll(".seal:not([hidden])")) fits(e, e.id);
+  const model = document.querySelector(".seal:not([hidden])"); for (const word of ["Approved", "Changes", "Comment"]) { const c = model.cloneNode(true); c.id = ""; c.className = "seal idle blocking stale"; c.firstElementChild.textContent = word; c.lastElementChild.textContent = "blocking\\nstale"; model.parentNode.append(c); fits(c, "worst " + word); c.remove(); }
   const s = document.querySelector(".seal.stale:not([hidden])"), p = document.querySelector("#verdict.stale"), k = document.querySelector(".book.stale");
-  return { over: [...new Set(over)], seals, stale: { seal: s && [getComputedStyle(s).borderTopStyle, s.innerText], panel: p && [getComputedStyle(p).borderTopStyle, p.querySelector("#vstate").textContent], dim: k && getComputedStyle(k).filter } }; })()`;
+  return { over: [...new Set(over)], cut: [...new Set(cut)], seals, stale: { seal: s && [getComputedStyle(s).borderTopStyle, s.innerText], panel: p && [getComputedStyle(p).borderTopStyle, p.querySelector("#vstate").textContent], dim: k && getComputedStyle(k).filter } }; })()`;
 // Page.captureScreenshot of a page taller than the viewport lays it out again at another height (captureBeyondViewport), so what was measured is not
 // what is drawn. Instead the viewport is made as tall as the page, and the screenshot is of that.
 
@@ -154,6 +163,7 @@ const sealFacts = `(() => { const over = []; let seals = 0;
         const under = await b.ev(sealFacts); await sleep(0);
         if (under.over.length) fail(where, `a seal covers book text: ${under.over.join(", ")}`);
         if (!under.seals) fail(where, "no seal on a book to check");
+        if (under.cut.length) fail(where, `the words of a seal are cut off by its ring or its shape: ${under.cut.join(", ")}`);
         if (!(under.stale.seal && under.stale.seal[0] === "dashed" && /stale/.test(under.stale.seal[1]))) fail(where, `a stale verdict's seal has no dashed ring and the word stale: ${JSON.stringify(under.stale.seal)}`);
         if (!(under.stale.panel && under.stale.panel[0] === "dashed" && /stale: /.test(under.stale.panel[1]))) fail(where, `a stale verdict's panel has no dashed border and its stale label: ${JSON.stringify(under.stale.panel)}`);
         if (!/saturate/.test(under.stale.dim || "")) fail(where, "a stale verdict's book is not dimmed");

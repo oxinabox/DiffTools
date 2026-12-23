@@ -17,14 +17,16 @@
 .verdict.stale .vbtns button[aria-pressed=true]{border-style:dashed}
 .verdict.stale .vstate::before{content:"\26A0  " / ""}
 /* The seal hangs on the foot of its book (diagram.js puts it there). Its radius is a theme's token; the tone is the book's. */
-.seal{position:absolute;z-index:2;width:70px;height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;overflow:hidden;text-align:center;pointer-events:none;
- font:700 12px/1.15 var(--font-text);color:var(--book-ink);border:2px solid var(--book-ink);border-radius:var(--seal-radius);
+.seal{position:absolute;z-index:2;width:70px;height:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;text-align:center;pointer-events:none;
+ font:700 11px/1.15 var(--font-text);color:var(--book-ink);border:2px solid var(--book-ink);border-radius:var(--seal-radius);
  background:radial-gradient(circle,transparent 58%,color-mix(in srgb,black 30%,transparent)) var(--book-bg-idle);
  box-shadow:0 3px 5px color-mix(in srgb,black 55%,transparent),inset 0 0 0 3px color-mix(in srgb,black 18%,transparent)}
 .seal[hidden]{display:none}
 .seal.ok{background-color:var(--book-bg-ok)}.seal.warn{background-color:var(--book-bg-warn)}
-.seal i{font:600 10.5px/1.1 var(--font-text);font-style:normal;letter-spacing:.03em;white-space:pre-line}
-.seal.blocking{border:5px double var(--book-ink)}
+.seal i{font:600 10px/1.1 var(--font-text);font-style:normal;letter-spacing:.03em;white-space:pre-line}
+/* The double ring leaves less room: the widest word of the widest theme font has to stay inside it (tests/themes.js). */
+.seal.blocking{border:5px double var(--book-ink);font-size:10px}
+.seal.blocking i{font-size:9px}
 .seal.stale{border-style:dashed}
 .seal.stale,.book.stale{filter:saturate(.4)}
 /* The seal covers the book's lower right corner: a sealed book's summary stops two lines sooner, so no word is under it. */
