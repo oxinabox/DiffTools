@@ -1,7 +1,7 @@
 // The colour-scheme toggle (System / Light / Dark) and the comment UI on one page, in chromium: node coexist.js PAGE.html
 // PAGE is the built example page. The page gets the db stub and a viewer (window.claude.hot), and comments in every state (tests/commentfx.js populate: a
 // submitted comment, drafts, an outdated one, an open composer with typed text). Then:
-//  - toggling System / Light / Dark changes the attribute and the pressed button, and nothing about the comments: same cards, same open composer with its text,
+//  - toggling System / Light / Dark (and changing the theme) changes the attribute and the pressed button, and nothing about the comments: same cards, same open composer with its text,
 //    same counter and Submit, no db write, and a toggle click never opens a composer;
 //  - in every theme the toggle repaints the comment cards (a card that ignores the scheme would look the same in Light and Dark); that they stay readable in both
 //    schemes, with the comments on screen, is measured in pixels by themes.js;
@@ -39,12 +39,16 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
     // hot.ready only registers the start function: the page starts when the viewer calls it
     await b.ev(`window.__start({})`);
     await fx.populate(b);
-    const base = await b.ev(comments);
+    await b.ev(`document.querySelector("section.node details").open = true`); await sleep(100);
+    const nodeState = `(() => ({ sel: document.querySelector("section.node")?.id, open: [...document.querySelectorAll("section.node details[open]")].map(d => d.id), pressed: [...document.querySelectorAll("#diagram [aria-pressed=true]")].map(x => x.id) }))()`;
+    const keep = await b.ev(nodeState), base = await b.ev(comments);
+    if (!keep.open.length) fail("setup: the test could not open a commit");
     if (base.cards.length < 4 || base.composers !== 1 || base.typed !== "Typed, not saved yet." || base.outdated !== 1) fail(`setup: the page has comments in every state, got ${q(base)}`);
 
     // --- toggling leaves the comments alone ---
-    for (const [c, attr] of [["dark", "dark"], ["light", "light"], ["system", null], ["dark", "dark"]]) {
-      await click(b, c);
+    for (const [c, attr, theme] of [["dark", "dark", "signal"], ["light", "light", "ocean"], ["system", null, "chickens"], ["dark", "dark", "boardgames"]]) {
+      await click(b, c); await pickTheme(b, theme);
+      same(`clicking ${c} and picking ${theme}: the chosen node, its open commits and the pressed book are as before`, await b.ev(nodeState), keep);
       same(`clicking ${c}: the attribute and the pressed button`, await b.ev(scheme), { attr, pressed: [c] });
       same(`clicking ${c}: cards, outdated box, open composer and its text, counter, Submit, db writes are as before`, await b.ev(comments), base);
     }
