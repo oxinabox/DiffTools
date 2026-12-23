@@ -120,7 +120,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     same("an ancestor's tip changed: changes and blocking are remembered, stale, with the ancestor named", [c.pressed, c.blocking, c.stale, c.state.includes(`stale: A1: set at ${"1".repeat(9)}, now ${tipOf("A1").slice(0, 9)}`), (await b.ev(book("C1"))).seal], [["changes"], true, true, true, "Changes blocking stale"]);
     await select("A2"); await upto(`document.getElementById("node-A2")`, "A2");
     const g = await b.ev(panel);
-    same("an ancestor that is gone from the stack: stale, 'now gone'", [g.pressed, g.stale, /Z9: set at 222222222, now gone/.test(g.state)], [["approve"], true, true]);
+    same("an ancestor that is gone from the stack: stale, 'no longer an ancestor'", [g.pressed, g.stale, /Z9: set at 222222222, no longer an ancestor/.test(g.state)], [["approve"], true, true]);
     await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await b.ev(`document.getElementById("vconfirm").click()`);
     await upto(`!document.getElementById("vconfirm").offsetParent`, "Confirm again taken");
     const dB = Object.values(await docs(DR));
@@ -130,7 +130,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     // ---- whatever a row holds is text: an author and a tip id with markup in them show as characters
     const EVIL = "<img src=x onerror=window.__pwn=1>";
     await fresh({ seed: { ...old("A1", { A1: tipOf("A1"), [EVIL]: "x" }, "changes", { author: EVIL }), ...mark } }); await ready();
-    same("hostile author and tip names are shown as text, and run nothing", [await b.ev(`document.querySelectorAll("#verdict img, #diagram img, #verdict b, #verdict i").length`), await b.ev(`typeof window.__pwn`), (await b.ev(panel)).state.includes(`Submitted by ${EVIL}.`), (await b.ev(panel)).state.includes(`${EVIL}: set at x, now gone`)], [0, "undefined", true, true]);
+    same("hostile author and tip names are shown as text, and run nothing", [await b.ev(`document.querySelectorAll("#verdict img, #diagram img, #verdict b, #verdict i").length`), await b.ev(`typeof window.__pwn`), (await b.ev(panel)).state.includes(`Submitted by ${EVIL}.`), (await b.ev(panel)).state.includes(`${EVIL}: set at x, no longer an ancestor`)], [0, "undefined", true, true]);
 
     // ---- another tab: a verdict submitted at any moment shows, a draft stays on top of it
     await fresh(); await ready();
@@ -279,6 +279,34 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
     await sleep(300); await submit(); await sleep(400);
     same("comments alone: the retry after a newer verdict is the same batch", [kinds(await shared()), batches(await shared()).size], [["comments", "comments", "marker"], 1]);
+
+    // ---- leaving while a verdict is still being written asks, though no draft is counted yet
+    await fresh(); await ready(); await b.ev(`__db.slow("^data/", 600)`); await press("approve"); await sleep(100);
+    same("leaving while the first verdict is being saved asks", [await b.ev(`document.getElementById("count").textContent`), await b.ev(warn)], ["No drafts, nothing to submit (saving...)", true]);
+    await sleep(800);
+
+    // ---- a republish while writes are out: the new page writes what was asked, so an older verdict cannot stand
+    const republished = async opts => { const hotData = await b.ev(`JSON.parse(JSON.stringify(__db.snap()))`), seed = await docs(""); await fresh({ hot: true, hotData, seed, ...opts }); await ready(); };
+    const drafts = async () => Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]);
+    await fresh({ hot: true }); await ready(); await b.ev(`__db.slow("^data/", 300)`); await press("approve"); await sleep(50); await press("changes"); await sleep(50); await republished(); await sleep(400);
+    same("Approve then Changes, republished within the first write: Changes stands, as a draft", [await drafts(), await now1()], [[["changes", false]], [["changes"], "Draft, not submitted", "1 draft, not submitted"]]);
+    await fresh({ hot: true }); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^data/", 300)`); await press("changes"); await sleep(50); await republished({ snapshotLag: 900 });
+    await upto(`!document.getElementById("submit").disabled`, "Submit on after the rewrite"); await submit(); await sleep(2500);
+    same("...submitted before the snapshot shows it: the older draft goes too, and Changes is what was sent", [await drafts(), await sentRows(), (await b.ev(panel)).pressed], [[], [["changes", false]], ["changes"]]);
+    await fresh({ hot: true }); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^data/", 300)`); await press("changes"); await sleep(30); await b.ev(`document.getElementById("vclear").click()`); await sleep(50); await republished(); await sleep(400);
+    same("Changes then Discard, republished: no draft is left", [await drafts(), (await b.ev(panel)).pressed], [[], []]);
+    await fresh({ hot: true, hang: true, hotData: { sel: "A1", verdicts: { A1: { rec: null, over: [] } } } }); await sleep(100);
+    same("republished again before the db answers: the click is still kept", await b.ev(`__db.snap().verdicts`), { A1: { rec: null, over: [] } });
+    const rec = (tips, verdict = "changes") => ({ rec: { kind: "verdict", node: "A1", verdict, blocking: false, tips, author: "u1", at: 5 }, over: [5] });
+    await fresh({ hot: true, hotData: { sel: "A1", verdicts: { A1: rec({ A1: "0".repeat(40) }), B1: rec({}), C1: { rec: { verdict: "<b>x</b>" } }, ZZ: rec({}), A2: 7 } } }); await ready(); await sleep(300);
+    same("a kept click made on other tips is written and shown stale; anything else in the saved state is ignored", [await drafts(), (await b.ev(panel)).stale, await b.ev(`document.getElementById("err").textContent`)], [[["changes", false]], true, ""]);
+
+    // ---- Confirm again and Discard draft hide themselves: the focus goes to the verdict buttons, not to the page
+    const focused = () => b.ev(`document.activeElement.closest(".vbtns") && document.activeElement.dataset.v`), activate = id => b.ev(`(x => { x.focus(); x.click(); })(document.getElementById(${q(id)}))`);
+    await fresh({ seed: { ...old("A1", { A1: "0".repeat(40) }, "changes"), ...mark } }); await ready(); await activate("vconfirm"); await sleep(300);
+    same("after Confirm again the focus is on the verdict confirmed", await focused(), "changes");
+    await activate("vclear"); await sleep(300);
+    same("after Discard draft it is on the verdict shown", await focused(), "changes");
 
     // ---- a failed write's error stays until the same node succeeds
     await fresh(); await ready(); await b.ev(`__db.slow("^data/", 150); __db.failWrite(1)`); await press("approve"); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("changes"); await sleep(700);
