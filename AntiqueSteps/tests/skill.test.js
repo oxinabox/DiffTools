@@ -68,3 +68,12 @@ test("SKILL.md's verdict read steps: after the marker, the current verdict, stal
   assert.match(skill, /A book's colour comes only from the reviewer's verdict/);
   assert.match(skill, /`agent says: <state>`/);
 });
+
+test("SKILL.md's winner between equal times is the page's: the larger `at`, then the batch id that sorts last", () => {
+  const { shownVerdict } = load(["shownVerdict"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js");
+  const r = (batch, verdict, at, sent = 7) => ({ node: "A1", verdict, blocking: false, tips: {}, at, sent, batch }), won = rows => [rows, [...rows].reverse()].map(x => shownVerdict("A1", x, null, {}).verdict);
+  assert.deepEqual(won([r("b1", "changes", 2), r("b2", "approve", 1)]), ["changes", "changes"], "equal sent: the larger at");
+  assert.deepEqual(won([r("b-x", "approve", 1), r("b-y", "changes", 1)]), ["changes", "changes"], "equal sent and at: the batch id that sorts last");
+  assert.match(skill, /If two rows have the same `sent`, the one with the larger `at` is current, and if those are equal too, the one whose batch id sorts last/);
+  assert.match(skill, /their clocks decide which is newer/);
+});

@@ -203,6 +203,50 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await fresh({ seed: seedV, hangRead: "verdicts$" }); await upto(`document.documentElement.dataset.db === "ok" && document.getElementById("verdict")`, "the panel");
     await upto(`!document.getElementById("older").hidden`, "the 10 s limit of the verdicts read", 12000);
     same("a verdicts read that never answers: after 10 s the panel says that rows could not be loaded, so 'no verdict' is not claimed alone", (await b.ev(panel)).state, "No verdict yet. Some submitted rows could not be loaded, so this may not be the newest verdict.");
+    const submitting = async () => [await b.ev(`document.getElementById("submit").disabled`), await b.ev(`document.getElementById("count").textContent`)];
+    await press("approve"); await sleep(400);
+    same("...and a verdict cannot be sent meanwhile: its order among them is unknown; the draft stays and the page says why", await submitting(), [true, "1 draft, not submitted (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)"]);
+    await b.ev(`__db.hangRead(null); document.getElementById("retry").click()`); await sleep(400);
+    same("after Retry has read them, Submit is on", await submitting(), [false, "1 draft, not submitted"]);
+
+    // ---- devices whose clocks differ
+    const sentRows = async () => Object.values(await docs("review/")).filter(d => d.node).sort((x, y) => y.sent - x.sent).map(d => [d.verdict, d.blocking]);
+    const otherDraft = (verdict, blocking, skew) => b.ev(`__db.put(${q(DR + "v-A1")}, { kind: "verdict", node: "A1", verdict: ${q(verdict)}, blocking: ${blocking}, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: Date.now() + ${skew} })`);
+    const submit = () => b.ev(`document.getElementById("submit").click()`);
+    const now1 = async () => [(await b.ev(panel)).pressed, (await b.ev(panel)).state.split(".")[0], await b.ev(`document.getElementById("count").textContent`)];
+    await fresh(); await ready(); await otherDraft("approve", false, 60000); await sleep(150); await submit(); await sleep(300); await press("changes"); await sleep(400);
+    same("a draft from a device 60s ahead is submitted here, then Changes is set here: it shows and is counted", await now1(), [["changes"], "Draft, not submitted", "1 draft, not submitted"]);
+    ok("and the new draft's time is above the sent one's", Object.values(await docs(DR))[0].at > Object.values(await docs("review/")).find(d => d.node).at);
+    await fresh(); await ready(); await press("approve"); await sleep(150); await submit(); await sleep(300); await otherDraft("changes", true, -60000); await sleep(400);
+    same("Submit here, then a device 60s behind drafts Changes, blocking: it shows and is counted", await now1(), [["changes"], "Draft, not submitted", "1 draft, not submitted"]);
+    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^review/", 300)`); await submit(); await sleep(100); await otherDraft("changes", true, -60000); await sleep(1500);
+    same("a device 60s behind drafts while this tab's Submit runs: that draft is not deleted", [Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]), await now1()], [[["changes", true]], [["changes"], "Draft, not submitted", "1 draft, not submitted"]]);
+    const ahead = { "review/bx": { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000, author: "u2" }, "review/bx/verdicts/A1": { node: "A1", verdict: "approve", blocking: false, tips: { A1: tipOf("A1") }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 } };
+    await fresh({ seed: ahead }); await ready(); await press("changes"); await sleep(200); await b.ev(`document.getElementById("vblock").click()`); await sleep(300); await submit(); await sleep(400);
+    same("an approval from a device 60s ahead is on the page; Changes, blocking submitted here is the current one", [await now1(), (await b.ev(panel)).blocking, (await sentRows())[0]], [[["changes"], "Submitted by you", "No drafts, nothing to submit"], true, ["changes", true]]);
+    same("the marker carries the rows' time", await b.ev(`Object.entries(__db.docs("review/")).filter(([p, d]) => d.node && d.batch !== "bx").map(([, d]) => d.sent - __db.docs("review/")["review/" + d.batch].at)`), [0]);
+    // a retried Submit keeps its time, unless a newer verdict has been seen in between
+    const times = () => b.ev(`__db.log.filter(x => /verdicts\\/A1$/.test(x.path)).map(x => x.data.sent)`);
+    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.failWrite(2)`); await submit(); await sleep(300); await submit(); await sleep(300);
+    same("a retry of a failed Submit keeps the first time", (([x, y]) => x === y)(await times()), true);
+    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.failWrite(2)`); await submit(); await sleep(300);
+    await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
+    await sleep(300); await submit(); await sleep(400);
+    same("another verdict arrives between the failed Submit and the retry: the retry, pressed after seeing it, is the current one", [(await now1())[0], (await sentRows())[0]], [["approve"], ["approve", false]]);
+    await fresh({ seed: ahead, readDelay: { pattern: "verdicts$", ms: 2000 } }); await ready(); await press("changes"); await sleep(400);
+    same("Submit waits while the submitted verdicts are read", await submitting(), [true, "1 draft, not submitted (reading the submitted verdicts before a verdict can be sent)"]);
+    await upto(`!document.getElementById("submit").disabled`, "Submit on once read", 4000); await submit(); await sleep(400);
+    same("and then orders after them", (await sentRows())[0], ["changes", false]);
+    // the lagging snapshot from before the verdict draft existed must not bring an older version of it back
+    await fresh({ snapshotLag: 600 }); await ready();
+    await b.ev(`__db.put(${q(DR + "d9")}, { node: "B1", commit: null, tip: "t", path: "a", side: "new", line: 1, text: "x", key: "k", body: "c", author: "u1", at: 1 })`);
+    await press("approve"); await sleep(50); await press("changes"); await sleep(50); await submit();
+    const came = new Set(); for (let i = 0; i < 80; i++) { came.add((await b.ev(panel)).pressed + " " + (await b.ev(panel)).state.split(".")[0]); await sleep(25); }
+    same("under snapshot lag the older version never comes back after Submit", [...came].filter(x => /approve/.test(x)), []);
+
+    // ---- a failed write's error stays until the same node succeeds
+    await fresh(); await ready(); await b.ev(`__db.slow("^data/", 150); __db.failWrite(1)`); await press("approve"); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("changes"); await sleep(700);
+    same("A1's write failed, B1's queued one worked: the error stays and names A1", await b.ev(`document.getElementById("err").textContent`), "Could not save the verdict on A1: stub: write refused");
 
     // ---- no db, a failing user capability, reads that never answer
     await fresh({ noDb: true }); await upto(`document.documentElement.dataset.db === "none"`, "no db");

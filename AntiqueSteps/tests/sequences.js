@@ -95,14 +95,40 @@ let TIP;   // A1's tip (the node's, from the page)
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
 const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
-    if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(`${jobs[i].pair.join(", then ")}; ${jobs[i].mode}`)) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
+  // every run of three steps across two devices, each 60s ahead or behind (a Submit with no draft is no step, so those runs are left out)
+  const STEPS = ["I set", "I submit", "other tab drafts", "other tab submits"];
+  const possible = steps => { let draft = false; return steps.every(s => { const had = draft; draft = s === "I set" || s === "other tab drafts"; return s !== "I submit" || had; }); };
+  const runs = STEPS.flatMap(x => STEPS.flatMap(y => STEPS.map(z => [x, y, z]))).filter(possible);
+  jobs.push(...[-60000, 60000].flatMap(mine => [-60000, 60000].flatMap(other => runs.map(steps => ({ skew: [mine, other], steps })))));
+    if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(jobs[i].skew ? `${jobs[i].steps.join(", then ")}; clocks` : `${jobs[i].pair.join(", then ")}; ${jobs[i].mode}`)) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
   const total = jobs.length; let failure = null;
   const worker = async () => {
     const b = await launch(), ev = b.ev; let script;
     b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
     const quiet = async () => { for (let ok = 0; ok < 4; await sleep(50)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
+    // Devices whose clocks differ: each step is taken once the one before is on the page, so the last verdict set or submitted is the one shown, whatever the clocks say.
+    const skewRun = async ({ skew: [mine, other], steps }) => {
+      if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+      script = await fx.install(b, { ...MODES["ack before snapshot"].opts });
+      const { identifier } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `window.__real = Date.now; Date.now = () => __real() + ${mine};` });
+      try {
+        await b.open(page, 1366); await fx.until(b, `document.querySelector(".vbtns button") && !document.querySelector(".vbtns button").disabled`, "the panel");
+        let draft = null, sub = null;
+        for (const [i, step] of steps.entries()) {
+          const c = draft ?? sub, verdict = c ? NEXT[c[0]] : "changes", to = [verdict, verdict !== "approve"], at = `(__real() + ${other})`;
+          if (step === "I set") { assert.ok(await ev(vpress(verdict)), "the press was taken"); draft = [verdict, verdict !== "approve" && !!c?.[1]]; }
+          else if (step === "I submit") { await fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"); await ev(`document.getElementById("submit").click()`); [sub, draft] = [draft, null]; }
+          else if (step === "other tab drafts") { await ev(`(() => { const p = "data/users/u1/drafts/v-A1", d = __db.docs("data/")[p]; __db.put(p, { kind: "verdict", node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u1", at: Math.max(${at}, (d?.at ?? 0) + 1) }); })()`); draft = to; }
+          else { await ev(`(() => { const sent = Object.entries(__db.docs("review/")).reduce((t, [, d]) => d.node ? Math.max(t, d.sent + 1) : t, ${at}), batch = "other${i}"; __db.remove("data/users/u1/drafts/v-A1");
+              __db.put("review/" + batch + "/verdicts/A1", { node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u2", at: sent, batch, sent }); __db.put("review/" + batch, { status: "submitted", count: 0, verdicts: 1, at: sent, author: "u2" }); })()`); [sub, draft] = [to, null]; }
+          await quiet(); await sleep(400);
+          assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`)], [draft ?? sub, draft ? "1 draft, not submitted" : "No drafts, nothing to submit"], `after step ${i + 1}, '${step}': the last verdict set or submitted is the one shown`);
+        }
+      } finally { await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
+    };
     try {
       for (let job; !failure && (job = jobs.shift());) {
+        if (job.skew) { try { await skewRun(job); } catch (e) { failure ||= new Error(`${job.steps.join(", then ")}; this device ${job.skew[0] / 1000}s, the other ${job.skew[1] / 1000}s: ${e.message}`); } continue; }
         const { mode, pair, T, single, fresh, bare } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}${fresh ? "; from a fresh verdict draft" : ""}${bare ? ", none submitted" : ""}; Submit at ${T} ms`;
         try {
           if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
