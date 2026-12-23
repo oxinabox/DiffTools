@@ -37,7 +37,7 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   assert.ok(steps.indexOf("1. **Read the batch marker first.**") >= 0 && steps.indexOf("2. Only when") > steps.indexOf("1. **Read"));
   assert.match(skill, /After new commits, rebuild and republish the same artifact\*\*, never a new one/, "a new artifact would leave the comments behind");
   assert.match(steps, /row id is its draft's id and `at`\*\*.*apply it once.*larger `at`/, "the same draft under two batches is one comment");
-  assert.match(skill, /without `user`, .*comments are off with a note/, "no user id, no comments: nothing is written to a path others can read");
+  assert.match(skill, /without `user`, .*comments and verdicts are off with a note/, "no user id, no comments: nothing is written to a path others can read");
   assert.doesNotMatch(skill, /`drafts\/`/);
 });
 

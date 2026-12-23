@@ -253,20 +253,21 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
       same(`after ${what} it is not a draft again`, [await now1(), await b.ev(`document.getElementById("vclear").hidden`), await b.ev(warn)], [[["approve"], "Submitted by you", "No drafts, nothing to submit"], true, false]);
     }
 
-    // ---- a first Submit whose marker landed and only its answer was lost, then a newer verdict seen before this batch's own marker: the retry is a new batch above it, the first left as it was
+    // ---- a first Submit whose marker lands only after its error (the list read back does not have it, but does have a newer verdict): the retry is a new batch above it, the first left as it was
     const shared = () => b.ev(`__db.log.filter(x => x.path.startsWith("review/")).map(x => [x.path, x.data.sent ?? x.data.at])`);
     const kinds = l => l.map(([p]) => p.split("/")[2] ?? "marker"), batches = l => new Set(l.map(([p]) => p.split("/")[1]));
     await fresh({ snapshotLag: 900 }); await ready(); await press("approve"); await sleep(1100);
     await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
-    await sleep(600); await b.ev(`__db.failAfter(2)`); await submit(); await sleep(450);
+    await sleep(600); await b.ev(`__db.failAfter(1, "timeout", "^review/[^/]+$", 1500)`); await submit(); await sleep(450);
     const first = (await shared());
-    same("the newer verdict is read, the own batch not yet: Submit can be pressed again", [first.length, (await submitting())[0]], [2, false]);
+    same("the newer verdict is read, the own marker is not in: Submit can be pressed again", [first.length, (await submitting())[0]], [1, false]);
     await submit(); await sleep(1500);
     const second = (await shared()).slice(first.length);
     same("the retry writes a new batch with a time above the newer verdict's, and finishes: the draft is gone", [kinds(second), batches([...first, ...second]).size, second[0]?.[1] > first[0][1] + 50000, Object.keys(await docs(DR)), (await submitting())[1], await b.ev(`document.getElementById("err").textContent`)],
-      [["verdicts", "marker"], 2, true, [], "No drafts, nothing to submit", ""]);
+      [["verdicts", "marker", "marker"], 2, true, [], "No drafts, nothing to submit", ""]);
+    same("...and stays the verdict shown when the first marker lands late", (await now1())[0], ["approve"]);
 
-    // ...and the same when the marker did not land (the page cannot tell): a new batch, its rows and marker with one time, the marker last
+    // ...and the same when the marker was refused: a new batch, its rows and marker with one time, the marker last
     await fresh(); await ready(); await press("approve"); await sleep(300); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("comment"); await sleep(300);
     await b.ev(`__db.failWrite(3)`); await submit(); await sleep(300);
     await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
@@ -280,10 +281,27 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await sleep(300); await submit(); await sleep(400);
     same("comments alone: the retry after a newer verdict is the same batch", [kinds(await shared()), batches(await shared()).size], [["comments", "comments", "marker"], 1]);
 
-    // ---- leaving while a verdict is still being written asks, though no draft is counted yet
+    // ---- leaving while a verdict is still being written asks, also when that is a discard and no draft is left to count
     await fresh(); await ready(); await b.ev(`__db.slow("^data/", 600)`); await press("approve"); await sleep(100);
-    same("leaving while the first verdict is being saved asks", [await b.ev(`document.getElementById("count").textContent`), await b.ev(warn)], ["No drafts, nothing to submit (saving...)", true]);
+    same("leaving while the first verdict is being saved asks", [await b.ev(`document.getElementById("count").textContent`), await b.ev(warn)], ["1 draft, not submitted (saving...)", true]);
+    await sleep(3800); await b.ev(`document.getElementById("vclear").click()`); await sleep(100);   // (past the 3 s that the save's acknowledgement keeps the draft shown)
+    same("leaving while it is being discarded asks", [await b.ev(`document.getElementById("count").textContent`), await b.ev(warn)], ["No drafts, nothing to submit (saving...)", true]);
     await sleep(800);
+
+    // ---- a Submit whose marker is out or refused: the verdict stays a draft on the panel, never "Submitted by"
+    const state = async () => [(await b.ev(panel)).state, ...(await submitting())];
+    await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(`__db.slow("^review/[^/]+$", 500); __db.failWrite(1, "invalid_argument", "^review/[^/]+$")`); await submit(); await sleep(250);
+    same("while the marker is out", await state(), ["Draft, not submitted.", true, "1 draft, submitting..."]);
+    await upto(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the refusal"); same("refused", await state(), ["Draft, not submitted.", false, "1 draft, not submitted"]);
+    await submit(); await sleep(900); same("pressed again", [await state(), await b.ev(`document.getElementById("err").textContent`)], [["Submitted by you.", true, "No drafts, nothing to submit"], ""]);
+    // no list of markers answers after a lost answer: a failure, until Retry finds the batch, of a verdict alone too
+    await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(`__db.failAfter(1, "timeout", "^review/[^/]+$"); __db.hangRead("^review$")`); await submit();
+    await upto(`document.getElementById("err").textContent.startsWith("Submit failed")`, "no way to tell", 13000); await b.ev(`__db.hangRead(null); document.getElementById("retry").click()`); await sleep(300);
+    same("Retry finds it, and the error goes", [await state(), await b.ev(`document.getElementById("err").textContent`)], [["Submitted by you.", true, "No drafts, nothing to submit"], ""]);
+
+    // ---- the drafts list ends with an error: the verdict drafted stays shown, nothing can be set, and the panel says to reload
+    await fresh(); await ready(); await press("changes"); await sleep(200); await b.ev(`__db.endRead("lists/drafts$")`); await sleep(100);
+    const over = await b.ev(panel); same("the drafts list ended", [over.pressed, over.off, over.blockOff, over.confirm, over.clear, over.state], [["changes"], true, true, false, false, "Your drafts stopped updating: reload the page to set a verdict. The last one known here is a draft, not submitted."]);
 
     // ---- a republish while writes are out: the new page writes what was asked, so an older verdict cannot stand
     const republished = async opts => { const hotData = await b.ev(`JSON.parse(JSON.stringify(__db.snap()))`), seed = await docs(""); await fresh({ hot: true, hotData, seed, ...opts }); await ready(); };
@@ -315,6 +333,14 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     // ---- no db, a failing user capability, reads that never answer
     await fresh({ noDb: true }); await upto(`document.documentElement.dataset.db === "none"`, "no db");
     same("no db capability: the buttons are off, with the note", [(await b.ev(panel)).off, /database capability/.test((await b.ev(panel)).state), await b.ev(`__db.log.length`)], [true, true, 0]);
+    for (const opts of [{ uid: null }, { userId: "null" }]) {
+      await fresh(opts); await upto(`document.documentElement.dataset.db === "none"`, "no user id");
+      same("no user id: the buttons are off, and the note says why " + q(opts), [(await b.ev(panel)).off, (await b.ev(panel)).state, await b.ev(`__db.log.length`)], [true, "Verdicts need to know who you are, and this page cannot tell, so it cannot save a verdict.", 0]);
+    }
+    // a reader who may not write sees the submitted verdict, a stale one with its label, and has nothing to press; a click kept over a republish is not written
+    await fresh({ canWrite: false, seed: { ...old("A1", { A1: "0".repeat(40) }, "changes"), ...mark }, hot: true, hotData: { sel: "A1", verdicts: { A1: rec({ A1: tipOf("A1") }) } } }); await upto(`document.querySelector(".vbtns [aria-pressed=true]")`, "the submitted verdict"); await sleep(200);
+    const view = await b.ev(panel); same("a reader who may not write", [view.pressed, view.off, view.blockOff, view.confirm, view.clear, view.stale, await b.ev(`__db.log.length`)], [["changes"], true, true, false, false, true, 0]);
+    ok("and the note says so: " + view.state, /stale: .* You can view verdicts, but not save one\.$/.test(view.state));
     await fresh({ userError: "throw" }); await upto(`document.documentElement.dataset.db === "none"`, "the user capability failing");
     same("a failing user capability: nothing can be set, nothing is written anywhere", [(await b.ev(panel)).off, await b.ev(`__db.log.length`), Object.keys(await docs(""))], [true, 0, []]);
     await fresh({ hangRead: "^review$|drafts$" }); await upto(`document.getElementById("verdict")`, "the panel");

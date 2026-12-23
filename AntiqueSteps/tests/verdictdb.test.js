@@ -13,14 +13,10 @@ const row = (batch, node, extra = {}) => [`review/${batch}/verdicts/${node}`, { 
 const marker = (batch, at) => [`review/${batch}`, { status: "submitted", count: 0, verdicts: 1, at }];
 const many = n => { const seed = {}; for (let i = 1; i <= n; i++) { const [rp, r] = row("b" + i, "N" + i, { sent: i }); seed[rp] = r; const [mp, m] = marker("b" + i, i); seed[mp] = m; } return Object.fromEntries(Object.entries(seed)); };
 
-test("a verdict draft is private: under data/users/<id>/lists/drafts, never under review/ (also with no user capability: the shared drafts/ path, still not review/)", async () => {
+test("a verdict draft is private: under data/users/<id>/lists/drafts, never under review/", async () => {
   const { h, s } = await opened();
   await h.putDraft("v-A1", vdraft("A1"));
   assert.deepEqual(Object.keys(s.docs("")), [P + "v-A1"]);
-  const anon = await opened({ uid: null });
-  await anon.h.putDraft("v-A1", vdraft("A1"));
-  assert.deepEqual(Object.keys(anon.s.docs("")), ["drafts/v-A1"]);
-  assert.equal(Object.keys(s.docs("review")).length + Object.keys(anon.s.docs("review")).length, 0);
 });
 
 test("watchDrafts gives verdict drafts with their kind, mixed with comment drafts; one of the wrong shape is ignored and counted", async () => {
@@ -150,17 +146,17 @@ test("what a Submit wrote is there at once, one row each, until a snapshot holds
 });
 
 test("a submitted batch no snapshot shows within the limit is counted as a read without an answer, its verdict still shown; retry() reads it", async () => {
-  for (const lag of [{ snapshotLag: 5000 }, { readDelay: { pattern: "^review/", ms: 5000 } }]) {
+  for (const lag of [{ hangRead: "^review$" }, { readDelay: { pattern: "^review/", ms: 5000 } }]) {
     const { h, s } = await opened(lag, 60); let v = [], failed = 0;
     const w = h.watchShared((l, k, f, vs) => { v = vs; failed = f; }); await tick();
     await h.submit(planSubmit([vdraft("A1")], "u1", "b1", 9));
     assert.deepEqual([v.length, failed], [1, 0]);
-    // no marker in sight: the batch's verdicts, once; marker seen but its reads slow: its two collections, the verdicts one not counted twice
-    const n = lag.snapshotLag ? 1 : 2; await wait(() => failed >= n); await new Promise(r => setTimeout(r, 100));
+    // no marker list: that and the batch's verdicts, once; marker seen but its reads slow: its two collections, the verdicts one not counted twice
+    const n = 2; await wait(() => failed >= n); await new Promise(r => setTimeout(r, 100));
     assert.deepEqual([v.length, failed], [1, n], "past the limit: counted, and still shown");
     s.hangRead(null); w.retry(); await new Promise(r => setTimeout(r, 100));
     assert.equal(v.length, 1, "shown once after a retry too");
-    if (lag.snapshotLag) assert.equal(failed, 0, "the retry read it");
+    if (lag.hangRead) assert.equal(failed, 0, "the retry read it");
   }
 });
 
@@ -181,12 +177,6 @@ test("the sixth argument says whether every submitted verdict is known: wait unt
   assert.equal(newest, "ok", "comments say nothing of a verdict's order");
 });
 
-test("a user capability that errors (throws, hangs, gives no id) opens no handle: verdict drafts are never written to the shared path", async () => {
-  await assert.rejects(openDb(makeStub({ userError: "throw" }).claude), /user capability failed/);
-  await assert.rejects(openDb(makeStub({ userError: "hang" }).claude, 30), /did not answer/);
-  await assert.rejects(openDb(makeStub({ userId: "empty" }).claude), /no user id/);
-});
-
 test("a verdict draft write that is slow or refused fails visibly; put, update-less set and delete leave exactly the expected docs", async () => {
   const { h, s } = await opened({}, 30);
   s.failWrite(1); await assert.rejects(h.putDraft("v-A1", vdraft("A1")), /refused/);
@@ -194,4 +184,12 @@ test("a verdict draft write that is slow or refused fails visibly; put, update-l
   assert.deepEqual(Object.keys(s.docs(P)), [P + "v-A1"]); assert.equal(s.docs(P)[P + "v-A1"].verdict, "approve");
   await h.dropDraft("v-A1"); assert.deepEqual(Object.keys(s.docs(P)), []);
   s.slow("v-A1", 150); await assert.rejects(h.putDraft("v-A1", vdraft("A1")), /did not answer/);
+});
+
+test("a verdict's marker that is out or refused: no verdict row is told, and whether the newest is known does not turn 'ok' before the list is read back", async () => {
+  const { h, s } = await opened(), told = []; let v = [];
+  h.watchShared((l, k, f, vs, loading, n) => { v = vs; told.push([vs.length, n]); }); await tick();
+  s.slow("^review/b1$", 60); s.failWrite(1, "invalid_argument", "^review/b1$"); const p = h.submit(planSubmit([vdraft("A1")], "u1", "b1", 9)); p.catch(() => {}); await tick(); told.length = 0;
+  await assert.rejects(p, /refused/); assert.deepEqual([told.every(([n]) => n === 0), v, told.at(-1)], [true, [], [0, "ok"]]);
+  await h.submit(planSubmit([vdraft("A1")], "u1", "b1", 9)); assert.deepEqual(v.map(r => r.verdict), ["changes"]);
 });
