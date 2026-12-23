@@ -163,13 +163,13 @@ test("an older batch whose read never answers is reported, the others still come
   await tick(); assert.equal(failed, 0);
 });
 
-test("a live batch pushed out of the newest 30 before its rows have arrived is read once, not lost", async () => {
+test("a live batch pushed out of the newest BATCHES before its rows have arrived is read once, not lost", async () => {
   const { h, s } = await opened({ seed: many(40), readDelay: { pattern: "^review/b\\d+/comments$", ms: 150 } }, 2000); let got = [], failed = -1;
   h.watchShared((l, n, f) => { got = l; failed = f; });
   await new Promise(r => setTimeout(r, 30));   // the markers are in, no batch's rows yet
-  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // b11, the oldest of the 30 live ones, is pushed out of the newest 30
+  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // the oldest of the live ones is pushed out of the newest BATCHES
   for (let i = 0; i < 100 && got.length < 41; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(got.length, 41, "b11 included"); assert.ok(got.some(c => c.batch === "b11")); assert.equal(failed, 0);
+  assert.equal(got.length, 41, "that one included"); assert.ok(got.some(c => c.batch === "b" + (41 - BATCHES))); assert.equal(failed, 0);
 });
 
 test("reads that never answer are reported, never taken for empty: a live batch, the marker list; retry() asks again", async () => {
