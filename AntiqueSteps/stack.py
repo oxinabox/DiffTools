@@ -1,8 +1,11 @@
 import re
 
 
-def validate(stack, selected=None):
-    """Refuse a stack.json or --node (one id, or None) the build cannot use, before any git call. Raises SystemExit with the reason."""
+def validate(stack, selected=None, themes=("library",)):
+    """Refuse a stack.json or --node (one id, or None) the build cannot use, before any git call. `themes` are the ids of the theme files
+    that exist. Raises SystemExit with the reason."""
+    if "theme" in stack and stack["theme"] not in themes:
+        raise SystemExit(f"theme {stack['theme']!r} is not one of the themes: {', '.join(themes)}")
     # values starting with "-" would reach git as options
     if stack["repo"].startswith("-") or stack["main"].startswith("-"):
         raise SystemExit("repo and main must not start with '-'")

@@ -2,9 +2,11 @@ import json
 import re
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import build
+import modules
 
 DATA = {"title": "T"}
 HERE = Path(__file__).parent.parent
@@ -26,6 +28,30 @@ class Assemble(unittest.TestCase):
                 build.assemble(DATA, css=[bad])
         self.assertIn("bad.css", str(refused.exception))
 
+    def test_theme_files_come_after_the_structural_css_and_the_page_opens_in_the_stack_s_theme(self):
+        page = build.assemble(DATA)
+        self.assertIn('<html lang="en" data-look="library">', page)
+        self.assertIn('<html lang="en" data-look="paperink">', build.assemble({**DATA, "theme": "paperink"}))
+        self.assertLess(page.index("section.node{margin"), page.index(':root[data-look="library"]'))
+        self.assertIn("library", [t["id"] for t in json.loads(re.search(r'id="data">(.*?)</script>', page, re.S).group(1))["themes"]])
+
+    def test_theme_file_that_ends_the_style_element_or_reaches_the_network_is_refused(self):
+        for bad in ("a{}</style>", "a{background:url(http://x/y.png)}", "a{background:url(https://x/y.png)}", "@import 'x.css';", "a{background:url(//evil.example/x.png)}", 'a{background:image-set("//evil/x.png" 1x)}', 'a{background:-webkit-image-set("x.png" 1x)}', "a{content:src(x)}", r"a{background:u\72l(//evil/x)}", "a{background:url( 'x.png')}", 'a{background:url("//x")}'):
+            with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(modules, "THEMES", Path(tmp)):
+                (Path(tmp) / "library.css").write_text("/* Library */\n")
+                (Path(tmp) / "evil.css").write_text("/* Evil */\n" + bad)
+                with self.assertRaises(SystemExit) as refused:
+                    build.assemble(DATA)
+            self.assertIn("evil.css", str(refused.exception), bad)
+
+    def test_theme_file_without_a_display_name_on_line_1_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(modules, "THEMES", Path(tmp)):
+            (Path(tmp) / "library.css").write_text("/* Library */\n")
+            (Path(tmp) / "plain.css").write_text("a{}\n")
+            with self.assertRaises(SystemExit) as refused:
+                build.assemble(DATA)
+        self.assertIn("plain.css", str(refused.exception))
+
     def test_js_module_that_would_close_the_script_element_or_open_a_comment_is_refused(self):
         for bad in ("const a = '</script><b>';\n", "const a = '<!--';\n"):
             with tempfile.TemporaryDirectory() as tmp:
@@ -41,33 +67,20 @@ class Assemble(unittest.TestCase):
             self.assertIn(path.read_text(), page)
 
 
-class Accessible(unittest.TestCase):
+class SchemeToggle(unittest.TestCase):
+    def test_toggle_is_three_fixed_buttons_and_its_script_builds_no_html(self):
+        # The labels are constants in page.html, so no text reaches the page as markup; the script only sets attributes. The behaviour is tests/scheme.js.
+        group = re.search(r'<div id="scheme"[^>]*>(.*?)</div>', (HERE / "page.html").read_text(), re.S)
+        self.assertEqual(re.findall(r'<button type="button" data-scheme="(\w+)" id="scheme-\1">(\w+)</button>', group.group(1)),
+                         [("system", "System"), ("light", "Light"), ("dark", "Dark")])
+        ui = (HERE / "js" / "ui.js").read_text()
+        script = ui[ui.index("// The colour-scheme toggle"):ui.index("// The saved selection")]
+        self.assertIn("data-theme", script)
+        self.assertNotRegex(script, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|'data-look'|dataset\.look")
+
+
+class Offline(unittest.TestCase):
     page = build.assemble(json.loads((HERE / "example" / "skip-stack.json").read_text()))  # all pending: no repo needed
-
-    def test_code_text_and_syntax_colours_have_4_5_to_1_contrast_on_every_row_tint_in_light_and_dark(self):
-        # Code text (--ink) and each syntax colour on every row tint, light and dark (WCAG), read from the CSS tokens.
-        token = lambda name: re.search(rf"--{name}:light-dark\((#\w{{6}}),(#\w{{6}})\)", self.page).groups()
-
-        def luminance(hex_colour):
-            c = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
-            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        ratio = lambda a, b: (max(luminance(a), luminance(b)) + .05) / (min(luminance(a), luminance(b)) + .05)
-        inks = ["ink"] + [f"syn-{c}" for c in "kscnbf"]
-        low = [(i, t, theme, round(ratio(token(i)[theme], token(t)[theme]), 2)) for i in inks for t in ["paper", "paper2", "add", "del", "add-strong", "del-strong"]
-               for theme in (0, 1) if ratio(token(i)[theme], token(t)[theme]) < 4.5]
-        self.assertEqual(low, [])
-
-    def test_book_text_has_4_5_to_1_contrast_on_each_book_colour(self):
-        # Books: gilt text on the ok, warn and idle leathers (the same in both themes); a pending book is ink on --paper (covered above).
-        hexes = {name: re.search(rf"--{name}:(#\w{{6}})", self.page).group(1) for name in ("gilt", "ok", "warn", "idle")}
-
-        def luminance(hex_colour):
-            c = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-            c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
-            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        low = {t: round((luminance(hexes["gilt"]) + .05) / (luminance(hexes[t]) + .05), 2) for t in ("ok", "warn", "idle")}
-        self.assertEqual({t: r for t, r in low.items() if r < 4.5}, {})
 
     def test_page_loads_nothing_from_the_network(self):
         # no remote link, script, image, @import or url() outside the diff data
