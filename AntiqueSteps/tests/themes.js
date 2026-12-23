@@ -83,7 +83,9 @@ const facts = `(() => {
     minus: [...document.querySelectorAll(".row.d .s")].every(e => e.textContent === "\\u2212" && shown(e)) && !!document.querySelector(".row.d .s"),
     bar: moved ? /inset/.test(getComputedStyle(moved).boxShadow) : null,
     selected: sel && other ? { sel: getComputedStyle(sel).boxShadow, other: getComputedStyle(other).boxShadow, lift: getComputedStyle(sel).transform } : null,
-    ribbon: (g => g && { stops: [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor), rows: [d, a] })(document.querySelector(".diffset>svg linearGradient")),
+    ribbon: (g => g && { stops: [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor), rows: [d, a],
+      // CSS beats the fill attribute, so what each band is painted with must still be its own gradient
+      painted: [...document.querySelectorAll("path.ribbon")].map(p => [getComputedStyle(p).fill.replace(/"/g, ""), p.getAttribute("fill")]).find(([got, want]) => got !== want) })(document.querySelector(".diffset>svg linearGradient")),
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     urls: [...document.querySelectorAll("style")].flatMap(s => s.textContent.match(/https?:\\/\\/[^\\s"')]*/g) || []) };
 })()`;
@@ -161,6 +163,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         if (!f.ribbon) fail(where, "no move ribbon to measure")
         else if (String(f.ribbon.stops) !== String(f.ribbon.rows))
           fail(where, `the move ribbon runs from ${f.ribbon.stops.join(" to ")}, not from the removed line's ${f.ribbon.rows[0]} to the added line's ${f.ribbon.rows[1]}`);
+        if (f.ribbon?.painted) fail(where, `a move ribbon is painted ${f.ribbon.painted[0]}, not with its gradient ${f.ribbon.painted[1]}`);
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
         // nothing may stick out of the right side of a step nothing builds on (a twig stub, a rail): the strip just right of such a book looks like the strip above it
