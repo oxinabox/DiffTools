@@ -12,7 +12,8 @@ const BATCHES=28,FIELDS=['node','commit','tip','path','side','line','text','key'
 const cached=c=>(c.metadata?.fromCache??c.fromCache)===true;   // a snapshot that may be empty or old: the service says so when it is offline
 // Whether a snapshot holds a write of this page's own that is still out: true or false, undefined when the service does not say, null for one from the cache, which confirms nothing.
 const pending=s=>cached(s)?null:s.metadata?.hasPendingWrites;
-const within=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(what+' did not answer')),ms))]);
+// The error's `out` is p, which may still be answered.
+const within=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Object.assign(new Error(what+' did not answer'),{out:p})),ms))]);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // A write the service was too busy for, or could not be reached for, is made once more after a short random wait. No other error is: it would only fail again, or is not known to be safe.
 const retried=async f=>{try{return await f()}catch(e){if(e?.code!=='resource_exhausted'&&e?.code!=='unavailable')throw e;await wait(300+Math.random()*500);return f()}};

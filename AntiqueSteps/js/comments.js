@@ -34,12 +34,13 @@ const reveal_=row=>{
 // Put every comment of the shown node where it belongs, the open composer, and the header's counter. Cards are rebuilt only when the node, the
 // drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
 const paintComments=()=>{
- const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated'),held=waitsForVerdicts(left());
+ const node=review.querySelector('section.node'),n=left().length,unsure=Object.keys(vclicks.out),out=document.getElementById('outdated'),held=waitsForVerdicts(left());
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
   (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'')+
-  (!held?'':S.vread==='wait'?' (reading the submitted verdicts before a verdict can be sent)':' (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)');
- document.getElementById('submit').disabled=!n||held||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
+  (!held?'':S.vread==='wait'?' (reading the submitted verdicts before a verdict can be sent)':' (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)')+
+  (unsure.length?` (Submit waits: the database has not said whether the last verdict on ${unsure.join(', ')} was saved; set it again to go on)`:'');
+ document.getElementById('submit').disabled=!n||held||unsure.length>0||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
  document.getElementById('oldertext').textContent=`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
@@ -81,7 +82,7 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
   else await track(DB.putDraft(id,row),id,{...row,id});
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id and time, so what it writes again is the same docs with the same data.
-const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds))return;
+const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds)||Object.keys(vclicks.out).length)return;
  const key=JSON.stringify(ds.map(d=>[d.id,d.body,d.at,d.verdict,d.blocking]));if(attempt?.key!==key)attempt={key,id:rid(),at:Date.now()};
  // The newest submitted time wins (verdict.js), so a batch with a verdict goes above every other batch's verdict seen, whatever that device's clock says. If that moves a
  // failed try's time, it is a new batch: that try's marker may have landed, and a submitted batch is never rewritten.
