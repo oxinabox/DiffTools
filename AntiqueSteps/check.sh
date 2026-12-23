@@ -431,7 +431,7 @@ for n in stack:
 # E's state is 'pending': its book says pending once (where the hash goes) and leaves the state empty; D says pending and its state
 pending = lambda node: re.search(rf'id="book-{node}"[^>]*>(<span class="id">{node}</span><code>pending</code><span class="st">(.*?)</span>)', dom)
 expect(pending("E") and pending("E").group(2) == "" and pending("D").group(2) == "agent says: next", "pending books say pending once, with their state if it adds something")
-expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"(?! id="vblock")|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone (a verdict's Blocking box apart)")
+expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"(?! id="vblock"| data-path=")|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone (a verdict's Blocking box and the files' Viewed boxes apart)")
 a1, c1 = section("A1"), section("C1")
 # every file box says how wide it wants to be (layout.py, unit-tested), within the clamp
 widths = re.findall(r'<div class="file"( style="--w:(\d+)ch")?', "".join(probe["html"].values()))
