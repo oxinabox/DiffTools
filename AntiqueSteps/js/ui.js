@@ -30,7 +30,7 @@ on(()=>{schemeBtns.forEach(b=>{const on=b.dataset.scheme===S.scheme;b.setAttribu
  const v=S.scheme==='system'?atLoad:S.scheme;v?document.documentElement.setAttribute('data-theme',v):document.documentElement.removeAttribute('data-theme')});
 document.getElementById('scheme').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({scheme:b.dataset.scheme})});
 // Arrow keys move to the next button and press it (Space and Enter press the focused one, as buttons do).
-document.getElementById('scheme').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!d)return;
+document.getElementById('scheme').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!d||e.altKey||e.ctrlKey||e.metaKey)return;   // Alt+Left and Cmd+Left are the browser's Back
  e.preventDefault();const n=schemeBtns[(schemeBtns.indexOf(e.target)+d+schemeBtns.length)%schemeBtns.length];set({scheme:n.dataset.scheme});n.focus()});
 
 // The saved selection if that node still exists, else --node's, else the first with a branch; the saved theme if its file still exists, else the stack's.
