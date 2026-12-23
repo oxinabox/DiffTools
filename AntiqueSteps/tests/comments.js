@@ -551,7 +551,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await until(`document.querySelectorAll("#outdated .cmt.sent").length >= 42`, "the batches read before the one that hangs", 6000);
     assert.equal(await ev(`document.getElementById("older").hidden`), true, "no complaint before the 10 s are over");
     await until(`!document.getElementById("older").hidden`, "the note about the older batch", 14000);
-    assert.match(await text("#oldertext"), /^Some submitted comments could not be loaded \(1 read got no answer\)\.$/);
+    assert.match(await text("#oldertext"), /^Some submitted comments or verdicts could not be loaded \(1 read got no answer\)\.$/);
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 44`, "and the others after it", 3000);
     await draft("a", 0, "A save later."); assert.equal(await ev(`document.getElementById("older").hidden`), false, "a save does not clear it");
     await ev(`__db.hangRead(null)`); await click("#retry");
