@@ -7,33 +7,28 @@ const tipsNow=id=>tipsOf(id,NODES);
 const draftOf=id=>left().find(d=>d.kind==='verdict'&&d.node===id);
 const verdictOf=id=>shownVerdict(id,S.vsubs,draftOf(id),tipsNow(id));
 const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
-// One write at a time, in the order of the clicks, so the draft the db ends with is the last one asked for. Until a click's write has settled, what it asked for is what the
-// page shows and what the next click is judged against (`asked`: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}), not the last acknowledged write.
-let vchain=Promise.resolve();const asked=Object.create(null);
-const curOf=id=>id in asked?asked[id].r:verdictOf(id);
-const ask=(node,rec)=>{const id='v-'+node,what=rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,e=asked[node]={r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec};set({});
- const write=()=>rec?track(DB.putDraft(id,rec),id,{...rec,id}):track(DB.dropDraft(id),id,null);
- return vchain=vchain.then(async()=>{try{await write();if(S.err.startsWith(`Could not ${what}:`))set({err:''})}catch(x){set({err:`Could not ${what}: ${x.message}`})}
-  finally{if(asked[node]===e){delete asked[node];set({})}}})};
+// The clicks on verdicts (writes.js); asked: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}.
+const vclicks=clicks();
+const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
+const ask=(node,rec)=>{const id='v-'+node;
+ return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,
+  ()=>rec?track(DB.putDraft(id,rec),id,{...rec,id}):track(DB.dropDraft(id),id,null))};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
 // confirm: the same verdict again on the tips of now (Confirm again, or pressing the verdict that is already pressed while it is stale).
 const setVerdict=(node,verdict,blocking,confirm)=>{
  if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
  const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm)return;   // nothing would change
  // the versions written over, and this one, are this tab's own past: comments.js, `written`
- const id='v-'+node,over=[draftOf(node)?.at,asked[node]?.r?.at].filter(Boolean),
+ const id='v-'+node,over=[draftOf(node)?.at,vclicks.asked[node]?.r?.at].filter(Boolean),
   rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[]].map(t=>t+1))});
  written.set(id,new Set([...written.get(id)??[],...over,rec.at]));
  return ask(node,rec)};
 const clearVerdict=node=>{if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
  return ask(node,null)};
-// A republish must not lose a click whose write is still out (an Approve left standing after Changes was pressed is a false approval): the hot snapshot keeps what was
-// asked, and the new page writes it again once it has the db (ui.js hands it over, which may be before or after that).
-let kept=null;
-const unwritten=()=>({...kept,...Object.fromEntries(Object.entries(asked).map(([n,e])=>[n,{rec:e.rec,over:[...written.get('v-'+n)??[]]}]))});
-const rewrite=()=>{if(S.db!=='ok'||!kept)return;
- for(const [node,k] of Object.entries(kept))if(Object.hasOwn(NODES,node)&&Array.isArray(k?.over)&&(k.rec===null||k.rec&&verdictOk(k.rec)&&k.rec.node===node)){written.set('v-'+node,new Set(k.over));ask(node,k.rec&&mkVerdict(k.rec))}
- kept=null};
+// What a republish keeps of the clicks not yet written (an Approve left standing after Changes was pressed is a false approval), and the new page writing them.
+const unwritten=()=>vclicks.unwritten((n,e)=>({rec:e.rec,over:[...written.get('v-'+n)??[]]}));
+const rewrite=()=>{if(S.db!=='ok')return;
+ for(const [node,k] of vclicks.take())if(Object.hasOwn(NODES,node)&&Array.isArray(k?.over)&&(k.rec===null||k.rec&&verdictOk(k.rec)&&k.rec.node===node)){written.set('v-'+node,new Set(k.over));ask(node,k.rec&&mkVerdict(k.rec))}};
 const paintVerdict=()=>{
  const up=S.dl==='ok'&&S.db==='ok',seen=up||S.db==='view'||S.dl==='ended';   // up: a verdict can be set; seen: what is known can be shown
  for(const n of R){const v=curOf(n.id),bk=document.getElementById('book-'+n.id),seal=document.getElementById('seal-'+n.id),tone=toneOf(v);

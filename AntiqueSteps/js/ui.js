@@ -36,7 +36,7 @@ document.getElementById('scheme').addEventListener('keydown',e=>{const d={ArrowL
 
 // The saved selection if that node still exists, else --node's, else the first with a branch; the saved theme if its file still exists, else the stack's.
 const start=s=>{const known=new Set(R.flatMap(n=>n.commits.map(c=>commitId(n,c))));
- set({theme:pickNode(D.themes.map(t=>t.id),s.theme,D.theme),scheme:pickNode(['system','light','dark'],s.scheme,'system'),sel:pickNode(R.map(n=>n.id),s.sel,D.selected),open:(s.open??[]).filter(id=>known.has(id)),compose:okCompose(s.compose)});kept=s.verdicts;rewrite()};
+ set({theme:pickNode(D.themes.map(t=>t.id),s.theme,D.theme),scheme:pickNode(['system','light','dark'],s.scheme,'system'),sel:pickNode(R.map(n=>n.id),s.sel,D.selected),open:(s.open??[]).filter(id=>known.has(id)),compose:okCompose(s.compose)});vclicks.keep(s.verdicts);rewrite()};
 const hot=window.claude?.hot;
 hot?.snapshot?.(snapshot);
 hot?.ready?hot.ready(start):start(hot?.data??{});
