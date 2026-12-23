@@ -89,16 +89,18 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
   if(c.edit)await track(DB.editDraft(id,now),row&&id,row);
   else await track(DB.putDraft(id,row),id,{...row,id});
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
-// Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
+// Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs; if the
+// marker did land and only its answer was lost, the batch is submitted and the retry writes nothing.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds))return;
- const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid(),at:Date.now()};
- // The newest submitted time wins (verdict.js), so this batch goes above every other batch's verdict seen, whatever that device's clock says. A retry keeps its time unless a newer one has been seen since.
- attempt.at=S.vsubs.reduce((t,r)=>r.batch===attempt.id?t:Math.max(t,r.sent+1),attempt.at);
+ const key=JSON.stringify(ds.map(rowIdOf)),retry=attempt?.key===key;if(!retry)attempt={key,id:rid(),at:Date.now()};
  if(ds.some(d=>d.id===newId))newId=null;   // the composer may still hold this draft's id (a lost save answer): what is saved while this Submit runs is a new draft
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);let answered;
- try{answered=await DB.submit(planSubmit(ds,DB.author,attempt.id,attempt.at));clearTimeout(slow);ds.forEach(d=>{markSent(d);delete ack[d.id]});attempt=null;
+ try{const there=retry&&await DB.landed(attempt.id);
+  // The newest submitted time wins (verdict.js), so this batch goes above every other batch's verdict seen, whatever that device's clock says. A retry keeps its time unless a newer one has been seen since.
+  if(!there)attempt.at=S.vsubs.reduce((t,r)=>r.batch===attempt.id?t:Math.max(t,r.sent+1),attempt.at);
+  answered=await DB.submit(planSubmit(ds,DB.author,attempt.id,attempt.at),there);clearTimeout(slow);ds.forEach(d=>{markSent(d);delete ack[d.id]});attempt=null;
   set({drafts:merge(rawD,false),err:!answered?"Submitted, but the database's answer was lost. Reload to check.":S.err.startsWith('Still waiting')?'':S.err})}
  catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
  // the drafts' deletes, only once the marker's own write was answered: a list that has the marker can still be wrong. One not deleted is hidden anyway, since the submitted row has its id (unsent)
