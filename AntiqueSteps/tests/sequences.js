@@ -54,6 +54,8 @@ const NEXT = { approve: "changes", changes: "comment", comment: "approve" };
 const VACTIONS = {
   "set verdict": m => ({ js: vpress("changes"), to: setV(m, "changes") }),
   "change verdict": m => ({ js: vpress(NEXT[shownV(m).verdict]), to: setV(m, NEXT[shownV(m).verdict]) }),
+  // so that "set, then press approve" goes there and back: from a fresh approval the second click must undo the first, even while its write is out
+  "press approve": m => ({ js: vpress("approve"), to: setV(m, "approve") }),
   "tick blocking": m => shownV(m).verdict !== "approve" && { js: `(() => { const e = document.getElementById("err"), b = document.getElementById("vblock"); if (!b || b.disabled) return false; e.textContent = ""; b.click(); return !/^A submit is running/.test(e.textContent); })()`, to: { ...m, v: { verdict: shownV(m).verdict, blocking: !shownV(m).blocking } } },
   "discard verdict draft": m => m.v && { js: vclick("vclear"), to: { ...m, v: null } },
   "confirm again": m => !m.v && m.sub.stale && { js: vclick("vconfirm"), to: { ...m, v: { verdict: m.sub.verdict, blocking: m.sub.blocking } } },
