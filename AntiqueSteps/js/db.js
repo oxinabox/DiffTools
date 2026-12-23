@@ -63,9 +63,9 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);for(const k of KINDS)if(keep.includes(d))goLive(d.id+'/'+k);else later.push(d.id+'/'+k)}
      pump();emit()};
     markerOff=db.collection('review').onSnapshot(take,e=>{clearTimeout(t);if(mine!==attempt)return;err?.(e);failed.add('*');emit()})};
-   // Whether every submitted verdict that could be the newest has been read, so a new one can be ordered above it: the marker list and the live batches' verdicts (older
-   // batches are older by their markers, and this tab knows what it sent itself). 'ok', 'wait', or 'failed' when a read got no answer in time.
-   const newestKnown=()=>{if(failed.has('*'))return 'failed';if(!mgot)return 'wait';const out=[...live.keys()].filter(u=>u.endsWith('/verdicts')&&!have.has(u)&&!(u in sent_));return !out.length?'ok':out.some(u=>failed.has(u))?'failed':'wait'};
+   // Whether every submitted verdict has been read, so a new one can be ordered above the newest, and a leftover draft that was already sent is known for sent (unsent):
+   // the marker list and every batch's verdicts, old ones too (this tab knows what it sent itself). 'ok', 'wait', or 'failed' when a read got no answer in time.
+   const newestKnown=()=>{if(failed.has('*'))return 'failed';if(!mgot)return 'wait';const out=[...seen].map(id=>id+'/verdicts').filter(u=>!have.has(u)&&!(u in sent_));return !out.length?'ok':out.some(u=>failed.has(u))?'failed':'wait'};
    // What a list of markers says of our own marker write. Asked for after the write's error, it says whether the write landed. Before any answer it is proof only if the same marker
    // was marked pending and no longer is: a service that never sends hasPendingWrites, or always false, proves nothing.
    const judge=s=>{if(!own)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted'),p=s.metadata?.hasPendingWrites;
@@ -80,16 +80,13 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
-  // Whether a batch's marker is there, from one snapshot of the markers that is not from the cache (the call watchShared lives on).
-  landed:id=>{let off;return within(new Promise((ok,no)=>{off=db.collection('review').onSnapshot(s=>{if(!cached(s))ok(s.docs.some(d=>d.id===id&&d.data().status==='submitted'))},no)}),ms,'the database').finally(()=>typeof off==='function'&&off())},
   // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
   // Resolves once the marker is known to be in: its write was answered, or a snapshot shows it confirmed (an answer can be lost although the write landed). Until then our
   // own marker, which our snapshots hold from the start, is not taken for a submitted batch.
   // Gives true when the write was answered, which is the only proof good enough to delete the drafts on; false when only a snapshot says so (its answer is given `ms` more to come).
   // late(): the marker's write has had no answer for `writeMs`.
-  // `there`: this plan's marker landed already, so nothing is written again, only shown.
-  async submit({rows,marker},late,there){if(there){wrote(rows);return false}for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
+  async submit({rows,marker},late){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
    const id=marker.path.split('/')[1],told=refused=>new Promise(said=>{own={id,said,refused}}),shown=told(false),t=setTimeout(()=>late?.(),writeMs),
     put=retried(()=>db.doc(marker.path).set(marker.data)).then(()=>true);let answered=false;
    try{answered=await Promise.race([put,shown.then(()=>within(put,ms,'').catch(()=>false))])}
