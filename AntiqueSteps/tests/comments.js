@@ -347,7 +347,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await fresh({ snapshotLag: 600 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "Sent once."); await sleep(800); await click("#submit");
     await until(`__db.log.some(w => w.op === "delete")`, "the Submit has written its marker and dropped the draft", 4000); await sleep(150);   // the snapshots of the landed writes are still 450 ms away
-    assert.equal(await ev(`document.querySelectorAll(".cmt.sent").length + "/" + document.querySelectorAll(".cmt.draft").length`), "1/0", "the page's own marker was in its snapshots already, so the comment shows as submitted, and not as a draft too");
+    assert.deepEqual(await ev(`[...document.querySelectorAll(".cmt")].map(c => c.className + ": " + c.querySelector("p").textContent)`), ["cmt sent: Sent once."], "and the page shows the comment as submitted, once, though no snapshot has it yet");
     assert.equal(await text("#count"), "No drafts, nothing to submit"); assert.equal(await ev(`document.getElementById("submit").disabled`), true, "nothing to submit again before the snapshots catch up");
     await ev(`document.getElementById("submit").click()`); await sleep(1500);
     assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");

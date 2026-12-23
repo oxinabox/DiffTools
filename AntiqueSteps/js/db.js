@@ -49,7 +49,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null,attempt=0,mgot=false;
    const rows=k=>Object.entries(by).filter(([u])=>u.endsWith('/'+k)).flatMap(([,r])=>r),batchOf=u=>u.slice(0,u.indexOf('/')),KINDS=['comments','verdicts'];
    const waiting=()=>!mgot&&!failed.has('*')||reading||later.length>0||[...live.keys()].some(u=>!have.has(u)&&!failed.has(u)),
-    emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,verdicts(),waiting(),newestKnown()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
+    emit=()=>fn(shown('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,shown('verdicts'),waiting(),newestKnown()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
    const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,done=false;
     const end=ok=>{if(done)return;done=true;clearTimeout(t);off?drop(off):queueMicrotask(()=>drop(off));if(ok){failed.delete(id);have.add(id)}else failed.add(id);reading=false;emit();pump()},
      t=setTimeout(()=>end(false),ms);
@@ -70,12 +70,12 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    // was marked pending and no longer is: a service that never sends hasPendingWrites, or always false, proves nothing.
    const judge=s=>{if(!own)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted'),p=s.metadata?.hasPendingWrites;
     if(own.refused)own.said(here);else if(here&&p===true)own.pending=true;else if(here&&p===false&&own.pending)own.said(true)};
-   // The verdicts this tab submitted are shown from what was written until a snapshot of the shared rows holds them, so there is no gap with no verdict; past
-   // the limit the batch counts as a read without an answer. "<batch>/verdicts" -> {rows, t}: the same batch submitted again replaces its entry.
-   const sent_={},verdicts=()=>{const got=rows('verdicts');for(const [u,p] of Object.entries(sent_)){p.rows=p.rows.filter(x=>!got.some(r=>r.batch===x.batch&&r.node===x.node));if(!p.rows.length){clearTimeout(p.t);delete sent_[u]}}
-    return [...got,...Object.values(sent_).flatMap(p=>p.rows)]};
-   wrote=all=>{const v=all.filter(r=>r.path.split('/')[2]==='verdicts').map(r=>r.data);if(!v.length)return;const u=v[0].batch+'/verdicts';clearTimeout(sent_[u]?.t);
-    sent_[u]={rows:v,t:setTimeout(()=>{failed.add(u);emit()},ms)};emit()};
+   // What this tab submitted is shown from what was written until a snapshot of the shared rows holds it, so nothing vanishes in between (a node with no verdict, a line
+   // with no comment); past the limit the unit counts as a read without an answer. unit -> {rows, t}: the same batch submitted again replaces its entries.
+   const sent_={},shown=k=>{const got=rows(k);for(const [u,p] of Object.entries(sent_)){if(!u.endsWith('/'+k))continue;p.rows=p.rows.filter(x=>!got.some(r=>r.batch===x.batch&&r.id===x.id));if(!p.rows.length){clearTimeout(p.t);delete sent_[u]}}
+    return [...got,...Object.entries(sent_).filter(([u])=>u.endsWith('/'+k)).flatMap(([,p])=>p.rows)]};
+   wrote=all=>{for(const k of KINDS){const mine=all.map(r=>[r.path.split('/'),r.data]).filter(([p])=>p[2]===k).map(([p,d])=>({...d,id:p[3]}));if(!mine.length)continue;const u=mine[0].batch+'/'+k;clearTimeout(sent_[u]?.t);
+    sent_[u]={rows:mine,t:setTimeout(()=>{failed.add(u);emit()},ms)}}emit()};
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},

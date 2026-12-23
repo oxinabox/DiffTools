@@ -291,3 +291,17 @@ test("a drafts listener that ends with an error says so once, and is not followe
   const b = await opened({ failRead: "drafts$" }, 60), got2 = []; b.h.watchDrafts(() => {}, e => got2.push(e.code), () => got2.push("late"));
   await wait(120); assert.deepEqual(got2, ["unavailable"]);
 });
+
+test("what a Submit wrote is there at once, one row each, until a snapshot holds it: the comments never vanish in between, and a retried Submit shows them once", async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  for (const lag of [{ snapshotLag: 150 }, { readDelay: { pattern: "/comments$", ms: 150 } }]) {
+    const { h, s } = await opened(lag, 2000); let got = [], failed = 0;
+    h.watchShared((l, n, f) => { got = l; failed = f; }); await tick();
+    const plan = planSubmit([draft(1), draft(2)], "u1", "b1", 9), shown = () => got.map(c => [c.batch, c.id, c.body]).sort(), want = [["b1", "d1", "comment 1"], ["b1", "d2", "comment 2"]];
+    s.failWrite(3); await assert.rejects(h.submit(plan), /refused/); assert.deepEqual(shown(), [], "no marker, so nothing is shown as submitted");
+    await h.submit(plan); assert.deepEqual(shown(), want, "at once");
+    await h.submit(plan); assert.deepEqual(shown(), want, "the same batch again");
+    await wait(400); assert.deepEqual([shown(), failed], [want, 0], "and once the snapshots are in");
+    s.remove("review/b1/comments/d1"); await wait(200); assert.deepEqual(shown(), want.slice(1), "from then on the snapshot is what counts");
+  }
+});
