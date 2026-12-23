@@ -33,7 +33,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   ids=(docs,v)=>{const all=docs.map(d=>{const x=d.data();return {...Object.fromEntries((v?VFIELDS:FIELDS).filter(k=>k in x).map(k=>[k,x[k]])),id:d.id}}),ok=all.filter(v==='draft'?verdictOk:v?rowV:rowOk);return [ok,all.length-ok.length]};
  // own: the batch whose marker write is out ({id}, and said(landed) once its answer was an error). recheck and again are watchShared's: ask for the marker list anew, and take the last one again.
  // doubt: the batches whose marker write ended in an error and was not read back. One may still be in our snapshots though it was refused, so it counts only in a list with nothing pending.
- const doubt=new Set();let own=null,recheck=()=>own.said(false),again=()=>{};
+ const doubt=new Set();let own=null,recheck=()=>own.said(false),again=()=>{},wrote=()=>{};   // wrote: watchShared's too, submit() hands it the rows it has written
  return {author,canWrite:can!==false,   // false only when the service says this reader may not write; null: it cannot say
   // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
@@ -50,7 +50,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   watchShared(fn,err){const by={},skipped={},have=new Set(),live=new Map(),seen=new Set(),later=[],failed=new Set();let reading=false,markerOff=null,attempt=0,mgot=false;
    const rows=k=>Object.entries(by).filter(([u])=>u.endsWith('/'+k)).flatMap(([,r])=>r),batchOf=u=>u.slice(0,u.indexOf('/')),KINDS=['comments','verdicts'];
    const waiting=()=>!mgot&&!failed.has('*')||reading||later.length>0||[...live.keys()].some(u=>!have.has(u)&&!failed.has(u)),
-    emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,rows('verdicts'),waiting()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
+    emit=()=>fn(rows('comments'),Object.values(skipped).reduce((a,b)=>a+b,0),failed.size,verdicts(),waiting()),got_=(u,c)=>{[by[u],skipped[u]]=ids(c.docs,u.endsWith('/verdicts')?'shared':undefined)},drop=off=>typeof off==='function'&&off();
    const pump=()=>{if(reading||!later.length)return;reading=true;const id=later.shift();let off,done=false;
     const end=ok=>{if(done)return;done=true;clearTimeout(t);off?drop(off):queueMicrotask(()=>drop(off));if(ok){failed.delete(id);have.add(id)}else failed.add(id);reading=false;emit();pump()},
      t=setTimeout(()=>end(false),ms);
@@ -67,6 +67,12 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    // Asked after the error of our own marker's write: did it land? A list without the marker says no. One with it says yes only if nothing is pending: a refused write can stay
    // in our snapshots for a while, so any other list (or a service that never sends hasPendingWrites) says nothing, and the next one is waited for.
    const judge=s=>{if(!own?.said)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted');if(!here||s.metadata?.hasPendingWrites===false)own.said(here)};
+   // The verdicts this tab submitted are shown from what was written until a snapshot of the shared rows holds them, so there is no gap with no verdict; past
+   // the limit the batch counts as a read without an answer. "<batch>/verdicts" -> {rows, t}: the same batch submitted again replaces its entry.
+   const sent_={},verdicts=()=>{const got=rows('verdicts');for(const [u,p] of Object.entries(sent_)){p.rows=p.rows.filter(x=>!got.some(r=>r.batch===x.batch&&r.node===x.node));if(!p.rows.length){clearTimeout(p.t);delete sent_[u]}}
+    return [...got,...Object.values(sent_).flatMap(p=>p.rows)]};
+   wrote=all=>{const v=all.filter(r=>r.path.split('/')[2]==='verdicts').map(r=>r.data);if(!v.length)return;const u=v[0].batch+'/verdicts';clearTimeout(sent_[u]?.t);
+    sent_[u]={rows:v,t:setTimeout(()=>{failed.add(u);emit()},ms)};emit()};
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
@@ -79,7 +85,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    try{await retried(()=>db.doc(marker.path).set(marker.data))}
    catch(e){answered=false;const landed=new Promise(said=>{own={id,said}});recheck();if(!await within(landed,ms,'').catch(()=>false)){doubt.add(id);throw e}}
    finally{own=null}
-   doubt.delete(id);again();return answered}}};
+   doubt.delete(id);wrote(rows);again();return answered}}};
 // What Submit writes for these drafts: {rows: [{path, data}], marker: {path, data}}. The marker names the nodes' tips the whole-diff comments were made on.
 // The verdicts go first, then the comments, then the marker; `count` is the comment rows, `verdicts` the verdict rows (a reader that finds fewer has a half-written batch).
 const planSubmit=(drafts,author,batch,now)=>{const vs=drafts.filter(d=>d.kind==='verdict'),cs=drafts.filter(d=>d.kind!=='verdict');return {
