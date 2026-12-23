@@ -120,8 +120,8 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
     // Devices whose clocks differ: each step is taken once the one before is on the page, so the last verdict set or submitted is the one shown, whatever the clocks say.
     const skewRun = async ({ skew: [mine, other], steps }) => {
       if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-      // (a lost answer needs this page's own marker snapshot to stay away long enough to press Submit again)
-      script = await fx.install(b, steps.some(s => LOST.includes(s)) ? { snapshotLag: 600 } : { ...MODES["ack before snapshot"].opts });
+      // (a lost answer needs this page's own marker snapshot to stay away long enough to press Submit again; a refused marker stays in the page's snapshots for a while after the refusal, the harsher of the two orders)
+      script = await fx.install(b, steps.some(s => LOST.includes(s)) ? { snapshotLag: 600, refusalLag: 300 } : { ...MODES["ack before snapshot"].opts });
       const { identifier } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `window.__real = Date.now; Date.now = () => __real() + ${mine};` });
       try {
         await b.open(page, 1366); await fx.until(b, `document.querySelector(".vbtns button") && !document.querySelector(".vbtns button").disabled`, "the panel");
