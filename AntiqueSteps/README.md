@@ -56,7 +56,7 @@ For your own bookkeeping: every file of a node's whole diff has a **Viewed** box
 
 A mark is saved at once and is private to you: it is never part of **Submit review**, other reviewers do not see it, and the agent is told not to read it. It holds for what you saw. When a file's diff changes, its box shows a dash and "Changed since viewed" and it no longer counts; when the node or a branch below it moves, the button says "Changed since you read it (A1)". One click marks it again as it is now, the next takes the mark off. A renamed file counts as not viewed under its new name.
 
-If the marks cannot be read, or the page cannot tell who you are, the boxes and the button are off and a note says why; the page never shows a file as not viewed because it could not ask.
+If the marks cannot be read, or the page cannot tell who you are, or you may only view the review, the boxes and the button are off and a note says why; the page never shows a file as not viewed because it could not ask.
 
 ![Library theme: progress under every book, and the heading of a node that changed since it was read](docs/marks-library.png)
 

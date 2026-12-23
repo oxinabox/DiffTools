@@ -8,11 +8,11 @@ const draftOf=id=>left().find(d=>d.kind==='verdict'&&d.node===id);
 const verdictOf=id=>shownVerdict(id,S.vsubs,draftOf(id),tipsNow(id));
 const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
 // The clicks on verdicts (writes.js); asked: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}.
-const vclicks=clicks();
+const vclicks=clicks(own);
 const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
 const ask=(node,rec)=>{const id='v-'+node;
- return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,
-  ()=>rec?track(DB.putDraft(id,rec),id,{...rec,id}):track(DB.dropDraft(id),id,null))};
+ return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,id,rec&&{...rec,id},
+  ()=>track(rec?DB.putDraft(id,rec):DB.dropDraft(id)))};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
 // confirm: the same verdict again on the tips of now (Confirm again, or pressing the verdict that is already pressed while it is stale).
 const setVerdict=(node,verdict,blocking,confirm)=>{
@@ -41,10 +41,10 @@ const paintVerdict=()=>{
  cb.checked=!!v?.blocking;cb.disabled=!up||!v||v.verdict==='approve';
  box.classList.toggle('stale',!!v?.stale);
  const later=S.older?' Some submitted rows could not be loaded, so this may not be the newest verdict.':S.loading&&v?' Still loading the submitted verdicts, so this may not be the newest one.':'';
- box.querySelector('#vstate').textContent=S.db==='none'?`Verdicts need ${S.need}, so it cannot save a verdict.`:
+ say(box.querySelector('#vstate'),S.db==='none'?`Verdicts need ${S.need}, so it cannot save a verdict.`:
   S.dl==='ended'?'Your drafts stopped updating: reload the page to set a verdict.'+(v?` The last one known here is ${v.source==='draft'?'a draft, not submitted':'submitted'}.`:''):
   S.dl==='late'?'The database has not answered, so verdicts are not shown and none can be set yet.':!seen?'Loading verdicts...':!v&&S.loading?'Loading submitted verdicts...':
-  (v?(v.source==='draft'?'Draft, not submitted.':`Submitted by ${label(v,DB?.author)}.`)+(v.stale?' '+staleLabel(v.changes,n):''):'No verdict yet.')+later+(S.db==='view'?' You can view verdicts, but not save one.':'');
+  (v?(v.source==='draft'?'Draft, not submitted.':`Submitted by ${label(v,DB?.author)}.`)+(v.stale?' '+staleLabel(v.changes,n):''):'No verdict yet.')+later+(S.db==='view'?' You can view verdicts, but not save one.':''));
  box.querySelector('#vconfirm').hidden=!up||!v?.stale;box.querySelector('#vclear').hidden=!up||v?.source!=='draft'};
 // Called once by ui.js, after it has made `review`.
 const wireVerdicts=()=>{

@@ -45,6 +45,7 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     const ax = (await b.cmd("Accessibility.getFullAXTree")).nodes.filter(n => !n.ignored), role = r => ax.filter(n => n.role?.value === r).map(n => n.name?.value);
     for (const p of A) ok(`a checkbox named by ${p}: ${role("checkbox").join(" | ")}`, role("checkbox").includes("Viewed: " + p));
     ok("a button named Mark as read", role("button").includes("Mark as read"));
+    ok("a file's heading is its name and tags, without the box: " + role("heading").join(" | "), role("heading").some(h => /^README\.md ?edit$/.test(h)) && !role("heading").some(h => /Viewed/.test(h)));
     ok("a book's description says its progress", ax.some(n => n.role?.value === "button" && /Feed fixtures/.test(n.name?.value) && n.description?.value.includes(says(0))));
     await select("B1"); same("generated files have no box, and are not counted", [N.B1.generated.length > 0, await b.ev(`[...document.querySelectorAll("#B1-all .file")].filter(x => x.querySelector(".show-gen") && x.querySelector(".viewed")).length`), Object.keys((await see()).files).length, (await see()).head], [true, 0, total("B1"), says(0, "B1").replace("1 files", "1 file")]);
     await select("A1");
@@ -91,6 +92,8 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     const s = await see();
     same("a file whose old side changed, or whose new side did, is stale: mixed, in words; the unchanged one keeps its tick", [s.files[f], s.files[g], s.files[h], s.head], [[true, "Viewed"], ["mixed", "Changed since viewed"], ["mixed", "Changed since viewed"], says(1)]);
     same("the node's tip changed: mixed, in words", s.node, ["mixed", "Changed since you read it (A1)."]);
+    ok("and the button says why", (await b.cmd("Accessibility.getFullAXTree")).nodes.some(n => n.role?.value === "button" && n.name?.value === "Mark as read" && n.description?.value === "Changed since you read it (A1)."));
+    same("typing in a composer rewrites no status text", await b.ev(`(async () => { let n = 0; document.querySelector("#A1-all .row button.add").click(); const t = document.querySelector(".composer textarea"), o = new MutationObserver(l => { n += l.length; }); for (const id of ["readstate", "vstate"]) o.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true }); for (const c of ["a", "ab", "abc"]) { t.value = c; t.dispatchEvent(new Event("input", { bubbles: true })); } await new Promise(r => setTimeout(r, 50)); document.querySelector(".composer .cancel").click(); return n; })()`), 0);
     ok("the stale label is in the box's name", (await b.cmd("Accessibility.getFullAXTree")).nodes.some(n => n.role?.value === "checkbox" && n.name?.value === "Changed since viewed: " + g));
     for (const [id, why] of [["B1", "A1"], ["A2", "A1"], ["C1", "Z9"]]) { await select(id); same(`${id}: an ancestor's tip moved, one is new, or one is gone`, (await see()).node, ["mixed", `Changed since you read it (${why}).`]); }
     await select("A1"); await tick(g); await mark(); await sleep(200);
@@ -124,8 +127,16 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     await tick(f); await sleep(150); same("clicked again it is saved, and the error goes", [await err(), (await see()).files[f][0]], ["", true]);
     await b.ev(`__db.failWrite(1)`); await tick(g); await sleep(150); same("a refused untick leaves it ticked", [await err(), (await see()).files[g][0]], [`Could not remove the viewed tick of ${g}: stub: write refused`, true]);
     await b.ev(`__db.failWrite(1)`); await mark(); await sleep(150); same("a refused node mark", [await err(), (await see()).node[0]], ["Could not save the read mark of A1: stub: write refused", "false"]);
-    await fresh({ snapshotLag: 500 }); await ready(); await b.ev(`__db.failAfter(1)`); await tick(f); await sleep(100); same("the answer is lost: an error, and unticked as far as the page knows", [(await see()).files[f][0], /answer was lost/.test(await err())], [false, true]);
-    await tick(f); await sleep(1300); same("the reader clicks again: ticked, one doc, no error", [(await see()).files[f][0], Object.keys(await docs()).length, await err()], [true, 1, ""]);
+    await fresh({ snapshotLag: 500 }); await ready(); await b.ev(`__db.failAfter(1)`); await tick(f); await sleep(100); same("the answer is lost, no snapshot yet: an error, and unticked as far as the page knows", [(await see()).files[f][0], /answer was lost/.test(await err())], [false, true]);
+    await sleep(700); same("the snapshot has it: ticked, and the error goes", [(await see()).files[f][0], await err()], [true, ""]);
+    await tick(f); await sleep(900); same("so the next click takes it off", [(await see()).files[f][0], await docs()], [false, {}]);
+    await b.ev(`__db.failAfter(1)`); await tick(f); await sleep(100); await tick(f); await sleep(1300); same("clicked again before that snapshot: ticked, one doc, no error", [(await see()).files[f][0], Object.keys(await docs()).length, await err()], [true, 1, ""]);
+    await fresh(); await ready(); await b.ev(`__db.slow("marks/", 50); __db.failAfter(1)`); await tick(f); await sleep(150); same("the answer is lost, its snapshot is in: it was saved, so no error", [(await see()).files[f][0], await err()], [true, ""]);
+    await b.ev(`__db.failAfter(1, "timeout", ".", 600)`); await mark(); await sleep(150); same("it lands only after its error: not marked, an error", [(await see()).node[0], /answer was lost/.test(await err())], ["false", true]);
+    await sleep(700); same("then it is in: marked, no error", [(await see()).node[0], await err()], ["true", ""]);
+    await fresh(); await ready(); await b.ev(`__db.failWrite(1)`); await tick(f); await sleep(100); await b.ev(`__db.put(${q(M + fileMark("A1", f))}, ${q({ node: "A1", path: f, ...sides.A1[f], at: 7 })})`); await sleep(100); ok("another tab's tick is not this one's: the error stays", /write refused/.test(await err()));
+    await tick(f); await sleep(100); same("a later click on the same file that is saved ends the error, whatever it asked", [(await see()).files[f][0], await err()], [false, ""]);
+    await fresh(); await ready(); await b.ev(`__db.failWrite(1, "unavailable")`); await tick(f); await sleep(1100); same("a write the service could not take is made once more", [(await see()).files[f][0], await err()], [true, ""]);
 
     await fresh({ snapshotLag: 500, seed: row(g) }); await ready(); await b.ev(`__db.slow("marks/", 100)`); for (const [p, was] of [[f, false], [g, true]]) { await b.ev(`__db.failWrite(1)`); await tick(p); await sleep(200); same(`a refused click on ${p}, its snapshots late: the old state shows with the error`, [(await see()).files[p][0], /write refused/.test(await err())], [was, true]); }
     await sleep(3500); same("and stays", [(await see()).files[f][0], (await see()).files[g][0]], [false, true]);
@@ -146,9 +157,12 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     await fresh({ readDelay: { pattern: "marks$", ms: 1200 }, seed: row(f) }); await upto(`document.documentElement.dataset.db === "ok"`, "db"); await sleep(100); await closed("while the marks are read", /^Loading your read marks/);
     ok("the rest of the page does not wait for them", !(await b.ev(`document.querySelector(".vbtns button").disabled`))); await ready(); same("then they show", (await see()).head, says(1));
     await fresh({ noDb: true }); await upto(`document.documentElement.dataset.db === "none"`, "no db"); await closed("no db capability", /^Read marks need the database capability/);
-    await fresh({ userError: "throw" }); await upto(`document.documentElement.dataset.db === "none"`, "no user"); await closed("a failing user capability", /^Read marks need the database capability/); same("nothing is written anywhere", await b.ev(`__db.log.length`), 0);
-    await fresh({ uid: null }); await upto(`document.documentElement.dataset.db === "ok"`, "db"); await sleep(100); await closed("no user capability", /^Read marks are private to you, and this page cannot tell who you are/);
-    await fresh({ failRead: "marks$", seed: row(f) }); await upto(`/could not be read/.test(document.getElementById("readnote").textContent)`, "the error"); await closed("the read is refused", /could not be read/); ok("and the error shows", /read refused/.test(await err()));
+    await fresh({ userError: "throw" }); await upto(`document.documentElement.dataset.db === "none"`, "no user"); await closed("a failing user capability", /^Read marks need to know who you are, and this page cannot tell/); same("nothing is written anywhere", await b.ev(`__db.log.length`), 0);
+    for (const o of [{ uid: null }, { userId: "null" }]) { await fresh(o); await upto(`document.documentElement.dataset.db === "none"`, "no user id"); await closed("no user id " + q(o), /^Read marks need to know who you are, and this page cannot tell/); }
+    await fresh({ canWrite: false, seed: row(f) }); await upto(`document.documentElement.dataset.db === "view"`, "view only"); await sleep(100); await closed("a reader who may only view", /^You can view this review, but not save read marks on it\.$/); await mark(); await tick(f); await sleep(100); same("and nothing is written", await b.ev(`__db.log.length`), 0);
+    const ENDED = /^Your read marks could not be read, or stopped updating: reload the page to see and set them\.$/;
+    await fresh({ failRead: "marks$", seed: row(f) }); await upto(`/reload the page/.test(document.getElementById("readnote").textContent)`, "the error"); await closed("the read is refused", ENDED); ok("and the error shows", /read refused/.test(await err()));
+    await fresh({ seed: row(f) }); await ready(); same("ticked", (await see()).head, says(1)); await b.ev(`__db.endRead("marks$")`); await sleep(100); await closed("the marks' listener ends", ENDED); ok("the drafts and Submit do not mind", !(await b.ev(`document.querySelector(".vbtns button").disabled`)));
     await fresh({ hangRead: "marks$", seed: row(f) }); await upto(`/could not be read/.test(document.getElementById("readnote").textContent)`, "the 10 s limit", 12000); await closed("the read never answers", /could not be read/);
   } catch (e) { fail("crashed: " + (e.stack || e)); }
   finally { await b.close(); }

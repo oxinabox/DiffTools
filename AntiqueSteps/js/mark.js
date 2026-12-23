@@ -11,11 +11,12 @@ const fileMark=(node,path)=>fit(`f_${node}_`+path.replace(/[^A-Za-z0-9.-]/gu,c=>
 const markOk=d=>typeof d.at==='number'&&typeof d.node==='string'&&(/^n_/.test(d.id)?tipsOk(d.tips):/^f_/.test(d.id)&&['path','old','new'].every(k=>typeof d[k]==='string'));
 // The mark of a node, or of a file of it, or null. recOf(id) is the row with that id, or nothing; a row that names another file (two long paths with one hash) is not this one's mark.
 const markAt=(recOf,node,path)=>{const r=recOf(path===undefined?nodeMark(node):fileMark(node,path));return r&&r.node===node&&r.path===path?r:null};
-// {path: {old, new}}: the blobs on both sides of every file shown in a diff (git's text), from the headers' index lines; '' when git names none (a pure rename), zeros for no such side.
+// {path: {old, new}}: the blobs on both sides of every file shown in a diff (git's text), from the headers' index lines; zeros for no such side. For a file git names none for
+// (a pure rename, a chmod) the new side is what git says of it instead (the source of the rename, the modes): that is all the page shows of it.
 // Generated files are folded, so they are not files to view. Two sections of one path (a file that changed type) are one file.
 const sidesOf=(diff,generated=[])=>{const out=Object.create(null);
- for(const s of ('\n'+diff).split('\ndiff --git ').slice(1)){const head=s.split('\n@@',1)[0],path=head.split('\n',1)[0].split(' b/')[1],i=head.match(/^index (\w+)\.\.(\w+)/m);
-  if(!generated.includes(path))out[path]={old:out[path]?.old??i?.[1]??'',new:i?.[2]??''}}
+ for(const s of ('\n'+diff).split('\ndiff --git ').slice(1)){const head=s.split('\n@@',1)[0],[first,...says]=head.split('\n'),path=first.split(' b/')[1],i=head.match(/^index (\w+)\.\.(\w+)/m);
+  if(!generated.includes(path))out[path]={old:out[path]?.old??i?.[1]??'',new:i?.[2]??says.filter(Boolean).join('\n')}}
  return out};
 // 'unset', 'fresh', or 'stale': what was marked is not what is shown now
 const fileState=(rec,side)=>!rec?'unset':rec.old===side.old&&rec.new===side.new?'fresh':'stale';

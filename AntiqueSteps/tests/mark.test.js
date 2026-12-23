@@ -34,8 +34,15 @@ test("sidesOf: the two blobs of every file box of a diff; new, deleted, binary, 
   const diff = sec("edit.py", A, B) + sec("new.py", O, B, undefined, "new file mode 100644\n") + sec("gone.py", A, O, undefined, "deleted file mode 100644\n") +
     sec("pic.png", A, C, "Binary files a/pic.png and b/pic.png differ\n") + sec("to.py", B, C, undefined, "similarity index 90%\nrename from from.py\nrename to to.py\n", "from.py") +
     sec("pure.py", "", "", "", "similarity index 100%\nrename from p.py\nrename to pure.py\n", "p.py") + sec("gen/x.lock", A, B);
-  assert.deepEqual(plain(sidesOf(diff, ["gen/x.lock"])), { "edit.py": { old: A, new: B }, "new.py": { old: O, new: B }, "gone.py": { old: A, new: O }, "pic.png": { old: A, new: C }, "to.py": { old: B, new: C }, "pure.py": { old: "", new: "" } });
+  assert.deepEqual(plain(sidesOf(diff, ["gen/x.lock"])), { "edit.py": { old: A, new: B }, "new.py": { old: O, new: B }, "gone.py": { old: A, new: O }, "pic.png": { old: A, new: C }, "to.py": { old: B, new: C }, "pure.py": { old: "", new: "similarity index 100%\nrename from p.py\nrename to pure.py" } });
   assert.deepEqual(plain(sidesOf("")), {});
+});
+
+test("a file git names no blobs for (a pure rename, a chmod) is told by what git says of it: another source or another mode is stale, its place in the diff is not", () => {
+  const pure = from => `diff --git a/${from} b/b.py\nsimilarity index 100%\nrename from ${from}\nrename to b.py\n`, mode = (o, n) => `diff --git a/run.sh b/run.sh\nold mode ${o}\nnew mode ${n}\n`, side = (d, p) => sidesOf(d)[p];
+  const st = (was, now, p) => fileState({ node: "A1", path: p, ...side(was, p), at: 1 }, side(now, p));
+  assert.equal(st(pure("a.py"), pure("c.py"), "b.py"), "stale"); assert.equal(st(pure("a.py"), pure("a.py") + sec("z", A, B), "b.py"), "fresh");
+  assert.equal(st(mode(100644, 100755), mode(100755, 100644), "run.sh"), "stale"); assert.equal(st(mode(100644, 100755), sec("z", A, B) + mode(100644, 100755), "run.sh"), "fresh");
 });
 
 test("sidesOf reads the header only: an 'index' line in the code is code; a path like toString is a plain key", () => {
