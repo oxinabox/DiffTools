@@ -136,6 +136,32 @@ test("readDelay and snapshotLag: a verdict row written later shows once its snap
   s.remove(rp); await wait(() => v.length === 3); assert.equal(v.length, 3, "a removed row goes");
 });
 
+test("what a Submit wrote is there at once, one row each, until a snapshot holds it: never a gap with no verdict, and a retried Submit shows it once", async () => {
+  for (const lag of [{ snapshotLag: 150 }, { readDelay: { pattern: "/verdicts$", ms: 150 } }]) {
+    const { h, s } = await opened(lag, 2000); let v = [];
+    h.watchShared((l, k, f, vs) => { v = vs; }); await tick();
+    const plan = planSubmit([vdraft("A1", "approve")], "u1", "b1", 9), shown = () => v.map(r => [r.batch, r.node, r.verdict]), want = [["b1", "A1", "approve"]];
+    s.failWrite(2); await assert.rejects(h.submit(plan), /refused/); assert.deepEqual(shown(), [], "no marker, so nothing is shown as submitted");
+    await h.submit(plan); assert.deepEqual(shown(), want, "at once");
+    await h.submit(plan); assert.deepEqual(shown(), want, "the same batch again");
+    await new Promise(r => setTimeout(r, 400)); assert.deepEqual(shown(), want, "and once the snapshots are in");
+    s.remove("review/b1/verdicts/A1"); await wait(() => !v.length); assert.deepEqual(shown(), [], "from then on the snapshot is what counts");
+  }
+});
+
+test("a submitted batch no snapshot shows within the limit is counted as a read without an answer, its verdict still shown; retry() reads it", async () => {
+  for (const lag of [{ snapshotLag: 5000 }, { readDelay: { pattern: "^review/", ms: 5000 } }]) {
+    const { h, s } = await opened(lag, 60); let v = [], failed = 0;
+    const w = h.watchShared((l, k, f, vs) => { v = vs; failed = f; }); await tick();
+    await h.submit(planSubmit([vdraft("A1")], "u1", "b1", 9));
+    assert.deepEqual([v.length, failed], [1, 0]);
+    await wait(() => failed > 0); assert.equal(v.length, 1, "still shown");
+    s.hangRead(null); w.retry(); await new Promise(r => setTimeout(r, 100));
+    assert.equal(v.length, 1, "shown once after a retry too");
+    if (lag.snapshotLag) assert.equal(failed, 0, "the retry read it");
+  }
+});
+
 test("a user capability that errors (throws, hangs, gives no id) opens no handle: verdict drafts are never written to the shared path", async () => {
   await assert.rejects(openDb(makeStub({ userError: "throw" }).claude), /user capability failed/);
   await assert.rejects(openDb(makeStub({ userError: "hang" }).claude, 30), /did not answer/);
