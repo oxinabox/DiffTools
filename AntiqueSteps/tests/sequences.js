@@ -10,8 +10,11 @@
 // shows the same after a reload (no verdict is lost).
 // Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
 // be older than what the page already knows). Several browsers share the jobs.
+// Two devices whose clocks differ take three steps (set, draft, submit, and a Submit whose answer is lost and that is pressed again); no doc of a batch is ever written again with other data.
+// And a sent draft left behind by a lost delete, its batch behind more than BATCHES newer ones: it is never offered for Submit again.
 // node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
 const assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
+const { BATCHES } = require("./load.js").load(["BATCHES"], "AntiqueSteps/js/db.js");
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: sequences.js PAGE.html"); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms)), q = JSON.stringify;
@@ -97,10 +100,16 @@ let TIP;   // A1's tip (the node's, from the page)
 const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
   // every run of three steps across two devices, each 60s ahead or behind (a Submit with no draft is no step, so those runs are left out)
   const STEPS = ["I set", "I submit", "other tab drafts", "other tab submits"];
-  const possible = steps => { let draft = false; return steps.every(s => { const had = draft; draft = s === "I set" || s === "other tab drafts"; return s !== "I submit" || had; }); };
-  const runs = STEPS.flatMap(x => STEPS.flatMap(y => STEPS.map(z => [x, y, z]))).filter(possible);
+  // Submit's answer is lost (the marker lands, its write reports an error) and Submit is pressed again before this page's own marker shows; in the second, another device's newer verdict shows first.
+  const LOST = ["I submit, answer lost", "I submit, answer lost, another device submits meanwhile"];
+  const possible = steps => { let draft = false; return steps.every(s => { const had = draft; draft = s === "I set" || s === "other tab drafts"; return !s.startsWith("I submit") || had; }); };
+  const triples = names => names.flatMap(x => names.flatMap(y => names.map(z => [x, y, z]))).filter(possible);
+  const runs = [...triples(STEPS), ...triples([...STEPS, ...LOST]).filter(t => t.filter(s => LOST.includes(s)).length === 1)];
   jobs.push(...[-60000, 60000].flatMap(mine => [-60000, 60000].flatMap(other => runs.map(steps => ({ skew: [mine, other], steps })))));
-    if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(jobs[i].skew ? `${jobs[i].steps.join(", then ")}; clocks` : `${jobs[i].pair.join(", then ")}; ${jobs[i].mode}`)) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
+  // A verdict draft left behind (its delete was lost), its batch among the newest BATCHES the page listens to or older than them, that batch read late or not at all until Retry; `sent: false` is a newer draft that was never sent.
+  jobs.push(...[true, false].flatMap(older => ["slow", "hung"].flatMap(read => [true, false].map(sent => ({ left: { older, read, sent } })))));
+  const label = j => j.left ? `leftover draft; batch ${j.left.older ? "older than the newest" : "among the newest"}, read ${j.left.read}, ${j.left.sent ? "sent" : "never sent"}` : j.skew ? `${j.steps.join(", then ")}; clocks` : `${j.pair.join(", then ")}; ${j.mode}`;
+    if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(label(jobs[i]))) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
   const total = jobs.length; let failure = null;
   const worker = async () => {
     const b = await launch(), ev = b.ev; let script;
@@ -109,7 +118,8 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
     // Devices whose clocks differ: each step is taken once the one before is on the page, so the last verdict set or submitted is the one shown, whatever the clocks say.
     const skewRun = async ({ skew: [mine, other], steps }) => {
       if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-      script = await fx.install(b, { ...MODES["ack before snapshot"].opts });
+      // (a lost answer needs this page's own marker snapshot to stay away long enough to press Submit again)
+      script = await fx.install(b, steps.some(s => LOST.includes(s)) ? { snapshotLag: 600 } : { ...MODES["ack before snapshot"].opts });
       const { identifier } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `window.__real = Date.now; Date.now = () => __real() + ${mine};` });
       try {
         await b.open(page, 1366); await fx.until(b, `document.querySelector(".vbtns button") && !document.querySelector(".vbtns button").disabled`, "the panel");
@@ -119,15 +129,50 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           if (step === "I set") { assert.ok(await ev(vpress(verdict)), "the press was taken"); draft = [verdict, verdict !== "approve" && !!c?.[1]]; }
           else if (step === "I submit") { await fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"); await ev(`document.getElementById("submit").click()`); [sub, draft] = [draft, null]; }
           else if (step === "other tab drafts") { await ev(`(() => { const p = "data/users/u1/drafts/v-A1", d = __db.docs("data/")[p]; __db.put(p, { kind: "verdict", node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u1", at: Math.max(${at}, (d?.at ?? 0) + 1) }); })()`); draft = to; }
-          else { await ev(`(() => { const sent = Object.entries(__db.docs("review/")).reduce((t, [, d]) => d.node ? Math.max(t, d.sent + 1) : t, ${at}), batch = "other${i}"; __db.remove("data/users/u1/drafts/v-A1");
-              __db.put("review/" + batch + "/verdicts/A1", { node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u2", at: sent, batch, sent }); __db.put("review/" + batch, { status: "submitted", count: 0, verdicts: 1, at: sent, author: "u2" }); })()`); [sub, draft] = [to, null]; }
-          await quiet(); await sleep(400);
+          else if (LOST.includes(step)) {
+            const on = () => fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"), press = `document.getElementById("submit").click()`;
+            await on(); await ev(`__db.slow("^review/[^/]+$", 700); __db.failAfter(2); ${press}`);
+            if (step !== LOST[0]) { await sleep(20); await ev(submits(`${at} + 60000`, `other${i}`, to)); }
+            await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the lost answer"); await on(); await ev(press); [sub, draft] = [draft, null];
+          } else { await ev(`__db.remove("data/users/u1/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }
+          await quiet(); await sleep(700);
+          assert.deepEqual(await ev(`(() => { const was = {}; return __db.log.filter(x => x.path.startsWith("review/")).filter(x => (was[x.path] ??= JSON.stringify(x.data)) !== JSON.stringify(x.data)).map(x => x.path); })()`), [], `after step ${i + 1}, '${step}': no doc of a batch is written again with other data`);
           assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`)], [draft ?? sub, draft ? "1 draft, not submitted" : "No drafts, nothing to submit"], `after step ${i + 1}, '${step}': the last verdict set or submitted is the one shown`);
         }
       } finally { await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
     };
+    // another device submits a verdict of A1, newer than every one in the db
+    const submits = (at, batch, [verdict, blocking]) => `(() => { const sent = Object.entries(__db.docs("review/")).reduce((t, [, d]) => d.node ? Math.max(t, d.sent + 1) : t, ${at}), batch = ${q(batch)};
+      __db.put("review/" + batch + "/verdicts/A1", { node: "A1", verdict: ${q(verdict)}, blocking: ${blocking}, tips: { A1: ${q(TIP)} }, author: "u2", at: sent, batch, sent }); __db.put("review/" + batch, { status: "submitted", count: 0, verdicts: 1, at: sent, author: "u2" }); })()`;
+    // Submit is never offered for a leftover draft that was sent; once everything is read, the page counts only a draft that was not.
+    const leftRun = async ({ left: { older, read, sent } }) => {
+      const at = older ? 10 : 1000, newest = BATCHES + 2, seed = { "data/users/u1/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: sent ? at : at + 1 } };
+      for (let i = 1; i <= newest; i++) {
+        const mine = i === 1, t = mine ? at : i * 10;
+        seed[`review/b${i}/verdicts/A1`] = { node: "A1", verdict: mine ? "approve" : "changes", blocking: !mine, tips: { A1: TIP }, author: mine ? "u1" : "u2", at: t, batch: `b${i}`, sent: t };
+        seed[`review/b${i}`] = { status: "submitted", count: 0, verdicts: 1, at: t };
+      }
+      if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+      script = await fx.install(b, { seed, ...(read === "slow" ? { readDelay: { pattern: "^review/b1/", ms: 1500 } } : { hangRead: "^review/b1/verdicts" }) });
+      const { identifier } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver(() => { const s = document.getElementById("submit"); if (s && !s.disabled && /not submitted/.test(document.getElementById("count").textContent)) window.__offered = true; }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });` });
+      const until = async (expr, what, ms) => { for (const end = Date.now() + ms; !await ev(`!!(${expr})`); await sleep(50)) if (Date.now() > end) throw new Error("timed out waiting for " + what); };
+      try {
+        await b.open(page, 1366);
+        if (read === "hung") {
+          await until(`!document.getElementById("older").hidden`, "the read's time limit", 15000);
+          assert.equal(await ev(`window.__offered === true`), false, "Submit is not offered while the old batch is not read");
+          await ev(`__db.hangRead(null); document.getElementById("retry").click()`);
+        }
+        await until(`document.getElementById("count").textContent === ${q(sent ? "No drafts, nothing to submit" : "1 draft, not submitted")} && document.getElementById("submit").disabled === ${sent}`, "everything read", 8000);
+        await quiet(); await sleep(200);
+        if (sent) assert.equal(await ev(`window.__offered === true`), false, "Submit was never offered for a draft that was already sent");
+        assert.deepEqual(await ev(PV), !sent || !older ? ["approve", false] : ["changes", true], "the page shows the newest verdict, or the draft that was never sent");
+        assert.equal(await ev(`__db.log.filter(x => x.path.startsWith("review/")).length`), 0, "nothing was written");
+      } finally { await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
+    };
     try {
       for (let job; !failure && (job = jobs.shift());) {
+        if (job.left) { try { await leftRun(job); } catch (e) { failure ||= new Error(label(job) + ": " + e.message); } continue; }
         if (job.skew) { try { await skewRun(job); } catch (e) { failure ||= new Error(`${job.steps.join(", then ")}; this device ${job.skew[0] / 1000}s, the other ${job.skew[1] / 1000}s: ${e.message}`); } continue; }
         const { mode, pair, T, single, fresh, bare } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}${fresh ? "; from a fresh verdict draft" : ""}${bare ? ", none submitted" : ""}; Submit at ${T} ms`;
         try {

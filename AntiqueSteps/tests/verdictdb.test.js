@@ -23,15 +23,6 @@ test("a verdict draft is private: under data/users/<id>/drafts, never under revi
   assert.equal(Object.keys(s.docs("review")).length + Object.keys(anon.s.docs("review")).length, 0);
 });
 
-test("landed() takes a batch's marker only from a snapshot that is not the cache, and fails when none comes; submit() of a landed plan writes nothing", async () => {
-  const [p, m] = marker("b1", 7), { h, s } = await opened({ seed: { [p]: m }, cacheFirst: true });
-  assert.deepEqual([await h.landed("b1"), await h.landed("b2"), s.watching()], [true, false, 0], "the empty cached snapshot is not 'no marker', and no listener is left");
-  await h.submit(planSubmit([vdraft("A1")], "u1", "b1", 7), true);
-  assert.deepEqual(s.log, []);
-  const silent = await opened({ hangRead: "^review$" }, 30);
-  await assert.rejects(silent.h.landed("b1"), /did not answer/);
-});
-
 test("watchDrafts gives verdict drafts with their kind, mixed with comment drafts; one of the wrong shape is ignored and counted", async () => {
   const bad = { ...vdraft("A2"), verdict: "<b>x</b>" }, evil = { ...vdraft("A3"), blocking: true, verdict: "approve" };
   const { h } = await opened({ seed: { [P + "v-A1"]: vdraft("A1"), [P + "d1"]: cdraft(1), [P + "v-A2"]: bad, [P + "v-A3"]: evil } });
@@ -173,7 +164,12 @@ test("a submitted batch no snapshot shows within the limit is counted as a read 
   }
 });
 
-test("the sixth argument says whether the newest submitted verdict is known: wait until the list and the live batches' verdicts are read, failed past the limit, ok after retry()", async () => {
+test("the sixth argument says whether every submitted verdict is known: wait until the list and every batch's verdicts are read, failed past the limit, ok after retry()", async () => {
+  // a batch older than the live ones counts too: it may hold the row a leftover draft was sent as
+  const old = await opened({ seed: many(BATCHES + 1), hangRead: "^review/b1/verdicts" }, 60); const told = [];
+  const again = old.h.watchShared((l, k, f, vs, loading, n) => { if (n !== told.at(-1)) told.push(n); });
+  await wait(() => told.at(-1) === "failed"); assert.deepEqual(told.filter(x => x !== "wait"), ["failed"], "not 'ok' while the old batch is not read");
+  old.s.hangRead(null); again.retry(); await wait(() => told.at(-1) === "ok"); assert.equal(told.at(-1), "ok");
   for (const pattern of ["^review$", "/verdicts$"]) {
     const { h, s } = await opened({ seed: many(2), hangRead: pattern }, 60); const seen = [];
     const w = h.watchShared((l, k, f, vs, loading, newest) => { if (newest !== seen.at(-1)) seen.push(newest); }); await tick();
