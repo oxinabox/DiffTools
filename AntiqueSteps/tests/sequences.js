@@ -8,13 +8,15 @@
 // submits a verdict, or writes the reviewer's verdict draft, at any moment. The node starts with a stale submitted approval. Whatever the order: the verdict Submit sends is the one the
 // reviewer had made at the click, and when it is quiet the page shows what the db says (the reviewer's draft, else the newest submitted batch's verdict), counts the drafts the db holds, and
 // shows the same after a reload (no verdict is lost).
+// The same for the read marks (tick a file, mark the node; each click toggles), in pairs, with another tab toggling the tick, and next to a comment and a verdict: when it is quiet the page and the
+// db have what was clicked last, and Submit is as it would be without them.
 // Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
 // be older than what the page already knows). Several browsers share the jobs.
 // Two devices whose clocks differ take three steps (set, draft, submit, and a Submit whose marker is refused, slow, or loses its answer, and that is pressed again); no doc of a batch is ever written again with other data.
 // And a sent draft left behind by a lost delete, its batch behind more than BATCHES newer ones: it is never offered for Submit again.
 // node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
 const assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
-const { BATCHES } = require("./load.js").load(["BATCHES"], "AntiqueSteps/js/db.js");
+const { BATCHES, sidesOf, fileMark } = require("./load.js").load(["BATCHES", "sidesOf", "fileMark"], ...["line", "verdict", "mark", "db"].map(f => `AntiqueSteps/js/${f}.js`));
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: sequences.js PAGE.html"); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms)), q = JSON.stringify;
@@ -66,14 +68,26 @@ const VACTIONS = {
   "other tab submits a verdict": m => ({ ext: true, js: `(() => { __db.put("review/bt/verdicts/A1", { node: "A1", verdict: "comment", blocking: true, tips: { A1: ${q(TIP)} }, author: "u2", at: 50, batch: "bt", sent: 60 }); __db.put("review/bt", { status: "submitted", count: 0, verdicts: 1, at: 60, author: "u2" }); return true; })()`, to: { ...m, sub: { verdict: "comment", blocking: true, stale: false } } }),
   "other tab drafts a verdict": m => ({ ext: true, js: `(() => { __db.put("data/users/u1/lists/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(TIP)} }, author: "u1", at: ${Date.now() + 1e6} }); return true; })()`, to: { ...m, v: { verdict: "changes", blocking: false } } }),
 };
+// The read marks of A1 as the model has them: m.mk is {file, node}, whether README.md is ticked and the node marked. MK is the page's state and MKDB the db's, as [file, node].
+const FILE = "README.md", MARKS = "data/users/u1/lists/marks/", TICK = `[...document.querySelectorAll(".viewed input")].find(i => i.dataset.path === "${FILE}")`, MP = MARKS + fileMark("A1", FILE);
+const MK = `[${TICK}.checked, document.getElementById("readnode").getAttribute("aria-pressed") === "true"]`, MKDB = `(d => [${q(MP)} in d, "${MARKS}n_A1" in d])(__db.docs("data/"))`;
+let SIDE;   // README.md's blobs in A1's diff, from the page
+const toggle = (m, k) => ({ ...m, mk: { ...m.mk, [k]: !m.mk[k] } });
+const MACTIONS = {
+  "tick a file": m => ({ js: `(e => { e.click(); return !e.disabled; })(${TICK})`, to: toggle(m, "file") }),
+  "mark the node": m => ({ js: `(e => { e.click(); return !e.disabled; })(document.getElementById("readnode"))`, to: toggle(m, "node") }),
+  "other tab toggles the tick": m => ({ ext: true, js: `(() => { ${m.mk.file ? `__db.remove(${q(MP)})` : `__db.put(${q(MP)}, ${q({ node: "A1", path: FILE, ...SIDE, at: 9 })})`}; return true; })()`, to: toggle(m, "file") }),
+};
 const isExt = n => /^other tab/.test(n);
 // another tab acts second, after a write that makes or changes the draft it acts on
 const WRITES = ["add", "edit", "edit again", "edit back"], VWRITES = ["set verdict", "change verdict", "tick blocking", "confirm again"];
 const CN = Object.keys(ACTIONS).filter(a => !isExt(a)), CEXT = Object.keys(ACTIONS).filter(isExt), VN = Object.keys(VACTIONS).filter(a => !isExt(a)), VEXT = Object.keys(VACTIONS).filter(isExt), MIX = ["add", "edit", "delete"];
-const ALL = { ...ACTIONS, ...VACTIONS };
+const MN = Object.keys(MACTIONS).filter(a => !isExt(a)), MEXT = Object.keys(MACTIONS).filter(isExt), BESIDE = ["add", "set verdict"];
+const ALL = { ...ACTIONS, ...VACTIONS, ...MACTIONS };
 // every ordered pair of comment actions, of verdict actions, and of a comment action with a verdict action (some of each, both orders: the comment ones that can stand next to a verdict)
 const PAIRS = [...CN.flatMap(a => [...CN, ...(WRITES.includes(a) ? CEXT : [])].map(b => [a, b])), ...VN.flatMap(a => [...VN, ...(VWRITES.includes(a) ? VEXT : [])].map(b => [a, b])),
-  ...MIX.flatMap(a => VN.map(b => [a, b])), ...VN.flatMap(a => MIX.map(b => [a, b]))];
+  ...MIX.flatMap(a => VN.map(b => [a, b])), ...VN.flatMap(a => MIX.map(b => [a, b])),
+  ...MN.flatMap(a => [...MN, ...MEXT, ...BESIDE].map(b => [a, b])), ...BESIDE.flatMap(a => MN.map(b => [a, b]))];
 const sorted = l => [...l].sort();
 // the actions that always leave a draft, so they also run with no submitted verdict at all (`bare`): there a gap after Submit would read 'No verdict yet.'
 const SETS = ["set verdict", "change verdict", "press approve"];
@@ -89,6 +103,7 @@ let TIP;   // A1's tip (the node's, from the page)
   const at = k => probe.ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, tip: document.querySelector("#A1-all").dataset.tip, side: r.dataset.side }))(${fx.row(k, 0)})`);
   const [pa, pd] = [await at("a"), await at("d")];
   TIP = pa.tip;
+  const A1 = await probe.ev(`JSON.parse(document.getElementById("data").textContent).nodes.find(n => n.id === "A1")`); SIDE = sidesOf(A1.diff, A1.generated)[FILE];
   await probe.close();
   const row = (id, body, w, n) => ({ [`data/users/u1/lists/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
   // and a stale submitted approval of A1, set on an older tip, by someone else (the node's verdict starts as that)
@@ -97,7 +112,7 @@ let TIP;   // A1's tip (the node's, from the page)
   const vdraft = { "data/users/u1/lists/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: 3 } };
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
-const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
+const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES, ...MN].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
   // every run of three steps across two devices, each 60s ahead or behind (a Submit with no draft is no step, so those runs are left out)
   const STEPS = ["I set", "I submit", "other tab drafts", "other tab submits"];
   // The marker's write goes wrong, and Submit is pressed again: it is refused; it is slow; it lands and its answer is an error; it lands only after the error, when the list read back did not have it. Where the page
@@ -195,13 +210,13 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           await quiet(); await ev(MODES[mode].setup);
           // from the click on Submit, note every time the panel says there is no verdict, or shows a stale one (the older submitted verdict coming back)
           await ev(`window.__gone = []; new MutationObserver(() => { const t = document.getElementById("vstate")?.textContent ?? ""; if (window.__sent && /No verdict yet|stale: /.test(t)) __gone.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true })`);
-          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: fresh ? { verdict: "approve", blocking: false } : null, sub: bare ? null : { verdict: "approve", blocking: false, stale: true } }, frozen = null, shown = null;
+          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: fresh ? { verdict: "approve", blocking: false } : null, sub: bare ? null : { verdict: "approve", blocking: false, stale: true }, mk: { file: false, node: false } }, frozen = null, shown = null;
           const attempt = async () => {
             const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), v: ${PV}, click: s.disabled || (window.__sent = true, s.click()) }))(document.getElementById("submit"))`);
             if (r.en && !frozen) { frozen = { bodies: [...model.bodies], v: model.v, shownV: [shownV(model).verdict, shownV(model).blocking] }; shown = r; }
           };
           await Promise.all([
-            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ALL[name](model, i + 1), took = a && await ev(a.js); if (took) model = { v: model.v, sub: model.sub, ...a.to }; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); } })(),
+            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ALL[name](model, i + 1), took = a && await ev(a.js); if (took) model = { v: model.v, sub: model.sub, mk: model.mk, ...a.to }; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); } })(),
             (async () => { await sleep(T); await attempt(); })(),
           ]);
           await quiet();
@@ -219,13 +234,14 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             const t = await ev(TRUTH), got = await ev(PV), text = await ev(`document.getElementById("count").textContent`);
             assert.deepEqual(got, t.cur, what + ": the verdict shown is the db's draft, else its newest submitted verdict");
             assert.equal(text, t.drafts ? `${t.drafts} draft${t.drafts > 1 ? "s" : ""}, not submitted` : "No drafts, nothing to submit", what + ": the counter is the number of drafts the db holds");
+            const want = [model.mk.file, model.mk.node]; assert.deepEqual([await ev(MK), await ev(MKDB)], [want, want], what + ": the read marks on the page, and in the db, are the last ones asked for");
           };
           await quiet(); await sleep(mode === "ack before snapshot" ? 400 : 100); await settled("when quiet");
           if (frozen.v) assert.deepEqual(await ev(`__gone`), [], "after Submit the verdict just submitted never gives way to 'No verdict yet.' or to the older one");
           if (mode === "fixed latency") {
             const everything = await ev(`__db.docs("")`);
             await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script }); script = await fx.install(b, { seed: everything }); await b.open(page, 1366);
-            await fx.until(b, `document.querySelector(".vbtns button") && !document.querySelector(".vbtns button").disabled`, "the page after a reload"); await sleep(100); await settled("after a reload");
+            await fx.until(b, `document.querySelector(".vbtns button") && !document.querySelector(".vbtns button").disabled && !document.getElementById("readnode").disabled`, "the page after a reload"); await sleep(100); await settled("after a reload");
           }
         } catch (e) { failure ||= new Error(where + ": " + e.message); }
       }

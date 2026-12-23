@@ -89,6 +89,12 @@ test("SKILL.md's stale rule is the page's: an id in `tips` that is no longer an 
   for (const m of [/`parents` in `stack.json`/, /the same ids/, /no longer the node or one of its ancestors, even if its branch still exists/, /an ancestor that `tips` does not list/]) assert.match(step, m);
 });
 
+test("SKILL.md: the read marks are named as the reader's own, where the page keeps them; and the number of live batches is the page's", () => {
+  const { BATCHES } = load(["BATCHES"], "AntiqueSteps/js/db.js"), db = require("node:fs").readFileSync(require("node:path").join(__dirname, "../js/db.js"), "utf8");
+  assert.ok(db.includes("`data/users/${author}/lists/marks`")); assert.match(skill, /Read marks: `data\/users\/<user id>\/lists\/marks\/<mark id>`.*\*\*Never read, write or report them\*\*/);
+  assert.ok(skill.includes(`the newest ${BATCHES} submitted batches listened to live`));
+});
+
 test("SKILL.md: only comments are skipped as handled; the current verdicts come from every submitted batch, every time", () => {
   assert.match(skill, /Only comments are skipped as handled/);
   assert.match(skill, /from every submitted batch, every time/);
