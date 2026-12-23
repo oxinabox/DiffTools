@@ -60,26 +60,34 @@ const syntax = [...document.querySelectorAll("#A2-all .file")].filter(f => ["zet
 html.B1 = pick("B1").outerHTML;
 const genBox = [...document.querySelectorAll("#B1-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "tables.gen.txt");
 const genButton = genBox.querySelector("button.show-gen"), genCode = genBox.querySelector(".code");
-const genState = () => ({ hidden: genCode.hidden, expanded: genButton.getAttribute("aria-expanded"), label: genButton.textContent });
+// `shown` is what is rendered: a folded box has no height, whatever its hidden attribute says (display: grid once overrode it).
+const genState = () => ({ hidden: genCode.hidden, shown: genCode.getBoundingClientRect().height > 0, expanded: genButton.getAttribute("aria-expanded"), label: genButton.textContent });
 const generated = { load: genState() };
 genButton.click(); generated.opened = genState(); generated.rows = [...genCode.querySelectorAll(".row pre")].map(p => p.textContent);
 genButton.click(); generated.closed = genState();
 html.C1 = pick("C1").outerHTML;
 
-// Layout of every node, with every commit diff and every hidden line shown: does each box fit its lines, do rows span the box's
-// scrollable width, and are the line numbers and the start of the code in view at scrollLeft 0?
-const vw = document.documentElement.clientWidth, margins = [];
+// Layout of every node, with every commit diff and every hidden line shown (tests/boxes.js measures the boxes): do rows span the box's
+// scrollable width, are the line numbers and the start of the code in view at scrollLeft 0, and do the ribbons meet their rows?
+const vw = document.documentElement.clientWidth, margins = [], ribbons = [], docScrolls = [];
+// Where a ribbon's two ends are: the band starts at its first moved-from row and the arrow ends at the moved-to rows, each on its own box's edge.
+const nums = d => d.match(/-?[\d.]+/g).map(Number), near = (x, a, b, tol) => Math.abs(x - a) <= tol || Math.abs(x - b) <= tol;
+const checkRibbons = node => [...document.querySelectorAll("path.ribbon")].filter(p => p.closest(".diffset").offsetParent).forEach(p => {
+  const o = p.closest(".diffset").getBoundingClientRect(), [fa, fz, ta, tz] = p.dataset.rows.split(",").map($), fb = fa.closest(".file").getBoundingClientRect(), tb = ta.closest(".file").getBoundingClientRect();
+  const [sx, sy] = nums(p.getAttribute("d")), arrow = nums(p.nextElementSibling.getAttribute("d")), [ex, ey] = arrow.slice(-2);
+  const row = (a, z) => [a.getBoundingClientRect().top, z.getBoundingClientRect().bottom];
+  const [f0, f1] = row(fa, fz), [t0, t1] = row(ta, tz), y = v => v + o.top, x = v => v + o.left;
+  const edge = (v, b, tol) => Math.abs(v - b.left) <= tol ? "left" : Math.abs(v - b.right) <= tol ? "right" : null;
+  ribbons.push({ gradient: checkGradient(p), node, diffset: p.closest(".diffset").id, edges: [edge(x(sx), fb, 3), edge(x(ex), tb, 8)], east: fb.right <= tb.left, from: near(x(sx), fb.left, fb.right, 3) && y(sy) >= f0 - 2 && y(sy) <= f1 + 2,
+    to: near(x(ex), tb.left, tb.right, 8) && y(ey) >= t0 - 2 && y(ey) <= t1 + 2, sameRow: Math.abs(fb.top - tb.top) < 1, beside: fb.right <= tb.left || tb.right <= fb.left });
+});
 const boxes = ["A1", "A2", "B1", "C1"].flatMap(id => {
   const node = pick(id).getBoundingClientRect(); margins.push(node.left, vw - node.right);
   document.querySelectorAll("details").forEach(d => d.open = true);
-  document.querySelectorAll('pre.gap[aria-expanded="false"]').forEach(g => g.click());
-  return [...document.querySelectorAll(".code")].filter(c => c.offsetParent).map(c => {
-    const rows = [...c.querySelectorAll(".row")].filter(r => r.offsetParent), box = c.getBoundingClientRect(), first = rows[0];
-    const n = first.querySelector(".n").getBoundingClientRect(), s = first.querySelector(".s").getBoundingClientRect(), code = first.querySelector("pre").getBoundingClientRect();
-    return { id: first.id, scrolls: c.scrollWidth > c.clientWidth, full: rows.every(r => r.offsetWidth === c.scrollWidth),
-             gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right, longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)),
-             // each line's text, hunk labels included, fits its cell, and the + button sits right of the cell
-             clear: rows.every(r => { const p = r.querySelector("pre"); return p.scrollWidth <= p.clientWidth && r.querySelector("button").getBoundingClientRect().left >= p.getBoundingClientRect().right - .5; }) }; }); });
-const layout = { vw, margins, boxes };
+  document.querySelectorAll('pre.gap[aria-expanded="false"]').forEach(g => g.click());  // each click redraws every visible ribbon
+  checkRibbons(id); docScrolls.push(document.documentElement.scrollWidth);
+  return measureBoxes();
+});
+const layout = { vw, docScroll: Math.max(...docScrolls), margins, boxes, ribbons };
 pick("A1");
-const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, html, out, colours, reveal, generated, words, movedWords, syntax, layout }); document.body.append(pre);
+const pre = document.createElement("pre"); pre.id = "probe"; pre.hidden = true; pre.textContent = JSON.stringify({ log, html, out, colours, reveal, generated, words, movedWords, syntax, layout }); document.body.append(pre);

@@ -30,7 +30,7 @@ Agents start from [`Diffagram/SKILL.md`](Diffagram/SKILL.md). Run `Diffagram/che
 
 AntiqueSteps lets people and agents review a stack of git branches, where each branch builds on another.
 
-![AntiqueSteps showing a stack of branches with one selected](AntiqueSteps/docs/select-stack.png)
+![AntiqueSteps with file boxes side by side and a move ribbon between them](AntiqueSteps/docs/layout-example.png)
 
 - A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the skeleton; `css/` and `js/` hold its styles and script).
 - The page is one self-contained HTML file with local fonts only, so it makes no network requests.
@@ -42,14 +42,14 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - Code is syntax highlighted at build with Pygments, whole files at a time, in muted inks that suit the parchment.
 - Clicking a `@@` hunk header shows the unchanged lines git left out above it, read from the file text embedded in the page.
 - Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It shares BrightFlow's diff parser and move finder, `shared/diff.js`.
-- File boxes are full width in one column, so 120-character lines fit at 1366px; files that code moves between are placed next to each other, heaviest pairs first, to keep the move ribbons short.
+- File boxes float side by side in a wrapping row, each as wide as its 90th-percentile line (40 to 122 characters, plus the gutters) and growing to fill the row; the few longer lines scroll inside their own box, and the page never scrolls sideways. Narrow windows get one column. Files that code moves between are placed next to each other, heaviest pairs first, each pair starting a new row; a ribbon crosses the gap between boxes side by side, or runs down the left gutter when they are in different rows.
 - Agent notes from a `notes.json` are pinned under their lines. Published as a Claude artifact, every line has a **+** to comment on it, and agents can read those comments back later.
 
 Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
 
 How it is laid out:
 
-- `build.py` assembles the page and runs the build; `stack.py` checks `stack.json`; `gitread.py` reads git; `syntax.py` highlights with Pygments.
+- `build.py` assembles the page and runs the build; `stack.py` checks `stack.json`; `gitread.py` reads git; `syntax.py` highlights with Pygments; `layout.py` works out each file box's preferred width.
 - `js/` holds the page script as plain-script modules that `build.py` joins into one inline script, in the order listed there. `line.js`, `files.js` and `stack.js` are pure (words changed, hidden lines and file order, the diagram's layout and which node to show); `store.js` holds the view state; `render.js`, `diagram.js`, `ribbons.js` and `ui.js` touch the page. `css/` is joined the same way.
 - `shared/diff.js` (parse, find moves) is inlined into both BrightFlow's and AntiqueSteps' pages.
 
@@ -57,5 +57,5 @@ Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git 
 
 ```bash
 node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout, which node shows first
-cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, contrast, no network, linguist, syntax
+cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, file box widths, contrast, no network, linguist, syntax
 ```

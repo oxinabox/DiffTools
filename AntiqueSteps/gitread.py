@@ -5,6 +5,7 @@ import re
 import subprocess
 import tempfile
 
+import layout
 import linguist
 
 
@@ -53,8 +54,8 @@ def generated_by_attribute(repo, source, paths):
 def diff(repo, blobs, where, old_side, new_side):
     """`git diff OLD_SIDE NEW_SIDE`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once,
     and {path: [old path, blob id]} of its old side (the paths differ on a rename or copy), and the generated files,
-    which are in neither and whose lines are cut when they are deleted. The new side's .gitattributes decide what is
-    generated, or the old side's for a deleted file."""
+    which are in neither and whose lines are cut when they are deleted, and {path: box width in ch} (layout.py). The new
+    side's .gitattributes decide what is generated, or the old side's for a deleted file."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
     sides, binary, deleted, sources, path = {}, set(), set(), {}, None  # binary also holds submodules: neither has text lines
@@ -92,7 +93,7 @@ def diff(repo, blobs, where, old_side, new_side):
     text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
                    and section.split("\n", 1)[0].split(" b/", 1)[1] in deleted.intersection(generated) else section
                    for section in re.split(r"(?m)^(?=diff --git )", text))
-    return text, files, olds, generated
+    return text, files, olds, generated, layout.widths(text)
 
 
 def merged_tree(repo, branches):
@@ -118,6 +119,6 @@ def commits(repo, blobs, node_id, branch, bases):
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        text, files, olds, generated = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated})
+        text, files, olds, generated, widths = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated, "widths": widths})
     return found
