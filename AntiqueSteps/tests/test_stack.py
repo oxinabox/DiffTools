@@ -19,6 +19,8 @@ class Validate(unittest.TestCase):
 
     def test_id_that_is_not_ascii_letters_digits_hyphens(self):
         self.assertIn("node id 'a b': use only ASCII letters, digits and hyphens", refused([{"id": "a b", "branch": "x"}]))
+        self.assertIn("is 101 characters long: use at most 100", refused([{"id": "a" * 101, "branch": "x"}]))
+        validate({"repo": ".", "main": "main", "nodes": [{"id": "a" * 100, "branch": "x"}]})
 
     def test_repo_or_main_that_git_would_read_as_an_option(self):
         self.assertIn("repo and main must not start with '-'", refused([{"id": "A", "branch": "a"}], repo="-x"))

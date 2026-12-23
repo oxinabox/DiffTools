@@ -16,6 +16,9 @@ def validate(stack, selected=None, themes=("library",)):
     for n in stack["nodes"]:
         if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
             raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
+        # ids are parts of database document ids (v-<node>), which hold at most 200 bytes
+        if len(n["id"]) > 100:
+            raise SystemExit(f"node id {n['id']!r} is {len(n['id'])} characters long: use at most 100")
         if n.get("branch", "").startswith("-"):
             raise SystemExit(f"node {n['id']}: branch {n['branch']!r} must not start with '-'")
         if unknown := set(n.get("parents", [])) - nodes.keys():
