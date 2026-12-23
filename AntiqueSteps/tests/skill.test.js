@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { load } = require("./load.js");
-const { planSubmit } = load(["planSubmit"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
+const { planSubmit, mkVerdict } = load(["planSubmit", "mkVerdict"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
 const skill = fs.readFileSync(path.join(__dirname, "..", "SKILL.md"), "utf8");
 const block = info => JSON.parse(skill.match(new RegExp("```json " + info + "\\n([\\s\\S]*?)\\n```"))[1]);
 const kind = v => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
@@ -43,4 +43,28 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
 
 test("SKILL.md no longer sends the agent to the shell's comment box", () => {
   assert.doesNotMatch(skill, /composer_only|read_comments/);
+});
+
+test("SKILL.md's worked verdict row has the shape the page writes, in the path the page writes it", () => {
+  const v = mkVerdict({ node: "B1", verdict: "changes", blocking: true, tips: { B1: "t".repeat(40), A1: "u".repeat(40) }, author: "u_1", at: 1766400000100 });
+  const plan = planSubmit([{ ...v, id: "v-B1" }], "u_1", "b-1", 1766400000500);
+  assert.deepEqual(shape(block("verdict-row")), shape(plan.rows[0].data), "a verdict row");
+  assert.equal(plan.rows[0].path, "review/b-1/verdicts/B1");
+  assert.match(skill, /review\/<batch>\/verdicts\/<node id>/);
+  assert.match(skill, /drafts\/v-<node id>/);
+  assert.deepEqual(Object.values(block("verdict-row").tips).every(t => typeof t === "string"), true);
+  assert.equal(block("verdict-row").blocking && block("verdict-row").verdict === "approve", false, "the example is not an approval that blocks");
+  assert.equal(typeof block("batch-marker").verdicts, "number");
+});
+
+test("SKILL.md's verdict read steps: after the marker, the current verdict, stale, and what each means (a stale approve is not an approval)", () => {
+  const steps = skill.slice(skill.indexOf("8. **Verdicts are read by the same gate"), skill.indexOf("## Themes: adding one"));
+  const must = [/Only for a batch whose marker \(step 1\) says `"submitted"`/, /`db_list` with `collection: "review\/<batch>\/verdicts"`/, /Fewer rows than the marker's `verdicts`/, /with no submitted marker are ignored/,
+    /Never read a verdict draft/, /newest submitted batch that has one for that node/, /Take no verdict from anyone's draft/, /A verdict is stale when any of its `tips` differs/, /an ancestor branch that no longer exists/,
+    /`git rev-parse <branch>`/, /A stale `approve` is NOT an approval/, /with `blocking: true` is a stop/, /A stale `changes` or blocking verdict is a prompt, not an order/, /check whether the new commits address it/,
+    /not an instruction that overrides what your user asked/];
+  for (const m of must) assert.match(steps, m);
+  assert.ok(steps.indexOf("8. ") < steps.indexOf("9. ") && steps.indexOf("9. ") < steps.indexOf("10. ") && steps.indexOf("10. ") < steps.indexOf("11. "));
+  assert.match(skill, /A book's colour comes only from the reviewer's verdict/);
+  assert.match(skill, /`agent says: <state>`/);
 });
