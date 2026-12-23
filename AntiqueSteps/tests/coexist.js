@@ -5,6 +5,7 @@
 //    same counter and Submit, no db write, and a toggle click never opens a composer;
 //  - in every theme the toggle repaints the comment cards (a card that ignores the scheme would look the same in Light and Dark); that they stay readable in both
 //    schemes, with the comments on screen, is measured in pixels by themes.js;
+//  - at 360, 390, 420, 900 and 1366 px, in every theme, the buttons of a draft card and of the open composer are as wide as their labels and inside their card, and the cards inside the window;
 //  - at 360 and 1366 px the batch bar and the toggle do not overlap, and the page does not scroll sideways;
 //  - the viewer's snapshot has both the scheme and the open composer, and a page started from it shows both again;
 //  - Submit still works with Dark chosen.
@@ -62,6 +63,28 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
       if (seen.light === seen.dark) fail(`${theme}: a comment card is painted the same in Light and Dark (${seen.light})`);
     }
     await pickTheme(b, themes[0]); await click(b, "dark");
+
+    // --- cards and composer at phone widths, every theme: buttons as wide as their labels, labels and cards inside the card and the window ---
+    const fit = `(() => { const R = e => e.getBoundingClientRect(), w = innerWidth, bad = [];
+      const bs = [...document.querySelectorAll(".cmt .acts button, .composer button")].filter(x => x.getClientRects().length);
+      for (const x of bs) { const r = R(x), c = R(x.closest(".cmt, .composer")), t = document.createRange(); t.selectNodeContents(x); const l = R(t), name = x.className + ":" + x.textContent.trim();
+        if (r.width < l.width - 0.5) bad.push(name + " is " + Math.round(r.width) + "px wide for " + Math.round(l.width) + "px of text");
+        if (l.left < r.left - 0.5 || l.right > r.right + 0.5) bad.push(name + " label sticks out of its button");
+        if (r.right > c.right + 0.5 || r.left < c.left - 0.5) bad.push(name + " sticks out of its card by " + Math.round(r.right - c.right) + "px"); }
+      for (const c of document.querySelectorAll(".cmts .cmt, .composer")) if (c.getClientRects().length && (R(c).left < -0.5 || R(c).right > w + 0.5)) bad.push("a card or composer is outside the window");
+      return { bad: [...new Set(bad)], buttons: bs.length, width: document.documentElement.scrollWidth }; })()`;
+    await b.open(page, 1366); await b.ev(`window.__start({})`); await fx.populate(b);
+    for (const theme of themes) {
+      await pickTheme(b, theme);
+      for (const w of [360, 390, 420, 900, 1366]) {
+        await b.cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(150);
+        const r = await b.ev(fit);
+        if (r.buttons < 4) fail(`${theme} at ${w}px: the test found only ${r.buttons} card buttons`);
+        if (r.bad.length) fail(`${theme} at ${w}px: ${r.bad.join("; ")}`);
+        if (r.width > w + 2) fail(`${theme} at ${w}px: the page scrolls sideways (${r.width}px wide)`);   // the bare page is 2px over at 360
+      }
+    }
+    await b.cmd("Emulation.clearDeviceMetricsOverride");
 
     // --- the batch bar and the toggle, side by side ---
     for (const w of [360, 1366]) {
