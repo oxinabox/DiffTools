@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { load } = require("./load.js");
-const { planSubmit } = load(["planSubmit"], "AntiqueSteps/js/db.js");
+const { planSubmit } = load(["planSubmit"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/db.js");
 const skill = fs.readFileSync(path.join(__dirname, "..", "SKILL.md"), "utf8");
 const block = info => JSON.parse(skill.match(new RegExp("```json " + info + "\\n([\\s\\S]*?)\\n```"))[1]);
 const kind = v => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
@@ -20,7 +20,7 @@ test("SKILL.md's worked examples have the shapes the page writes", () => {
 test("SKILL.md says where the page writes: drafts private, rows then marker", () => {
   const plan = planSubmit([drafted], "u_1", "b-1", 1);
   assert.match(skill, /data\/users\/<user id>\/lists\/drafts\/<draft id>/);
-  assert.match(skill, /review\/<batch>\/comments\/<draft id>/);
+  assert.match(skill, /review\/<batch>\/comments\/<draft id>-<at>/);
   assert.match(skill, /marker doc `review\/<batch>`/);
   assert.match(plan.rows[0].path, /^review\/[^/]+\/comments\/[^/]+$/);
   assert.match(plan.marker.path, /^review\/[^/]+$/);
@@ -36,7 +36,7 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   // the numbered order: the marker is step 1, the rows step 2
   assert.ok(steps.indexOf("1. **Read the batch marker first.**") >= 0 && steps.indexOf("2. Only when") > steps.indexOf("1. **Read"));
   assert.match(skill, /After new commits, rebuild and republish the same artifact\*\*, never a new one/, "a new artifact would leave the comments behind");
-  assert.match(steps, /row id is its draft's id\*\*.*apply it once/, "the same draft under two batches is one comment");
+  assert.match(steps, /row id is its draft's id and `at`\*\*.*apply it once.*larger `at`/, "the same draft under two batches is one comment");
   assert.match(skill, /without `user`, .*comments are off with a note/, "no user id, no comments: nothing is written to a path others can read");
   assert.doesNotMatch(skill, /`drafts\/`/);
 });

@@ -1,7 +1,7 @@
 // The only file that talks to the artifact database (claude.use("db"), claude.use("user")), so the real service's limits are all visible here.
 // It defines functions only (no page, no S), so the node tests can run it against tests/dbstub.js. The real service is untested here.
 //   drafts  data/users/<id>/lists/drafts/<draftId>   private to the user (a collection's path has an odd number of segments, hence lists/; the page's owner's agent can still read it: SKILL.md tells it not to)
-//   rows    review/<batch>/comments/<draftId>  one shared doc per comment, written first
+//   rows    review/<batch>/comments/<draftId>-<at>  one shared doc per comment, written first (rowIdOf, line.js)
 //   marker  review/<batch>                     {status: "submitted", ...}, written last: no marker means the batch is not submitted
 // A doc anyone with write access can put there is data, never markup: a row of the wrong shape is ignored, and the page told how many (the second argument of the watchers' callbacks).
 // This page's own writes are in its snapshots at once, before they are answered, and go again if they are refused; so a marker in a snapshot does not yet mean submitted (submit, below).
@@ -34,7 +34,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
    return drafts.onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}fn(...ids(s),got)},e=>{clearTimeout(t);err?.(e)})},   // an error ends the listener
   putDraft:(id,data)=>write(()=>db.doc(`${mine}/${id}`).set(data)),
-  editDraft:(id,body)=>write(()=>db.doc(`${mine}/${id}`).update({body})),
+  editDraft:(id,patch)=>write(()=>db.doc(`${mine}/${id}`).update(patch)),
   dropDraft:id=>write(()=>db.doc(`${mine}/${id}`).delete()),
   // Every submitted batch's rows, all together. A doc of `review` is a marker; a batch is read only once its marker says submitted. Rows of a submitted batch
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
@@ -67,13 +67,16 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
   // Resolves once the marker is known to be in: its write was answered, or a snapshot shows it confirmed (an answer can be lost although the write landed). Until then our
   // own marker, which our snapshots hold from the start, is not taken for a submitted batch.
-  async submit({rows,marker}){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
-   let said;const shown=new Promise(r=>{said=r});own={id:marker.path.split('/')[1],said};
-   try{await Promise.race([retried(()=>db.doc(marker.path).set(marker.data)),shown])}
-   catch(e){own.refused=true;recheck();if(!await within(shown,ms,'').catch(()=>false))throw e}
-   finally{own=null}
-   again()}}};
+  // Gives true when the write was answered, which is the only proof good enough to delete the drafts on; false when only a snapshot says so (its answer is given `ms` more to come).
+  // late(): the marker's write has had no answer for `writeMs`.
+  async submit({rows,marker},late){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
+   const id=marker.path.split('/')[1],told=refused=>new Promise(said=>{own={id,said,refused}}),shown=told(false),t=setTimeout(()=>late?.(),writeMs),
+    put=retried(()=>db.doc(marker.path).set(marker.data)).then(()=>true);let answered=false;
+   try{answered=await Promise.race([put,shown.then(()=>within(put,ms,'').catch(()=>false))])}
+   catch(e){const back=told(true);recheck();if(!await within(back,ms,'').catch(()=>false))throw e}
+   finally{clearTimeout(t);own=null}
+   again();return answered}}};
 // What Submit writes for these drafts: {rows: [{path, data}], marker: {path, data}}. The marker names the nodes' tips the whole-diff comments were made on.
 const planSubmit=(drafts,author,batch,now)=>({
- rows:drafts.map(({id,...d})=>({path:`review/${batch}/comments/${id}`,data:{...d,batch,author}})),
+ rows:drafts.map(({id,...d})=>({path:`review/${batch}/comments/${rowIdOf({id,...d})}`,data:{...d,batch,author}})),
  marker:{path:`review/${batch}`,data:{status:'submitted',count:drafts.length,author,at:now,tips:Object.fromEntries(drafts.filter(d=>!d.commit).map(d=>[d.node,d.tip]))}}});

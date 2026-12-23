@@ -50,8 +50,9 @@ test("place: an edited line, a line of another path or side, and a deleted file 
 });
 
 test("unsent: a draft the shared rows already hold (Submit wrote it but its delete failed) is not counted or shown", () => {
-  const drafts = [{ id: "d1" }, { id: "d2" }, { id: "d3" }];
-  assert.deepEqual(unsent(drafts, [{ id: "d2" }, { id: "other" }]), [{ id: "d1" }, { id: "d3" }]);
-  assert.deepEqual(unsent([], [{ id: "d2" }]), []);
+  const drafts = [{ id: "d1", at: 1 }, { id: "d2", at: 2 }, { id: "d3", at: 3 }];
+  assert.deepEqual(unsent(drafts, [{ id: "d2-2" }, { id: "other" }]), [drafts[0], drafts[2]]);
+  assert.deepEqual(unsent([{ id: "d2", at: 9 }], [{ id: "d2-2" }]), [{ id: "d2", at: 9 }], "reworded since it was sent: a draft again");
+  assert.deepEqual(unsent([], [{ id: "d2-2" }]), []);
   assert.deepEqual(unsent(drafts, []), drafts);
 });
