@@ -124,7 +124,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     ;(await ev(`__db.failWrite(2)`));
     await click("#submit");
     await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "a visible error");
-    assert.match(await text("#err"), /may or may not have been written.*if you change nothing before that, it reuses the same batch, so nothing is sent twice/, "a failed write does not claim nothing was written, and promises no more than the retry keeps");
+    assert.match(await text("#err"), /may or may not have been written.*if you change nothing before that, nothing is applied twice/, "a failed write does not claim nothing was written, and promises no more than the retry keeps");
     assert.equal(await ev(`document.getElementById("err").getAttribute("role")`), "alert");
     assert.equal((await keysOf("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 0, "no marker after a failure midway: nothing is submitted");
     assert.equal((await draftsOf()).length, 2, "the drafts are all kept");
