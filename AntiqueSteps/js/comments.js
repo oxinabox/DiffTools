@@ -14,10 +14,10 @@ const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
 const left=()=>unsent(S.drafts,S.subs).filter(d=>!sentIds.has(d.id));
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
 // An acknowledgement ends when a snapshot has the write, or after ACK_MS: a snapshot may have come before the answer (so no later one need follow), and then
-// what another tab does to the draft would be hidden for good. shortcut: a service that lags more than ACK_MS behind its answers shows the old draft again; raise it then.
+// what another tab does to the draft would be hidden for good. If the drafts' listener has ended, no snapshot will come, and the acknowledgement stays. shortcut: a service that lags more than ACK_MS behind its answers shows the old draft again; raise it then.
 const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;
  if(id){ack[id]=row===undefined?null:row;const n=ackN[id]=++ackCount;set({drafts:merge(rawD,false)});
-  setTimeout(()=>{if(ackN[id]===n&&id in ack){delete ack[id];set({drafts:merge(rawD,false)})}},ACK_MS)}
+  setTimeout(()=>{if(S.dl!=='ended'&&ackN[id]===n&&id in ack){delete ack[id];set({drafts:merge(rawD,false)})}},ACK_MS)}
  return r}finally{set({pending:S.pending-1})}};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
 const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
@@ -38,7 +38,7 @@ const paintComments=()=>{
  const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?'Comments need the database capability, and this page cannot reach it, so it cannot save comments.':
-  (S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, not submitted`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
+  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
  document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
@@ -87,15 +87,21 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
  const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
- try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));ds.forEach(d=>{sentIds.add(d.id);delete ack[d.id]});attempt=null;clearTimeout(slow);if(S.err.startsWith('Still waiting'))set({err:''})}
+ try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));ds.forEach(d=>{sentIds.add(d.id);delete ack[d.id]});attempt=null;clearTimeout(slow);set({err:S.err.startsWith('Still waiting')?'':S.err})}
  catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
  // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
- await Promise.allSettled(ds.map(d=>DB.dropDraft(d.id)));set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
+ // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
+ for(const d of ds)try{await DB.dropDraft(d.id)}catch(e){if(!e?.code)break}
+ set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{
  try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
  if(!DB)return set({db:'none'});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},fail,()=>set({dl:'late'}));retryOlder=DB.watchShared((l,n,f)=>{skipS=n;set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
+ set({db:'ok'});DB.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
+ retryOlder=DB.watchShared((l,n,f)=>{skipS=n;
+  // a Submit that failed because nothing said whether its marker was in: this list has it
+  if(!S.busy&&attempt&&l.some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
+  set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{

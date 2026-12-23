@@ -45,7 +45,8 @@ test("watchDrafts hears every change, with the doc id", async () => {
   const { h } = await opened(), seen = [];
   h.watchDrafts(list => seen.push(list.map(d => d.id + ":" + d.body)));
   await tick(); await h.putDraft("d1", draft(1)); await tick(); await h.editDraft("d1", "x"); await tick(); await h.dropDraft("d1"); await tick();
-  assert.deepEqual(seen, [[], ["d1:comment 1"], ["d1:x"], []]);
+  // (each write is heard twice, when it is made and when it has landed)
+  assert.deepEqual(seen.filter((l, i) => String(l) !== String(seen[i - 1])), [[], ["d1:comment 1"], ["d1:x"], []]);
 });
 
 test("planSubmit: one shared row per draft under review/<batch>/comments, then a marker doc review/<batch> saying submitted", () => {
@@ -212,4 +213,66 @@ test("a marker-list error, then a Retry that worked, is not followed by a late '
   assert.deepEqual([got.length, failed], [3, 0]);
   await new Promise(r => setTimeout(r, 300));   // past the first attempt's 120 ms timer
   assert.equal(failed, 0, "nothing is reported late");
+});
+
+// ---- the documented database: this page's own writes show at once, before they are answered
+const seen_ = h => { const out = { list: [], ids: () => out.list.map(c => c.id).sort() }; out.w = h.watchShared((l, n, f) => { out.list = l; out.failed = f; out.log.push(l.length); }); out.log = []; return out; };
+const wait = ms => new Promise(r => setTimeout(r, ms)), MARKER = "^review/[^/]+$";
+const modes = [["", {}], [", snapshots without hasPendingWrites", { noPending: true }], [", answers before snapshots", { snapshotLag: 60 }]];
+
+for (const [name, opts] of modes) {
+  test("a Submit is not shown as submitted while its marker write is out, and is as soon as it is answered" + name, async () => {
+    const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 120);
+    const done = h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(60);
+    assert.deepEqual(got.ids(), [], "the marker is in our own snapshot, and not confirmed");
+    await done; await wait(20); assert.deepEqual(got.ids(), ["d1"]);
+  });
+  test("a refused marker is an error, and its batch is never shown as submitted" + name, async () => {
+    const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 40); s.failWrite(1, "invalid_argument", MARKER);
+    await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /refused/); await wait(150);
+    assert.ok(got.log.every(n => n === 0), "not for a moment"); assert.equal(got.failed, 0);
+    await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(20); assert.deepEqual(got.ids(), ["d1"], "and Submit again sends it");
+  });
+  test("a marker that landed although its answer was an error counts as submitted" + name, async () => {
+    const { h, s } = await opened(opts), got = seen_(h); await tick(); s.failAfter(1, "timeout", MARKER);
+    await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(100); assert.deepEqual(got.ids(), ["d1"]);
+  });
+}
+
+test("a marker whose answer never comes is confirmed by a snapshot that had it as a pending write and then does not; one that never says so proves nothing", async () => {
+  const a = await opened({}); seen_(a.h); await tick(); a.s.slow(MARKER, 20); a.s.failAfter(1, "never", MARKER);
+  await a.h.submit(planSubmit([draft(1)], "u1", "b1", 1));
+  for (const noPending of [true, "false"]) {
+    const b = await opened({ noPending }), got = seen_(b.h); await tick(); b.s.slow(MARKER, 20); b.s.failAfter(1, "never", MARKER); let over = false;
+    b.h.submit(planSubmit([draft(1)], "u1", "b1", 1)).then(() => { over = true; }); await wait(100);
+    assert.deepEqual([over, got.ids()], [false, []], "still waiting, not taken for submitted");
+  }
+});
+
+test("a marker whose answer was an error and whose reading back gets no answer stays an error; when a snapshot shows it later, it is submitted", async () => {
+  const { h, s } = await opened({}, 60), got = seen_(h); await tick(); s.failAfter(1, "timeout", MARKER); s.hangRead("^review$");
+  await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /answer was lost/);
+  assert.deepEqual([got.ids(), got.failed], [[], 1], "not shown, and the page is told a read got no answer");
+  s.hangRead(null); got.w.retry(); await wait(30); assert.deepEqual([got.ids(), got.failed], [["d1"], 0]);
+});
+
+test("a write is tried once more after resource_exhausted or unavailable, after a short wait; not twice, and not after any other error", async () => {
+  for (const code of ["resource_exhausted", "unavailable"]) {
+    const { h, s } = await opened(); s.failWrite(1, code); const t = Date.now();
+    await h.putDraft("d1", draft(1)); assert.equal(s.log.length, 1, code); assert.ok(Date.now() - t >= 200, "not at once");
+    s.failWrite(1, code); await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); s.failWrite(1, code, MARKER); await h.submit(planSubmit([draft(1)], "u1", "b2", 1));
+    assert.deepEqual(Object.keys(s.docs("review")).sort(), ["review/b1", "review/b1/comments/d1", "review/b2", "review/b2/comments/d1"], "rows and markers too: " + code);
+  }
+  for (const code of ["invalid_argument", "quota_exceeded", "revoked", "not_granted", "timeout"]) {
+    const { h, s } = await opened(); s.failWrite(1, code); await assert.rejects(h.putDraft("d1", draft(1)), { code }); assert.equal(s.log.length, 0, code);
+  }
+  const { h, s } = await opened(); s.failWrite(1, "unavailable"); const p = h.dropDraft("d1"); p.catch(() => {}); await wait(50); s.failWrite(1, "unavailable");
+  await assert.rejects(p, { code: "unavailable" });
+});
+
+test("a drafts listener that ends with an error says so once, and is not followed by the 'no answer' of a list that is late", async () => {
+  const { h, s } = await opened({ hangRead: "drafts$" }, 60), got = []; h.watchDrafts(() => {}, e => got.push(e.code), () => got.push("late"));
+  await wait(120); assert.deepEqual(got, ["late"]);
+  const b = await opened({ failRead: "drafts$" }, 60), got2 = []; b.h.watchDrafts(() => {}, e => got2.push(e.code), () => got2.push("late"));
+  await wait(120); assert.deepEqual(got2, ["unavailable"]);
 });
