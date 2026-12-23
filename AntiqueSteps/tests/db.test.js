@@ -220,7 +220,8 @@ test("a marker-list error, then a Retry that worked, is not followed by a late '
 // ---- the documented database: this page's own writes show at once, before they are answered
 const seen_ = h => { const out = { list: [], ids: () => out.list.map(c => c.id).sort() }; out.w = h.watchShared((l, n, f) => { out.list = l; out.failed = f; out.log.push(l.length); }); out.log = []; return out; };
 const wait = ms => new Promise(r => setTimeout(r, ms)), MARKER = "^review/[^/]+$";
-const modes = [["", {}], [", snapshots without hasPendingWrites", { noPending: true }], [", answers before snapshots", { snapshotLag: 60 }]];
+const modes = [["", {}], [", snapshots without hasPendingWrites", { noPending: true }], [", answers before snapshots", { snapshotLag: 60 }],
+  [", a refused write leaves the snapshots 1 ms after the refusal", { refusalLag: 1 }], [", or 60 ms after it", { refusalLag: 60 }]];
 
 for (const [name, opts] of modes) {
   test("a Submit is not shown as submitted while its marker write is out, and is as soon as it is answered" + name, async () => {

@@ -367,7 +367,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
 
     // ---- a Submit looks submitted only once its marker is in: a slow, a refused, and a landed one whose answer was lost (with and without hasPendingWrites in the snapshots)
     const MARKER = "^review/[^/]+$", badges = () => ev(`[...document.querySelectorAll(".cmt")].map(c => c.querySelector(".badge").textContent)`);
-    for (const opts of [{}, { noPending: true }]) {
+    for (const opts of [{}, { noPending: true }, { refusalLag: 300 }]) {
       await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
       await draft("a", 0, "One."); await ev(`__db.slow(${q(MARKER)}, 700); __db.failWrite(1, "invalid_argument", ${q(MARKER)})`); await click("#submit"); await sleep(400);
       assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 draft, submitting...", ["Draft"], true, true], "the marker is still out: submitting, a draft, and leaving warns");

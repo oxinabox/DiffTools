@@ -10,6 +10,7 @@
 //   userError: "throw" or "hang": claude.use("user") rejects, or never answers.   userId: the capability is there but id() gives "null", "empty" (""), "undef", or rejects ("reject"), or never answers ("hang").
 //   cacheFirst: a listener's first snapshot is an empty one with metadata.fromCache true (as an offline cache may give), the real one follows 20 ms later with fromCache false.
 //   canWrite: what user.can("data.write") answers (null: it cannot say).   noPending: snapshots do not carry hasPendingWrites, or with "false" always say false (nobody has seen the real service send it).
+//   refusalLag: ms; a refused write leaves this page's snapshots this much AFTER the refusal (0: before it). An option because the docs do not say which comes first.
 //   snapshotLag: ms; after a write lands, listeners get its snapshot (the docs as they were when it landed, so a later write's answer can come before an earlier write's snapshot) this much AFTER
 //   the write's own answer (0: the snapshot comes first, as it does when a service sends it before the ack). An option because the docs do not say which comes first.
 //   readDelay: {pattern, ms}: the real first snapshot of a collection whose path matches comes ms late.
@@ -30,7 +31,7 @@ const checkPath = (path, kind, anyId = false) => {
 const failure = (code, message) => Object.assign(new Error("stub: " + message), { code });
 const frozen = o => { if (o && typeof o === "object") { Object.values(o).forEach(frozen); Object.freeze(o); } return o; };
 const isJson = v => v === null || ["string", "boolean"].includes(typeof v) || Number.isFinite(v) || typeof v === "object" && (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype) && Object.values(v).every(isJson);
-function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0, readDelay = null, failRead = null, canWrite = true, noPending = false } = {}) {
+function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = false, hang = false, userError = null, userId = null, cacheFirst = false, hangRead = null, snapshotLag = 0, readDelay = null, failRead = null, canWrite = true, noPending = false, refusalLag = 0 } = {}) {
   const store = new Map(Object.entries(seed).map(([p, d]) => [checkPath(p, "document", true), structuredClone(d)])), watchers = [], log = [], pend = [];
   let failing = null, failingAfter = null, slows = [], jit = null, inflight = 0;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -44,7 +45,7 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
     if (op !== "delete" && !isJson(data)) throw failure("invalid_argument", "not plain JSON: " + path);
     const o = { op, path, data: structuredClone(data) }, settle = () => { const i = pend.indexOf(o); if (i >= 0) pend.splice(i, 1); return i >= 0; };
     let answer; pend.push(o); showNow(path); inflight++;
-    try { answer = await write_(op, path, data, settle); } catch (e) { if (settle()) showNow(path); throw e; } finally { inflight--; }
+    try { answer = await write_(op, path, data, settle); } catch (e) { const undo = () => { if (settle()) showNow(path); }; if (refusalLag) { inflight++; setTimeout(() => { inflight--; undo(); }, refusalLag); } else undo(); throw e; } finally { inflight--; }
     if (answer === "never") await new Promise(() => {}); else if (answer) throw failure(answer, "the answer was lost");
   };
   const write_ = async (op, path, data, settle) => {
