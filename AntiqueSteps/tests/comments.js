@@ -224,7 +224,7 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await type(".composer textarea", "typed, not saved");
     const snap = await ev(`__db.snap()`);
     assert.equal(snap.compose.body, "typed, not saved"); assert.equal(snap.compose.node, "A1");
-    assert.deepEqual(Object.keys(snap).sort(), ["compose", "open", "sel", "theme"], "the snapshot has the composer and no drafts: those come from the db");
+    assert.deepEqual(Object.keys(snap).sort(), ["compose", "open", "scheme", "sel", "theme"], "the snapshot has the composer and no drafts: those come from the db");
     assert.deepEqual(await log(), [], "typing writes nothing");
     await fresh({ hot: true, seed: seedDraft, hotData: snap });   // the republish: a new page, handed the saved state
     await until(`document.querySelector(".composer textarea")`, "the composer is back");
