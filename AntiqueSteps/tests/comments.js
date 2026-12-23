@@ -380,6 +380,11 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
       await until(`document.querySelector(".cmt.sent")`, "it landed, so it shows as submitted, without a reload"); await until(`!__db.inflight() && !Object.keys(__db.docs(${q(DRAFTS)})).length`, "and its draft is dropped");
       assert.deepEqual([await text("#count"), await text("#err"), await badges()], ["No drafts, nothing to submit", "", ["Submitted"]]);
     }
+    // it lands only after the error, when the list read back did not have it: a failure, which the page takes back
+    await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)}, 800)`); await click("#submit");
+    await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the error"); assert.deepEqual(await badges(), ["Draft"]);
+    await until(`document.querySelector(".cmt.sent")`, "it lands"); assert.deepEqual([await text("#err"), await badges(), await leave()], ["", ["Submitted"], false], "submitted, and the error goes");
     // the read that would tell gets no answer in 10 s: it is a failure, until a list of markers shows the batch
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)}); __db.hangRead("^review$")`); await click("#submit");

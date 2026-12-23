@@ -50,7 +50,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
     live.set(id,{t,off:db.collection(`review/${id}/comments`).onSnapshot(c=>{got_(id,c);if(!cached(c)){have.add(id);clearTimeout(t);failed.delete(id)}emit()},err)})};
    const markers=()=>{let got=false;const mine=++attempt,t=setTimeout(()=>{if(!got&&mine===attempt){failed.add('*');emit()}},ms);   // an older attempt's timer or error must not undo a Retry that worked
     const take=s=>{again=()=>take(s);if(!cached(s)){got=true;clearTimeout(t);failed.delete('*');judge(s)}
-     const sent=s.docs.filter(d=>d.data().status==='submitted'&&d.id!==own?.id).sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
+     const sent=s.docs.filter(d=>d.data().status==='submitted'&&(d.id!==own?.id||seen.has(d.id))).sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
      for(const [id,l] of live)if(!keep.some(d=>d.id===id)){drop(l.off);clearTimeout(l.t);live.delete(id);failed.delete(id);if(!have.has(id))later.push(id)}   // pushed out of the newest: its rows stay shown
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);if(keep.includes(d))goLive(d.id);else later.push(d.id)}
      pump();emit()};

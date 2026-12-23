@@ -19,7 +19,7 @@
 //   Paths follow the service's grammar (db capability docs, contract 0.2.111): a document has an even number of segments, a collection an odd one; a segment is ASCII letters, digits and _ - . ~ : @ +,
 //   not . or .. alone, at most 200 bytes; a path at most 1000 bytes and 16 segments. doc() and collection() throw a TypeError at once otherwise. seed, put and remove play the database's own contents: they need a document's number of segments, but take any id (a hostile one, say).
 //   log: every write, in order, as {op: "set"|"update"|"delete", path, data}.   failWrite(n, code, pattern): the n-th write from now on (of those to a path matching the regex) throws once, and is not
-//   applied.   failAfter(n, code, pattern): it is applied, but its answer is an error (a timeout that came true after all; "timeout" is no documented code, so the page does not retry it), or with the
+//   applied.   failAfter(n, code, pattern, ms): it is applied (at once, or ms after the answer), but its answer is an error (a timeout that came true after all; "timeout" is no documented code, so the page does not retry it), or with the
 //   code "never" does not come at all.   endRead(pattern, code): the listeners on matching collections end with an error.
 const checkPath = (path, kind, anyId = false) => {
   const segs = String(path).split("/"), why = segs.length % 2 !== (kind === "document" ? 0 : 1) ? `${segs.length} segments` : anyId ? null : segs.length > 16 ? "more than 16 segments" : String(path).length > 1000 ? "more than 1000 bytes"
@@ -53,8 +53,9 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
     if (due(failing, path)) throw failure(failing.code, "write refused");
     const late = due(failingAfter, path);
     if (op === "update" && !store.has(path)) throw failure("invalid_argument", "update of a missing doc " + path);
-    log.push({ op, path, data: data === undefined ? undefined : structuredClone(data) });
-    apply(store, { op, path, data: structuredClone(data) }); settle(); notify(path);
+    const land = () => { log.push({ op, path, data: data === undefined ? undefined : structuredClone(data) }); apply(store, { op, path, data: structuredClone(data) }); settle(); notify(path); };
+    if (late && failingAfter.ms) { inflight++; setTimeout(() => { inflight--; land(); }, failingAfter.ms); throw failure(failingAfter.code, "the answer was lost"); }
+    land();
     return late && failingAfter.code;
   };
   const doc = path => (checkPath(path, "document"), { id: path.split("/").at(-1), set: d => write("set", path, d), update: d => write("update", path, d), delete: () => write("delete", path),
@@ -77,7 +78,7 @@ function makeStub({ uid = "u1", seed = {}, hot = false, hotData = null, noDb = f
   const db = { collection, doc };
   const claude = { use: name => name === "db" ? (hang ? new Promise(() => {}) : Promise.resolve(noDb ? null : db)) : name === "user" ? (userError === "throw" ? Promise.reject(new Error("stub: user capability failed")) : userError === "hang" ? new Promise(() => {}) : Promise.resolve(userId ? { id: () => userId === "reject" ? Promise.reject(new Error("stub: no id")) : userId === "hang" ? new Promise(() => {}) : Promise.resolve({ null: null, empty: "", undef: undefined }[userId]) } : uid ? { id: async () => uid, can: async () => canWrite } : null)) : Promise.resolve(null) };
   if (hot) claude.hot = { snapshot: f => { stub.snap = f; }, ready: f => { stub.start = f; f(hotData ?? {}); } };
-  const stub = { claude, log, remove: p => { store.delete(checkPath(p, "document", true)); notify(p); }, put: (p, d) => { store.set(checkPath(p, "document", true), structuredClone(d)); notify(p); }, failWrite: (n, code = "invalid_argument", pattern = ".") => { failing = { n, code, re: new RegExp(pattern) }; }, failAfter: (n, code = "timeout", pattern = ".") => { failingAfter = { n, code, re: new RegExp(pattern) }; },
+  const stub = { claude, log, remove: p => { store.delete(checkPath(p, "document", true)); notify(p); }, put: (p, d) => { store.set(checkPath(p, "document", true), structuredClone(d)); notify(p); }, failWrite: (n, code = "invalid_argument", pattern = ".") => { failing = { n, code, re: new RegExp(pattern) }; }, failAfter: (n, code = "timeout", pattern = ".", ms = 0) => { failingAfter = { n, code, ms, re: new RegExp(pattern) }; },
     endRead: (pattern, code = "resource_exhausted") => watchers.filter(w => new RegExp(pattern).test(w.coll)).forEach(w => { watchers.splice(watchers.indexOf(w), 1); w.errFn?.(failure(code, "the listener ended")); }), watching: () => watchers.length, inflight: () => inflight, hangRead: p => { hangRead = p; }, failRead: p => { failRead = p; },
     jitter: (seed, max) => { let a = seed; jit = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 * max; }; }, slow: (pattern, ms) => { slows.push({ re: new RegExp(pattern), ms }); },
     docs: prefix => Object.fromEntries([...store].filter(([p]) => p.startsWith(prefix)).map(([p, d]) => [p, structuredClone(d)])) };

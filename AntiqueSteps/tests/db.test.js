@@ -258,6 +258,19 @@ test("a marker whose answer was an error and whose reading back gets no answer s
   s.hangRead(null); got.w.retry(); await wait(30); assert.deepEqual([got.ids(), got.failed], [["d1"], 0]);
 });
 
+test("a marker that lands only after its error, and after the list was read back without it: an error first, then submitted when a snapshot has it; Submit again in between is the same batch", async () => {
+  for (const again of [false, true]) {
+    const { h, s } = await opened({}), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); s.failAfter(1, "timeout", MARKER, 80);
+    await assert.rejects(h.submit(plan), /answer was lost/); await tick(); assert.deepEqual(got.ids(), []);
+    if (again) await h.submit(plan); await wait(120); assert.deepEqual(got.ids(), ["d1"]); assert.equal(Object.keys(s.docs("review")).length, 2);
+  }
+});
+
+test("a batch that is shown already stays listened to while it is submitted again", async () => {
+  const { h, s } = await opened({}), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); await h.submit(plan); await wait(20); await h.submit(plan);
+  s.put("review/b1/comments/d2", { ...draft(2), batch: "b1" }); await wait(20); assert.deepEqual(got.ids(), ["d1", "d2"]);
+});
+
 test("a write is tried once more after resource_exhausted or unavailable, after a short wait; not twice, and not after any other error", async () => {
   for (const code of ["resource_exhausted", "unavailable"]) {
     const { h, s } = await opened(); s.failWrite(1, code); const t = Date.now();
