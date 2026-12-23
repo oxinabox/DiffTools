@@ -244,6 +244,33 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     const came = new Set(); for (let i = 0; i < 80; i++) { came.add((await b.ev(panel)).pressed + " " + (await b.ev(panel)).state.split(".")[0]); await sleep(25); }
     same("under snapshot lag the older version never comes back after Submit", [...came].filter(x => /approve/.test(x)), []);
 
+    // ---- a draft whose delete was lost does not come back after a reload or a republish: the submitted row has its node, author and time
+    await fresh({ hot: true }); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.failWrite(3)`); await submit(); await sleep(400);
+    const kept = await docs(""), hotData = await b.ev(`__db.snap()`);
+    same("the delete was lost: the draft is still in the db", Object.keys(kept).filter(p => p.startsWith(DR)), [DR + "v-A1"]);
+    for (const [opts, what] of [[{}, "a reload"], [{ hot: true, hotData }, "a republish"]]) {
+      await fresh({ seed: kept, ...opts }); await ready(); await sleep(300);
+      same(`after ${what} it is not a draft again`, [await now1(), await b.ev(`document.getElementById("vclear").hidden`), await b.ev(warn)], [[["approve"], "Submitted by you", "No drafts, nothing to submit"], true, false]);
+    }
+
+    // ---- a first Submit whose marker landed and only its answer was lost: the retry writes no row or marker again, though a newer verdict has been seen since
+    const shared = () => b.ev(`__db.log.filter(x => x.path.startsWith("review/")).map(x => [x.path, x.data.sent ?? x.data.at])`);
+    await fresh({ snapshotLag: 900 }); await ready(); await press("approve"); await sleep(1100);
+    await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
+    await sleep(600); await b.ev(`__db.failAfter(2)`); await submit(); await sleep(450);
+    const first = (await shared());
+    same("the newer verdict is read, the own batch not yet: Submit can be pressed again", [first.length, (await submitting())[0]], [2, false]);
+    await submit(); await sleep(1500);
+    same("the retry leaves the submitted batch as it was, and finishes: the draft is gone", [await shared(), Object.keys(await docs(DR)), (await submitting())[1], await b.ev(`document.getElementById("err").textContent`)], [first, [], "No drafts, nothing to submit", ""]);
+
+    // ...and when the marker did not land and a newer verdict has been seen, every row and the marker get the same new time, the marker last
+    await fresh(); await ready(); await press("approve"); await sleep(300); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("comment"); await sleep(300);
+    await b.ev(`__db.failWrite(3)`); await submit(); await sleep(300);
+    await b.ev(`__db.put("review/bx/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 }); __db.put("review/bx", { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000 })`);
+    await sleep(300); const was = (await shared()).length; await submit(); await sleep(400);
+    const again = (await shared()).slice(was);
+    same("rows, then the marker, all with one new time above the newer verdict's", [again.map(([p]) => p.split("/")[2] ?? "marker"), new Set(again.map(x => x[1])).size, again[0]?.[1] > Date.now() + 50000], [["verdicts", "verdicts", "marker"], 1, true]);
+
     // ---- a failed write's error stays until the same node succeeds
     await fresh(); await ready(); await b.ev(`__db.slow("^data/", 150); __db.failWrite(1)`); await press("approve"); await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("changes"); await sleep(700);
     same("A1's write failed, B1's queued one worked: the error stays and names A1", await b.ev(`document.getElementById("err").textContent`), "Could not save the verdict on A1: stub: write refused");

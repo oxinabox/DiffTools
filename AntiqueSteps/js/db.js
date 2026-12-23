@@ -79,11 +79,14 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
+  // Whether a batch's marker is there, from one snapshot of the markers that is not from the cache (the call watchShared lives on).
+  landed:id=>{let off;return within(new Promise((ok,no)=>{off=db.collection('review').onSnapshot(s=>{if(!cached(s))ok(s.docs.some(d=>d.id===id&&d.data().status==='submitted'))},no)}),ms,'the database').finally(()=>typeof off==='function'&&off())},
   // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
   // Resolves once the marker is known to be in: its write was answered, or a snapshot shows it confirmed (an answer can be lost although the write landed). Until then our
   // own marker, which our snapshots hold from the start, is not taken for a submitted batch.
-  async submit({rows,marker}){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
+  // `there`: this plan's marker landed already, so nothing is written again, only shown.
+  async submit({rows,marker},there){if(there)return wrote(rows);for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
    let said;const shown=new Promise(r=>{said=r});own={id:marker.path.split('/')[1],said};
    try{await Promise.race([retried(()=>db.doc(marker.path).set(marker.data)),shown])}
    catch(e){own.refused=true;recheck();if(!await within(shown,ms,'').catch(()=>false))throw e}
