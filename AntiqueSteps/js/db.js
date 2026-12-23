@@ -10,6 +10,8 @@
 // The newest BATCHES submitted batches are listened to live (a comments and a verdicts collection each), older ones read once (a page may hold 64 subscriptions, and one too many ends another: 28 x 2, the marker list, an older batch's read, the drafts and the marks are 60); a batch whose marker is later deleted stays shown until reload.
 const BATCHES=28,FIELDS=['node','commit','tip','path','side','line','text','key','body','author','at','batch'],VFIELDS=['kind','node','verdict','blocking','tips','author','at','batch','sent'],MFIELDS=['node','path','old','new','tips','at'];
 const cached=c=>(c.metadata?.fromCache??c.fromCache)===true;   // a snapshot that may be empty or old: the service says so when it is offline
+// Whether a snapshot holds a write of this page's own that is still out: true or false, undefined when the service does not say, null for one from the cache, which confirms nothing.
+const pending=s=>cached(s)?null:s.metadata?.hasPendingWrites;
 const within=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(what+' did not answer')),ms))]);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // A write the service was too busy for, or could not be reached for, is made once more after a short random wait. No other error is: it would only fail again, or is not known to be safe.
@@ -35,17 +37,17 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
  // own: the batch whose marker write is out ({id, said(landed)}). recheck and again are watchShared's: ask for the marker list anew, and take the last one again.
  let own=null,recheck=()=>own.said(false),again=()=>{},wrote=()=>{};   // wrote: watchShared's too, submit() hands it the rows it has written
  return {author,canWrite:can!==false,   // false only when the service says this reader may not write; null: it cannot say
-  // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
+  // fn(rows, ignored, answered, pending(s)): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
    // the drafts of comments and of verdicts (kind) share the collection, and so the list
-   return drafts.onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}const vd=s.docs.filter(d=>d.data().kind==='verdict'),[c,cn]=ids(s.docs.filter(d=>!vd.includes(d))),[v,vn]=ids(vd,'draft');fn([...c,...v],cn+vn,got)},e=>{clearTimeout(t);err?.(e)})},   // an error ends the listener
+   return drafts.onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}const vd=s.docs.filter(d=>d.data().kind==='verdict'),[c,cn]=ids(s.docs.filter(d=>!vd.includes(d))),[v,vn]=ids(vd,'draft');fn([...c,...v],cn+vn,got,pending(s))},e=>{clearTimeout(t);err?.(e)})},   // an error ends the listener
   putDraft:(id,data)=>write(()=>db.doc(`${mine}/${id}`).set(data)),
   editDraft:(id,body)=>write(()=>db.doc(`${mine}/${id}`).update({body})),
   dropDraft:id=>write(()=>db.doc(`${mine}/${id}`).delete()),
-  // fn(rows, ignored), for confirmed snapshots only. One from the cache may be old or, of a collection too large to read whole, a part: it is skipped, and if no confirmed one
-  // follows in `ms`, or the read fails, late() says so (the page then shows no marks, rather than files as not viewed).
+  // fn(rows, ignored, pending(s)), never for a snapshot from the cache. That may be old or, of a collection too large to read whole, a part: it is skipped, and if no confirmed one
+  // follows in `ms`, late() says so (the page then shows no marks, rather than files as not viewed). An error ends the listener.
   watchMarks:(fn,err,late)=>{let t=setTimeout(late,ms);
-   return marks.onSnapshot(s=>{if(cached(s)){t??=setTimeout(late,ms);return}clearTimeout(t);t=null;fn(...ids(s.docs,'mark'))},e=>{clearTimeout(t);late();err?.(e)})},
+   return marks.onSnapshot(s=>{if(cached(s)){t??=setTimeout(late,ms);return}clearTimeout(t);t=null;fn(...ids(s.docs,'mark'),pending(s))},e=>{clearTimeout(t);err?.(e)})},
   putMark:(id,rec)=>write(()=>rec?marks.doc(id).set(rec):marks.doc(id).delete()),
   // Every submitted batch's rows, all together. A doc of `review` is a marker; a batch is read only once its marker says submitted. Rows of a submitted batch
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.

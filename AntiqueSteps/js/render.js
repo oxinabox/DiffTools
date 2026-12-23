@@ -36,7 +36,8 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   f.rows.forEach((r,ri)=>{const g=gaps.get(ri);html+=(g?g.html:'')+row(f,fi,r,`${p}-r${ri}`,ri,g,'above')});
   const below=gaps.get(f.rows.length);
   if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
-  if(!gen(f))return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${at.commit?'':`<label class="viewed"><input type="checkbox" data-path="${esc(f.path)}" disabled><span>Viewed</span></label>`}</h4><div class="code">${html}</div></div>`;
+  const name=`<h4>${esc(f.path)}<em>${f.tag}</em></h4>`;   // beside the heading, not in it, so the heading's name is the file's
+  if(!gen(f))return `${box}${at.commit?name:`<div class="fhead">${name}<label class="viewed"><input type="checkbox" data-path="${esc(f.path)}" disabled><span>Viewed</span></label></div>`}<div class="code">${html}</div></div>`;
   const count=k=>f.rows.filter(r=>r.k===k).length,n=count('+')+count('-');
   return `${box}<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>
 <button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4><div class="code" id="${p}-code" hidden>${html}</div></div>`};
@@ -54,7 +55,7 @@ const nodeHtml=n=>{sets.length=0;
  const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths,{node:n.id,tip:n.tip}),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)}${n.state?` · agent says: ${esc(n.state)}`:''}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}
-<div class="read"><button type="button" id="readnode" aria-pressed="false" disabled>Mark as read</button><span id="readstate" role="status"></span><span class="prog" id="readprog"></span><span id="readnote"></span></div></header>
+<div class="read"><button type="button" id="readnode" aria-pressed="false" aria-describedby="readstate" disabled>Mark as read</button><span id="readstate" role="status"></span><span class="prog" id="readprog"></span><span id="readnote"></span></div></header>
 <div class="node-body"><div class="verdict" id="verdict"><h3 id="vh">Verdict on ${n.id}</h3><div class="vrow"><div class="vbtns" role="group" aria-labelledby="vh"><button type="button" data-v="approve">Approve</button><button type="button" data-v="changes">Changes</button><button type="button" data-v="comment">Comment</button></div>
 <label class="vblock"><input type="checkbox" id="vblock"> Blocking</label></div><p class="vstate" id="vstate" role="status"></p><div class="vacts"><button type="button" id="vconfirm" hidden>Confirm again</button><button type="button" id="vclear" hidden>Discard draft</button></div></div>${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
 <div class="outdated" id="outdated" hidden></div>

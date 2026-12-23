@@ -300,6 +300,14 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     same("Retry finds it, and the error goes", [await state(), await b.ev(`document.getElementById("err").textContent`)], [["Submitted by you.", true, "No drafts, nothing to submit"], ""]);
 
     // ---- the drafts list ends with an error: the verdict drafted stays shown, nothing can be set, and the panel says to reload
+    // a verdict's own write that fails (js/writes.js, as for a read mark): what was there shows; one that landed after all shows, and its error goes
+    const shownNow = async () => [(await b.ev(panel)).pressed, await b.ev(`document.getElementById("err").textContent`)];
+    await fresh(); await ready(); await press("approve"); await sleep(200); const [on] = await shownNow(); await b.ev(`__db.slow("^data/", 100); __db.failWrite(1)`); await press("changes"); await sleep(300);
+    same("a refused change goes back to the draft that is there, with the error", await shownNow(), [on, "Could not save the verdict on A1: stub: write refused"]);
+    await b.ev(`document.getElementById("vclear").click()`); await sleep(300); same("a later write of the same verdict that is saved ends the error", (await shownNow())[1], "");
+    await fresh(); await ready(); await b.ev(`__db.slow("^data/", 50); __db.failAfter(1)`); await press("approve"); await sleep(200); same("saved, though its answer was lost: no error", await shownNow(), [on, ""]);
+    await b.ev(`__db.failAfter(1, "timeout", ".", 600)`); await press("changes"); await sleep(150); same("it lands only after its error: the old one shows, with the error", [(await shownNow())[0], /answer was lost/.test((await shownNow())[1])], [on, true]);
+    await sleep(700); ok("then it is in: it shows, and the error goes", (await shownNow())[1] === "" && JSON.stringify((await shownNow())[0]) !== JSON.stringify(on));
     await fresh(); await ready(); await press("changes"); await sleep(200); await b.ev(`__db.endRead("lists/drafts$")`); await sleep(100);
     const over = await b.ev(panel); same("the drafts list ended", [over.pressed, over.off, over.blockOff, over.confirm, over.clear, over.state], [["changes"], true, true, false, false, "Your drafts stopped updating: reload the page to set a verdict. The last one known here is a draft, not submitted."]);
 

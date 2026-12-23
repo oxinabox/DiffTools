@@ -19,7 +19,7 @@ exports.fitM = `(() => { const R = e => e.getBoundingClientRect(), bad = [], hit
   const head = document.querySelector("section.node>header"), h = R(head), items = [...head.querySelectorAll(".read>*")].filter(e => e.getClientRects().length);
   for (const e of items) { const r = R(e); if (r.left < h.left - 0.5 || r.right > h.right + 0.5 || r.right > innerWidth + 0.5) bad.push(e.id + " sticks out of the heading"); for (const o of items) if (o !== e && hit(r, R(o))) bad.push(e.id + " overlaps " + o.id); }
   const boxes = [...document.querySelectorAll(".viewed")];
-  for (const v of boxes) { const r = R(v), f = R(v.closest("h4")), name = v.querySelector("input").dataset.path, t = document.createRange(); t.setStart(v.closest("h4"), 0); t.setEndBefore(v);
+  for (const v of boxes) { const r = R(v), f = R(v.parentElement), name = v.querySelector("input").dataset.path, t = document.createRange(); t.selectNodeContents(v.parentElement.querySelector("h4"));
     if (r.left < f.left || r.right > f.right || r.top < f.top || r.bottom > f.bottom) bad.push("the box of " + name + " sticks out of the file's header");
     if ([...t.getClientRects()].some(c => hit(r, c))) bad.push("the box of " + name + " lies over the file's name"); }
   return { bad: [...new Set(bad)], labels: labels.length, boxes: boxes.length }; })()`;

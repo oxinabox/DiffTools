@@ -37,11 +37,12 @@ test("watchMarks gives every row, more than a page of results too, also those an
   s.remove(M + "n_A1"); await tick(); assert.equal(w.rows.length, 1501); assert.deepEqual([w.late, w.errs], [0, []]);
 });
 
-test("a read that hangs, or errors, is told: late(), never an empty list", async () => {
+test("a read that hangs, or errors, is told: late(), or the error, never an empty list", async () => {
   const hung = watch((await opened({ hangRead: "marks$", seed: seeded(read("A1")) }, 60)).h);
   await sleep(150); assert.deepEqual([hung.rows, hung.late], [null, 1]);
   const refused = watch((await opened({ failRead: "marks$", seed: seeded(read("A1")) }, 60)).h);
-  await sleep(150); assert.deepEqual([refused.rows, refused.late, refused.errs], [null, 1, ["stub: read refused"]]);
+  await sleep(150); assert.deepEqual([refused.rows, refused.late, refused.errs], [null, 0, ["stub: read refused"]]);
+  const { h, s } = await opened({ seed: seeded(read("A1")) }, 60), w = watch(h); await tick(); s.endRead("marks$"); await sleep(150); assert.deepEqual([w.rows.length, w.late, w.errs], [1, 0, ["stub: the listener ended"]], "one that ends later says so once, and is not late");
 });
 
 test("a snapshot from the cache confirms nothing: it is not shown, at first or later; past the limit it is told, and the next confirmed one is shown", async () => {
@@ -52,6 +53,12 @@ test("a snapshot from the cache confirms nothing: it is not shown, at first or l
   s.cacheOnly("marks$"); s.put(M + fileMark("A1", "d"), file("d")); await tick(); assert.deepEqual([w.rows.length, w.late], [3, 0], "a short while of it changes nothing");
   await sleep(150); assert.equal(w.late, 1, "it lasts: told once"); s.put(M + fileMark("A1", "e"), file("e")); await sleep(150); assert.equal(w.late, 1);
   s.cacheOnly(null); s.put(M + fileMark("A1", "f"), file("f")); await tick(); assert.equal(w.rows.length, 6);
+});
+
+test("a write the service was too busy for is made once more; a snapshot says whether it holds a write of this page's own that is still out", async () => {
+  const { h, s } = await opened(), pend = []; h.watchMarks((l, n, p) => pend.push([l.length, p]), () => {}, () => {}); await tick();
+  s.failWrite(1, "resource_exhausted"); await h.putMark("n_A1", read("A1")); await tick(); assert.deepEqual(Object.keys(s.docs("")), [M + "n_A1"]);
+  assert.deepEqual([pend[0], pend[1], pend.at(-1)], [[0, false], [1, true], [1, false]]);
 });
 
 test("a write that fails, is too slow, or lands with its answer lost, is an error to the page", async () => {

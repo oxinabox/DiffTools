@@ -104,7 +104,7 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  if(!h.author)return set({db:'none',need});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
  DB=h;set({db:h.canWrite?'ok':'view'});
- if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;set({drafts:own.snap(l),skipped:skipD+skipS+skipM,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
+ if(h.canWrite)h.watchDrafts((l,n,ok,p)=>{skipD=n;set({drafts:own.snap(l,p),skipped:skipD+skipS+skipM,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
  retryOlder=h.watchShared((l,n,f,v,w,r)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
   if(!S.busy&&attempt&&[...l,...v].some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}

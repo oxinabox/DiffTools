@@ -10,6 +10,6 @@
 .prog{padding-bottom:5px;white-space:nowrap;background:linear-gradient(currentColor 0 0) 0 100%/calc(100%*var(--done,0)) 3px no-repeat,linear-gradient(currentColor 0 0) 0 calc(100% - 1px)/100% 1px no-repeat}
 /* Under the plank a book stands on, left of where its seal hangs (diagram.js). Three-digit counts may end in an ellipsis (the heading and the book's description have them whole). */
 #diagram .prog{position:absolute;max-width:116px;height:17px;padding:0 3px 4px;overflow:hidden;text-overflow:ellipsis;font:500 10.5px/13px var(--font-text);background-color:var(--surface);color:var(--ink);pointer-events:none}
-.file h4:has(.viewed){display:flow-root}
-.file h4 .viewed{display:inline-flex;align-items:center;gap:5px;float:right;margin-left:12px;font:600 13px/1.2 var(--font-text);cursor:pointer}
+.fhead{display:flex;flex-wrap:wrap;align-items:center;background:var(--surface-alt);border-bottom:var(--border)}.fhead h4{border:0}
+.viewed{display:inline-flex;align-items:center;gap:5px;margin-left:auto;padding:4px 14px;font:600 13px/1.2 var(--font-text);cursor:pointer}
 .viewed input{margin:0;accent-color:var(--ink-soft)}
