@@ -60,9 +60,9 @@ A structural file (`base.css`, `diagram.css`, `review.css`) paints only with the
 | `--node-head-bg` | any | `background` of the node's heading band |
 | `--node-head-ink` | colour | text of the heading band |
 | `--node-head-ink-soft` | colour | quieter text of the heading band |
-| `--chip-bg` | colour | small labels: the node's id, "modified", "generated", "lines move to" |
-| `--chip-ink` | colour | text on a small label |
+| `--chip-bg` | colour | small labels: the node's id, "modified", "generated", "lines move to"; the pressed button of the colour-scheme toggle |
+| `--chip-ink` | colour | text on a small label, and on the pressed button of the colour-scheme toggle |
 | `--chip-radius` | any | corner radius of a small label |
-| `--button-bg` | any | `background` of the + and "Show generated diff" buttons |
+| `--button-bg` | any | `background` of the + and "Show generated diff" buttons, and of the colour-scheme toggle's buttons |
 | `--button-ink` | colour | text of those buttons |
 | `--button-border` | any | `border` of those buttons |
