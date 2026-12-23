@@ -29,7 +29,7 @@ test("SKILL.md says where the page writes: drafts private, rows then marker", ()
 test("SKILL.md's agent read steps: marker first, comments only when submitted, never drafts, a half-written batch ignored", () => {
   const steps = skill.slice(skill.indexOf("**How the agent reads comments"), skill.indexOf("## Themes: adding one"));
   const must = [/\*\*Read the batch marker first\.\*\*/, /`db_query` with `collection: "review"`/, /"field": "status", "op": "==", "value": "submitted"/,
-    /Only when its status is `"submitted"`/, /`db_list` with `collection: "review\/<batch>\/comments"`/, /\*\*Never read drafts\*\*/, /under `data\/users\/` or `drafts\/`/,
+    /Only when its status is `"submitted"`/, /`db_list` with `collection: "review\/<batch>\/comments"`/, /\*\*Never read drafts\*\*/, /under `data\/users\/`\./,
     /List ALL the submitted batches/, /"limit": 1000/, /Do not add `orderBy`/, /never rely on it/, /Page while `nextCursor` is non-empty/, /`"cursor"` set to it/, /stop when it comes back empty/,
     /\*\*No marker means not submitted\*\*/, /half written/, /Ignore it and do not act on it/, /fewer rows than the marker's `count`/, /nothing in the database stops you from reading drafts/];
   for (const m of must) assert.match(steps, m);
@@ -37,7 +37,8 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   assert.ok(steps.indexOf("1. **Read the batch marker first.**") >= 0 && steps.indexOf("2. Only when") > steps.indexOf("1. **Read"));
   assert.match(skill, /After new commits, rebuild and republish the same artifact\*\*, never a new one/, "a new artifact would leave the comments behind");
   assert.match(steps, /row id is its draft's id\*\*.*apply it once/, "the same draft under two batches is one comment");
-  assert.match(skill, /one reviewer per artifact/, "with no user capability the author is null, and the file says so");
+  assert.match(skill, /without `user`, .*comments are off with a note/, "no user id, no comments: nothing is written to a path others can read");
+  assert.doesNotMatch(skill, /`drafts\/`/);
 });
 
 test("SKILL.md no longer sends the agent to the shell's comment box", () => {
