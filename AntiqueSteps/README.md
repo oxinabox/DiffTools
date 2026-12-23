@@ -30,11 +30,31 @@ Every code line has a **+** that opens the page's own composer. A comment stays 
 
 *In the Ocean theme, dark: a comment whose line changed or is gone after new commits is listed with the line as it was, never dropped.*
 
+## Verdicts
+
+Each node gets the reviewer's verdict: under the node's heading, a labelled group of three buttons (**Approve**, **Changes**, **Comment**) and a **Blocking** box (for changes and comment; never for an approval). Like a comment it is a draft until **Submit review**, which writes it with the batch (a batch may hold only verdicts), before the batch's marker, so the agent acts on it only once the batch is submitted. Each verdict records the tips of its branch and of every ancestor when it was set.
+
+A book is coloured **only by the reviewer's verdict**: no verdict, or only a comment, is neutral, whatever the agent's `state` says (that is shown as plain text, "agent says: ..."). A verdict is a wax seal on the foot of its book with the verdict written inside it; a blocking one has a double ring.
+
+When new commits move a branch the verdict is **not dropped**: it stays, dimmed, with a dashed ring, the word "stale" and a label "stale: set at abc123, now def456" (the branch that moved is named when it is an ancestor, or gone). **Confirm again** makes it a new draft on the current tips. An agent treats a stale approval as no approval (`SKILL.md`, section 3).
+
+![Library theme: seals for an approval, a change, a blocking comment and a stale approval; the panel of the stale one](docs/verdict-library.png)
+
+*Library, light: the four seals (approved, changes, comment and blocking, approved and stale), and the panel of the stale node with Confirm again.*
+
+![Nocturne theme, dark: a draft verdict, with Discard draft](docs/verdict-nocturne-dark.png)
+
+*Nocturne, dark: the reviewer's own draft ("Changes") on A2; Discard draft goes back to the last submitted verdict.*
+
+![Library theme at 360px: the verdict panel of a blocking comment](docs/verdict-360.png)
+
+*At 360px the buttons and the Blocking box wrap inside the panel.*
+
 ## Themes
 
 The page has eight looks, each one CSS file in `css/themes/`. A picker in the header chooses (next to it, a System / Light / Dark toggle forces the colour scheme or leaves it to the OS; see below), and `"theme"` in `stack.json` sets the default (`library`). Below, the example stack in each, at 1366px, light; `docs/theme-<id>-light-dark.png` holds a light and dark sheet of each. `SKILL.md` explains how to add one.
 
-The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side strip) have less room for text than a plain box, so they show a summary of at most 2 and 3 lines, and `chickens` cuts the state to one line. The whole title and summary are in the node's tooltip (its `title` attribute); a node with a branch also shows them, and its state, in its panel below.
+The shaped nodes of `chickens` (eggs) and `boardgames` (tickets with a side strip) have less room for text than a plain box, so they show a summary of at most 1 line (`chickens`, none on a book with a verdict seal) and 3 lines (`boardgames`, 1 with a seal), and `chickens` cuts the state to two lines. The whole title and summary are in the node's tooltip (its `title` attribute); a node with a branch also shows them, and its state, in its panel below.
 
 ![Library (default) theme](docs/theme-library.png)
 
