@@ -164,6 +164,18 @@ test("a submitted batch no snapshot shows within the limit is counted as a read 
   }
 });
 
+test("the sixth argument says whether the newest submitted verdict is known: wait until the list and the live batches' verdicts are read, failed past the limit, ok after retry()", async () => {
+  for (const pattern of ["^review$", "/verdicts$"]) {
+    const { h, s } = await opened({ seed: many(2), hangRead: pattern }, 60); const seen = [];
+    const w = h.watchShared((l, k, f, vs, loading, newest) => { if (newest !== seen.at(-1)) seen.push(newest); }); await tick();
+    await wait(() => seen.at(-1) === "failed"); assert.deepEqual(seen.filter(x => x !== "wait"), ["failed"], pattern + ": never taken for read");
+    s.hangRead(null); w.retry(); await wait(() => seen.at(-1) === "ok"); assert.equal(seen.at(-1), "ok", pattern);
+  }
+  const { h } = await opened({ seed: many(2), hangRead: "/comments$" }, 60); let newest;
+  h.watchShared((l, k, f, vs, loading, n) => { newest = n; }); await wait(() => newest === "ok");
+  assert.equal(newest, "ok", "comments say nothing of a verdict's order");
+});
+
 test("a user capability that errors (throws, hangs, gives no id) opens no handle: verdict drafts are never written to the shared path", async () => {
   await assert.rejects(openDb(makeStub({ userError: "throw" }).claude), /user capability failed/);
   await assert.rejects(openDb(makeStub({ userError: "hang" }).claude, 30), /did not answer/);
