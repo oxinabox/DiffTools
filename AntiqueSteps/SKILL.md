@@ -101,7 +101,7 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 
 **What the page writes** (all under the artifact database; the real service has not been run against this page, only a stub of it):
 
-- Drafts: `data/users/<user id>/drafts/<draft id>`, private to that user (other reviewers cannot read them; **you can**, because your id is the owner's id).
+- Drafts: `data/users/<user id>/lists/drafts/<draft id>`, private to that user (other reviewers cannot read them; **you can**, because your id is the owner's id).
 - Submit writes, in this order, one at a time: first one doc per comment at `review/<batch>/comments/<draft id>`, then the batch's marker doc `review/<batch>`. **The marker is the commit point: no marker means the batch is not submitted.** A comment row has no `status` of its own.
 
 ```json comment-row

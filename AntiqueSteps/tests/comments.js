@@ -5,7 +5,7 @@
 const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
 const [page] = process.argv.slice(2), stubSource = fs.readFileSync(path.join(__dirname, "dbstub.js"), "utf8");
 if (!page) { console.error("usage: comments.js PAGE.html"); process.exit(2); }
-const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeout(r, ms)), q = s => JSON.stringify(s);
+const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => setTimeout(r, ms)), q = s => JSON.stringify(s);
 
 (async () => {
   const b = await launch(); let script;
@@ -66,7 +66,7 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     assert.equal(await ev(`document.querySelectorAll(".composer").length`), 0, "saving closes the composer");
     let ds = await draftsOf();
     assert.equal(ds.length, 1, "one draft doc");
-    assert.deepEqual(Object.keys(await docs("")).map(p => p.replace(/[^/]+$/, "")), [DRAFTS], "drafts live under data/users/<id>/drafts, nowhere else");
+    assert.deepEqual(Object.keys(await docs("")).map(p => p.replace(/[^/]+$/, "")), [DRAFTS], "drafts live under data/users/<id>/lists/drafts, nowhere else");
     assert.equal(ds[0].body, "Why not use the feed here?");
     assert.equal(ds[0].node, "A1"); assert.equal(ds[0].side, "new"); assert.equal(ds[0].author, "u1"); assert.equal(ds[0].commit, null);
     assert.equal(ds[0].text, await ev(`${ROW("a", 0)}.querySelector("pre").textContent`), "the draft quotes the line's text");
@@ -131,7 +131,7 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     const run = (await log()).slice(before), marker = run.findIndex(w => /^set review\/[^/]+$/.test(w));
     assert.equal(run.filter(w => /^set review\/[^/]+$/.test(w)).length, 1, "one marker even after a double click: " + run);
     assert.ok(marker > 0 && run.slice(0, marker).every(w => /^set review\/[^/]+\/comments\//.test(w)), "every shared row is written before the marker: " + run);
-    assert.ok(run.slice(marker + 1).every(w => w.startsWith("delete data/users/u1/drafts/")) && run.slice(marker + 1).length === 2, "the drafts are deleted only after the marker: " + run);
+    assert.ok(run.slice(marker + 1).every(w => w.startsWith("delete data/users/u1/lists/drafts/")) && run.slice(marker + 1).length === 2, "the drafts are deleted only after the marker: " + run);
     const all = await docs("review/"), rows = Object.entries(all).filter(([k]) => k.includes("/comments/")), markers = Object.entries(all).filter(([k]) => !k.includes("/comments/"));
     assert.equal(rows.length, 2, "two shared rows, no duplicates from the retry"); assert.equal(markers.length, 1);
     assert.deepEqual([markers[0][1].status, markers[0][1].count, markers[0][1].author], ["submitted", 2, "u1"]);
@@ -217,7 +217,7 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await click("#book-A1"); await until(`document.querySelectorAll(".cmt").length === 10`, "A1's comments are back");
 
     // ---- the hot snapshot: composer text typed and not saved survives a republish; drafts come from the db, not the snapshot
-    const seedDraft = { "data/users/u1/drafts/kept": { node: "A1", commit: null, tip: "t", path: pick.path, side: "new", line: 1, text: "x", key: "k", body: "from the db", author: "u1", at: 1 } };
+    const seedDraft = { "data/users/u1/lists/drafts/kept": { node: "A1", commit: null, tip: "t", path: pick.path, side: "new", line: 1, text: "x", key: "k", body: "from the db", author: "u1", at: 1 } };
     await fresh({ hot: true, seed: seedDraft }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     const row0 = await rowId("a", 3);
     await click(`#${row0} button.add`); await until(`document.querySelector(".composer textarea")`, "composer");
@@ -290,7 +290,7 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
 
     // ---- what a row says is data, never markup: a megabyte of hostile text in every field the page reads shows as text, runs nothing, and makes no element
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
-    await ev(`window.__EVIL = ${q('</script><img src=x onerror=window.__pwn=1>"><svg onload=window.__pwn=2>\'&')}; window.__BIG = __EVIL.repeat(Math.ceil(1e6 / __EVIL.length)); window.__BIGID = __BIG.replaceAll("/", "")`);
+    await ev(`window.__EVIL = ${q('</script><img src=x onerror=window.__pwn=1>"><svg onload=window.__pwn=2>\'&')}; window.__BIG = __EVIL.repeat(Math.ceil(1e6 / __EVIL.length)); window.__BIGID = __BIG.replaceAll("/", ""); window.__ODD = "~:@+._-".repeat(28)`);
     const real = await ev(`(r => ({ id: r.id, path: r.dataset.path, side: r.dataset.side, line: +r.dataset.line, text: r.querySelector("pre").textContent }))(${ROW("a", 0)})`);
     // one row per field, each field a megabyte of markup; `bad` rows are of the wrong shape and must not show; `field` is what the placed card shows literally
     const hostile = (id, field, bad) => ev(`__db.put("review/hx/comments/${id}", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "ok", batch: "hx", author: "u2", at: 5, ${field}: __BIG })`);
@@ -298,11 +298,11 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     for (const f of ["side", "line", "at"]) await hostile("bad_" + f, f);   // the wrong type or value for its field: ignored
     await ev(`__db.put("review/hx/comments/" + __BIGID, { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "a hostile doc id", batch: "hx", author: "u2", at: 5 })`);
     await ev(`__db.put("review/hx", { status: "submitted", count: 12, author: "u2", at: 5, tips: {} })`);
-    await ev(`__db.put("review/" + __BIGID, { status: "submitted", count: 1, author: "u2", at: 6, tips: {} })`);   // a hostile batch id
-    await ev(`__db.put("review/" + __BIGID + "/comments/c", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "in a hostile batch", batch: "x", author: "u2", at: 7 })`);
+    await ev(`__db.put("review/" + __ODD, { status: "submitted", count: 1, author: "u2", at: 6, tips: {} })`);   // the oddest batch id a path may hold: the page makes a path of it
+    await ev(`__db.put("review/" + __ODD + "/comments/c", { node: "A1", commit: null, tip: "t", path: ${q(real.path)}, side: "new", line: ${real.line}, text: ${q(real.text)}, key: "k", body: "in an odd batch", batch: "x", author: "u2", at: 7 })`);
     await ev(`__db.put("review/zz", { status: __BIG, count: 1, at: 9 })`);   // a hostile status: not "submitted", so not shown
-    await ev(`__db.put("data/users/u1/drafts/" + __BIGID + "d", { node: "A1", commit: null, tip: "t", path: __BIG, side: "new", line: 1, text: __BIG, key: "k", body: __BIG, author: "u1", at: 6 })`);
-    await until(`document.querySelectorAll(".cmt").length === 11`, "the eleven well-formed comments (8 fields, hostile doc id, hostile batch id, hostile draft)", 20000);
+    await ev(`__db.put("data/users/u1/lists/drafts/" + __BIGID + "d", { node: "A1", commit: null, tip: "t", path: __BIG, side: "new", line: 1, text: __BIG, key: "k", body: __BIG, author: "u1", at: 6 })`);
+    await until(`document.querySelectorAll(".cmt").length === 11`, "the eleven well-formed comments (8 fields, hostile doc id, odd batch id, hostile draft)", 20000);
     assert.equal(await ev(`window.__pwn`), undefined, "no handler of a row ran");
     assert.equal(await ev(`document.querySelectorAll(".cmts img,.cmts svg,.cmts script,#outdated img,#outdated svg,#outdated script,.composer img,.composer svg,.composer script,#batch img,#batch svg,#batch script").length`), 0, "no element came out of any of them");
     assert.equal(await ev(`[...document.querySelectorAll(".cmt")].every(c => c.querySelectorAll("*").length < 20)`), true, "a card has only its own few elements");
