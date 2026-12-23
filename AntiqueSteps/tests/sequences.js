@@ -139,7 +139,8 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             await sleep(300); await ev(press);   // while the marker is out: nothing is submitted, and a second press does nothing
             assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`), await ev(`document.querySelectorAll(".cmt.draft").length`)], [draft, "2 drafts, submitting...", 1], `'${step}': both are still drafts while the marker is out`);
             if (FAILS.includes(trouble)) { await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the failure"); await on(); }
-            await sleep(FAILS.includes(trouble) ? 0 : 600); await ev(press); [sub, draft] = [draft, null];
+            else { const told = new Set(); await fx.until({ ev: async e => { told.add(await ev(`document.getElementById("err").textContent`)); return ev(e); } }, `document.getElementById("count").textContent.startsWith("No drafts")`, "submitted by itself"); assert.deepEqual([...told], [""], `'${step}': it went in, so no failure is ever told`); }
+            await ev(press); [sub, draft] = [draft, null];
             await quiet(); await sleep(700);
             assert.equal(await ev(`document.getElementById("err").textContent`), "", `'${step}': no error is left`);
             assert.deepEqual([await ev(`document.querySelectorAll(".cmt.draft").length`), await ev(`new Set([...document.querySelectorAll(".cmt.sent")].filter(c => c.querySelector("p").textContent === "C${i}").map(c => c.dataset.id)).size`)], [0, 1], `'${step}': the comment is submitted, as one comment`);
