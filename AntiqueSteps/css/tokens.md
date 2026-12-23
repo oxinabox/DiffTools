@@ -29,8 +29,8 @@ A structural file (`base.css`, `diagram.css`, `review.css`) paints only with the
 | `--ink-soft` | colour | quieter text: line numbers, hunk headers, times, the lines and arrows of the diagram, the moved-code bar and ribbons |
 | `--focus` | colour | the keyboard focus ring |
 | `--focus-halo` | colour | a ring around the focus ring, so it shows on any colour |
-| `--add-bg` | colour | an added line, and the green end of a move ribbon |
-| `--del-bg` | colour | a removed line, and the red end of a move ribbon |
+| `--add-bg` | colour | an added line, and the destination end of a move ribbon |
+| `--del-bg` | colour | a removed line, and the source end of a move ribbon |
 | `--add-word` | colour | the changed words of an added line |
 | `--del-word` | colour | the changed words of a removed line |
 | `--syn-k` | colour | syntax: keywords |

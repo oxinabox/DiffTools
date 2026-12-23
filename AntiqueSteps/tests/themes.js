@@ -4,7 +4,7 @@
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
-//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker and scheme toggle clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
+//  - the move ribbon runs from the removed line's background to the added line's (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker and scheme toggle clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
 //  - nothing is drawn just right of a step nothing builds on (a stub leading nowhere); only the example's pending leaf is checked, not a chosen one;
 //  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion, and the chosen book and its ::before/::after declare none (a finished animation would not show).
@@ -83,7 +83,7 @@ const facts = `(() => {
     minus: [...document.querySelectorAll(".row.d .s")].every(e => e.textContent === "\\u2212" && shown(e)) && !!document.querySelector(".row.d .s"),
     bar: moved ? /inset/.test(getComputedStyle(moved).boxShadow) : null,
     selected: sel && other ? { sel: getComputedStyle(sel).boxShadow, other: getComputedStyle(other).boxShadow, lift: getComputedStyle(sel).transform } : null,
-    ribbon: (g => g && [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor.match(/[\\d.]+/g).map(Number)))(document.querySelector(".diffset>svg linearGradient")),
+    ribbon: (g => g && { stops: [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor), rows: [d, a] })(document.querySelector(".diffset>svg linearGradient")),
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     urls: [...document.querySelectorAll("style")].flatMap(s => s.textContent.match(/https?:\\/\\/[^\\s"')]*/g) || []) };
 })()`;
@@ -157,8 +157,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         if (!f.plus || !f.minus) fail(where, "the + or the minus sign of a line is missing or invisible");
         if (f.bar !== true) fail(where, "a moved line has no inset left bar (.row.m box-shadow)");
         if (!f.ribbon) fail(where, "no move ribbon to measure")
-        else if (!(f.ribbon[0][0] > f.ribbon[0][1] && f.ribbon[0][0] > f.ribbon[0][2] && f.ribbon[1][1] > f.ribbon[1][0] && f.ribbon[1][1] > f.ribbon[1][2]))
-          fail(where, `the move ribbon runs from rgb(${f.ribbon[0].slice(0, 3)}) to rgb(${f.ribbon[1].slice(0, 3)}), not from red to green`);
+        else if (String(f.ribbon.stops) !== String(f.ribbon.rows))
+          fail(where, `the move ribbon runs from ${f.ribbon.stops.join(" to ")}, not from the removed line's ${f.ribbon.rows[0]} to the added line's ${f.ribbon.rows[1]}`);
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
         // nothing may stick out of the right side of a step nothing builds on (a twig stub, a rail): the strip just right of such a book looks like the strip above it
