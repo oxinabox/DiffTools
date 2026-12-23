@@ -163,13 +163,13 @@ test("an older batch whose read never answers is reported, the others still come
   await tick(); assert.equal(failed, 0);
 });
 
-test("a live batch pushed out of the newest 30 before its rows have arrived is read once, not lost", async () => {
+test("a live batch pushed out of the newest BATCHES before its rows have arrived is read once, not lost", async () => {
   const { h, s } = await opened({ seed: many(40), readDelay: { pattern: "^review/b\\d+/comments$", ms: 150 } }, 2000); let got = [], failed = -1;
   h.watchShared((l, n, f) => { got = l; failed = f; });
   await new Promise(r => setTimeout(r, 30));   // the markers are in, no batch's rows yet
-  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // b11, the oldest of the 30 live ones, is pushed out of the newest 30
+  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // the oldest of the live ones is pushed out of the newest BATCHES
   for (let i = 0; i < 100 && got.length < 41; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(got.length, 41, "b11 included"); assert.ok(got.some(c => c.batch === "b11")); assert.equal(failed, 0);
+  assert.equal(got.length, 41, "that one included"); assert.ok(got.some(c => c.batch === "b" + (41 - BATCHES))); assert.equal(failed, 0);
 });
 
 test("reads that never answer are reported, never taken for empty: a live batch, the marker list; retry() asks again", async () => {
@@ -325,11 +325,11 @@ test("what a Submit wrote is there at once, one row each, until a snapshot holds
   for (const lag of [{ snapshotLag: 150 }, { readDelay: { pattern: "/comments$", ms: 150 } }]) {
     const { h, s } = await opened(lag, 2000); let got = [], failed = 0;
     h.watchShared((l, n, f) => { got = l; failed = f; }); await tick();
-    const plan = planSubmit([draft(1), draft(2)], "u1", "b1", 9), shown = () => got.map(c => [c.batch, c.id, c.body]).sort(), want = [["b1", "d1", "comment 1"], ["b1", "d2", "comment 2"]];
+    const plan = planSubmit([draft(1), draft(2)], "u1", "b1", 9), shown = () => got.map(c => [c.batch, c.id, c.body]).sort(), want = [["b1", "d1-101", "comment 1"], ["b1", "d2-102", "comment 2"]];
     s.failWrite(3); await assert.rejects(h.submit(plan), /refused/); assert.deepEqual(shown(), [], "no marker, so nothing is shown as submitted");
     await h.submit(plan); assert.deepEqual(shown(), want, "at once");
     await h.submit(plan); assert.deepEqual(shown(), want, "the same batch again");
     await wait(400); assert.deepEqual([shown(), failed], [want, 0], "and once the snapshots are in");
-    s.remove("review/b1/comments/d1"); await wait(200); assert.deepEqual(shown(), want.slice(1), "from then on the snapshot is what counts");
+    s.remove("review/b1/comments/d1-101"); await wait(200); assert.deepEqual(shown(), want.slice(1), "from then on the snapshot is what counts");
   }
 });

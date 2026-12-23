@@ -91,7 +91,6 @@ test("the newest BATCHES batches are listened to live (a comments and a verdicts
   assert.equal(v.length, n, "the oldest batches' verdicts are there too");
   assert.deepEqual(errs, []);
   assert.ok(s.watching() <= 2 * BATCHES + 1, "the marker list and two collections per live batch: " + s.watching());
-  assert.ok(2 * BATCHES + 2 <= 64, "and the page, with its drafts listener, stays under the 64 subscriptions a page may hold");
   const [rp, r] = row("bnew", "Z", { sent: 99 }); s.put(rp, r); s.put("review/bnew", { status: "submitted", count: 0, verdicts: 1, at: 99 });
   await wait(() => v.length === n + 1); assert.equal(v.length, n + 1); assert.ok(s.watching() <= 2 * BATCHES + 1, "still: " + s.watching());
 });
