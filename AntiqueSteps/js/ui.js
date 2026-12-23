@@ -20,9 +20,22 @@ pick.innerHTML=D.themes.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`
 on(()=>{document.documentElement.dataset.look=S.theme;pick.value=S.theme});
 pick.addEventListener('change',()=>set({theme:pick.value}));
 
+// The colour-scheme toggle: Light and Dark force it with data-theme on <html> (data-look is the theme, never this); System puts back what the page had at load (a host's
+// forced value, else none, so `light dark` and the OS rule). Only a change of the choice writes the attribute, so a host that sets it later is not overwritten.
+const schemeBtns=[...document.querySelectorAll('#scheme button')],atLoad=document.documentElement.getAttribute('data-theme');
+let applied='system';
+// One Tab stop (the pressed button); the arrow keys move between the three.
+on(()=>{schemeBtns.forEach(b=>{const on=b.dataset.scheme===S.scheme;b.setAttribute('aria-pressed',on);b.tabIndex=on?0:-1});
+ if(applied===S.scheme)return;applied=S.scheme;
+ const v=S.scheme==='system'?atLoad:S.scheme;v?document.documentElement.setAttribute('data-theme',v):document.documentElement.removeAttribute('data-theme')});
+document.getElementById('scheme').addEventListener('click',e=>{const b=e.target.closest('button');if(b)set({scheme:b.dataset.scheme})});
+// Arrow keys move to the next button and press it (Space and Enter press the focused one, as buttons do).
+document.getElementById('scheme').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!d)return;
+ e.preventDefault();const n=schemeBtns[(schemeBtns.indexOf(e.target)+d+schemeBtns.length)%schemeBtns.length];set({scheme:n.dataset.scheme});n.focus()});
+
 // The saved selection if that node still exists, else --node's, else the first with a branch; the saved theme if its file still exists, else the stack's.
 const start=s=>{const known=new Set(R.flatMap(n=>n.commits.map(c=>commitId(n,c))));
- set({theme:pickNode(D.themes.map(t=>t.id),s.theme,D.theme),sel:pickNode(R.map(n=>n.id),s.sel,D.selected),open:(s.open??[]).filter(id=>known.has(id))})};
+ set({theme:pickNode(D.themes.map(t=>t.id),s.theme,D.theme),scheme:pickNode(['system','light','dark'],s.scheme,'system'),sel:pickNode(R.map(n=>n.id),s.sel,D.selected),open:(s.open??[]).filter(id=>known.has(id))})};
 const hot=window.claude?.hot;
 hot?.snapshot?.(snapshot);
 hot?.ready?hot.ready(start):start(hot?.data??{});

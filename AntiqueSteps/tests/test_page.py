@@ -67,6 +67,18 @@ class Assemble(unittest.TestCase):
             self.assertIn(path.read_text(), page)
 
 
+class SchemeToggle(unittest.TestCase):
+    def test_toggle_is_three_fixed_buttons_and_its_script_builds_no_html(self):
+        # The labels are constants in page.html, so no text reaches the page as markup; the script only sets attributes. The behaviour is tests/scheme.js.
+        group = re.search(r'<div id="scheme"[^>]*>(.*?)</div>', (HERE / "page.html").read_text(), re.S)
+        self.assertEqual(re.findall(r'<button type="button" data-scheme="(\w+)" id="scheme-\1">(\w+)</button>', group.group(1)),
+                         [("system", "System"), ("light", "Light"), ("dark", "Dark")])
+        ui = (HERE / "js" / "ui.js").read_text()
+        script = ui[ui.index("// The colour-scheme toggle"):ui.index("// The saved selection")]
+        self.assertIn("data-theme", script)
+        self.assertNotRegex(script, r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|'data-look'|dataset\.look")
+
+
 class Offline(unittest.TestCase):
     page = build.assemble(json.loads((HERE / "example" / "skip-stack.json").read_text()))  # all pending: no repo needed
 

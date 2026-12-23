@@ -15,12 +15,16 @@ code,pre,.mono{font-family:var(--font-code)}
 .wrap{max-width:2200px;margin:0 auto;padding:0 clamp(8px,1.5vw,24px)}
 body>header{padding:clamp(26px,4vw,52px) 0 18px}
 .eyebrow{font:600 14px var(--font-code);letter-spacing:.14em;text-transform:uppercase;color:var(--page-accent)}
-/* The theme picker sits at the page's top right, in the header's top padding, above the title, out of the flow, so it moves nothing. */
-#picker{position:absolute;right:clamp(8px,1.5vw,24px);top:calc(clamp(26px,4vw,52px) - 12px);font:600 14px var(--font-text);color:var(--page-ink-soft)}
+/* The theme picker and the colour-scheme toggle sit side by side at the page's top right, in the header's top padding, above the title, out of the flow, so they move nothing. */
+#controls{position:absolute;right:clamp(8px,1.5vw,24px);top:calc(clamp(26px,4vw,52px) - 12px);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 18px;font:600 14px var(--font-text);color:var(--page-ink-soft)}
 #picker select{font:inherit;margin-left:6px;padding:1px 6px;color:var(--button-ink);background:var(--button-bg);border:var(--button-border);border-radius:var(--radius)}
 #picker option{color:var(--ink);background:var(--surface)}
-/* Narrow windows: the picker joins the flow, under the intro, instead of lying over the eyebrow. */
-@media(max-width:600px){#picker{position:static;display:block;margin-top:10px}}
+#scheme{display:flex;gap:4px}
+#scheme button{font:inherit;padding:1px 9px;color:var(--button-ink);background:var(--button-bg);border:var(--button-border);border-radius:var(--radius);cursor:pointer}
+/* The pressed one is told by shape, not only colour: underlined and a chip's colours. */
+#scheme button[aria-pressed=true]{color:var(--chip-ink);background:var(--chip-bg);text-decoration:underline;text-underline-offset:3px;font-weight:800}
+/* Narrow windows: they join the flow, under the intro, instead of lying over the eyebrow. */
+@media(max-width:860px){#controls{position:static;margin-top:10px;justify-content:flex-start}}
 body>header p{max-width:70ch;color:var(--page-ink-soft)}
 .shelf{margin:18px 0 44px}
 .paper{background:var(--panel-bg);color:var(--ink);border:var(--border);border-radius:var(--radius);box-shadow:var(--panel-shadow)}

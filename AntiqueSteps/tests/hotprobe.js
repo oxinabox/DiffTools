@@ -18,6 +18,11 @@
   $("book-A1").click(); await tick(); out.back = state();
   $(a1).open = false; await tick(); out.closed = state();   // closing a commit drops it from the snapshot
   window.__start({ sel: "A1", theme: "paperink" }); out.themed = state();   // a saved theme comes back, on the page root and in the picker
+  const pressed = () => [...document.querySelectorAll("#scheme [aria-pressed=true]")].map(b => b.dataset.scheme), attr = () => document.documentElement.getAttribute("data-theme");
+  window.__start({ sel: "A1", theme: "paperink", scheme: "dark" }); out.schemed = window.__snap(); out.schemedAttr = attr(); out.schemedPressed = pressed();   // a saved scheme comes back
+  window.__start({ sel: "A1", theme: "paperink" }); out.noScheme = window.__snap().scheme; out.noSchemeAttr = attr(); out.noSchemePressed = pressed();   // none saved: System
+  window.__start({ sel: "A1", theme: "paperink", scheme: "neon" }); out.badScheme = window.__snap().scheme;   // an unknown saved scheme: System
+  $("scheme-light").click(); out.clickedScheme = window.__snap().scheme; out.clickedAttr = attr(); $("scheme-system").click();
   $("theme").value = "library"; $("theme").dispatchEvent(new Event("change")); out.picked = state();   // choosing one in the picker changes the snapshot
   window.scrollTo(0, 1500); out.y0 = scrollY; $(commit("A1", 1)).open = true; await tick(); out.y1 = scrollY;   // opening a commit must not scroll the page
   const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);

@@ -4,7 +4,7 @@
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
-//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
+//  - the move ribbon runs from a reddish to a greenish stop (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker and scheme toggle clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
 //  - nothing is drawn just right of a step nothing builds on (a stub leading nowhere); only the example's pending leaf is checked, not a chosen one;
 //  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion, and the chosen book and its ::before/::after declare none (a finished animation would not show).
@@ -20,7 +20,7 @@ const MIN_CONTRAST = 4.5, MIN_TINT = 8, WIDTHS = [900, 1366, 1920];
 const PINNED = { library: { "page text": 2.5, heading: 3.5, picker: 3.5, book: 3.5, tint: 4 } };
 // [name, container selector]: every piece of text inside a container is measured (at most CAP containers of each name, spread over the page).
 const GROUPS = [["added line", ".row.a"], ["removed line", ".row.d"], ["context line", ".row:not(.a):not(.d):not(.h)"], ["hunk header", ".row.h"], ["note", ".note"],
-  ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#picker"], ["button", ".row button,.show-gen"], ["chip", ".spine,.tag,.file h4 em"],
+  ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#controls"], ["button", ".row button,.show-gen"], ["chip", ".spine,.tag,.file h4 em"],
   ["file name", ".file h4"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer"], ["plate", ".base"]];
 const CAP = 20;
 
@@ -87,8 +87,8 @@ const facts = `(() => {
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     urls: [...document.querySelectorAll("style")].flatMap(s => s.textContent.match(/https?:\\/\\/[^\\s"')]*/g) || []) };
 })()`;
-// The picker must not lie over the header's text (px of text covered; a line box's top fifth is leading, not ink).
-const pickerOverlap = `(() => { const p = document.getElementById("picker").getBoundingClientRect(), o = (a, c) => Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top));
+// The picker and the scheme toggle (#controls) must not lie over the header's text (px of text covered; a line box's top fifth is leading, not ink).
+const pickerOverlap = `(() => { const p = document.getElementById("controls").getBoundingClientRect(), o = (a, c) => Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top));
   return Math.round(["eyebrow", "title", "intro"].flatMap(i => { const n = document.getElementById(i) || document.querySelector("." + i), r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; }).map(c => ({ left: c.left, right: c.right, top: c.top + c.height * 0.2, bottom: c.bottom })).reduce((s, c) => s + o(p, c), 0)); })()`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Page.captureScreenshot of a page taller than the viewport lays it out again at another height (captureBeyondViewport), so what was measured is not
@@ -180,14 +180,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
           if (fx.wide > 0) fail(where, `the page scrolls sideways at ${w}px (${fx.wide}px too wide)`);
           if (fx.urls.length) fail(where, `the CSS holds a URL: ${fx.urls[0]}`);
         }
-        // a long title, which wraps and so has a line right under the picker at the widths where the picker is still out of the flow (above 600px)
+        // a long title, which wraps and so has a line right under the picker at the widths where the controls are still out of the flow (above 860px)
         await b.ev(`(t => { t.dataset.was = t.textContent; t.textContent = "A long title for a stack that skips several steps and runs on over more than one line of the header"; })(document.getElementById("title"))`);
         // the select must be tall enough for its own text (a box set too short cuts the descenders of "Signal")
         const room = await b.ev(`(() => { const s = document.getElementById("theme"), c = getComputedStyle(s), m = document.createElement("span"); m.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:" + c.font; m.textContent = "Mgyj\u00c5\u00c9"; document.body.append(m); const need = m.getBoundingClientRect().height; m.remove(); return s.getBoundingClientRect().height - parseFloat(c.borderTopWidth) - parseFloat(c.borderBottomWidth) - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom) - need; })()`);
         if (room < -0.5) fail(where, `the theme picker's select is ${(-room).toFixed(1)}px too short for its text`);
-        for (const w of [390, 480, 601, 700, 900]) {
+        for (const w of [390, 480, 601, 700, 800, 861, 900]) {
           await size(w); await sleep(200);
-          if (await b.ev(pickerOverlap) > 0) fail(where, `the theme picker lies over the header text at ${w}px`);
+          if (await b.ev(pickerOverlap) > 0) fail(where, `the theme picker and scheme toggle lie over the header text at ${w}px`);
         }
         await b.ev(`(t => { t.textContent = t.dataset.was; })(document.getElementById("title"))`);
         await b.reduceMotion(true); await sleep(150);
