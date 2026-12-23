@@ -95,6 +95,8 @@ const facts = `(() => {
 const pickerOverlap = `(() => { const p = document.getElementById("controls").getBoundingClientRect(), o = (a, c) => Math.max(0, Math.min(a.right, c.right) - Math.max(a.left, c.left)) * Math.max(0, Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top));
   return Math.round(["eyebrow", "title", "intro"].flatMap(i => { const n = document.getElementById(i) || document.querySelector("." + i), r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()]; }).map(c => ({ left: c.left, right: c.right, top: c.top + c.height * 0.2, bottom: c.bottom })).reduce((s, c) => s + o(p, c), 0)); })()`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Every transition under way has ended: a style read in the middle of one is neither the old value nor the new (a fixed wait is too short on a busy machine).
+const still = `Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition).map(a => a.finished)).then(() => 1)`;
 // The words of each sealed book that lie under its seal (the seal is a circle: the distance of each line box of text from its centre), and the stale verdict's cues.
 const sealFacts = `(() => { const over = []; let seals = 0;
   for (const b of document.querySelectorAll("#diagram .book.sealed")) { const s = document.getElementById("seal-" + b.id.slice(5)), r = s.getBoundingClientRect(); seals++;
@@ -144,7 +146,7 @@ const sealFacts = `(() => { const over = []; let seals = 0;
         await b.scheme(scheme);
         const where = `${theme} ${scheme}`, seenGroups = new Set(), f = { tint: null, plus: false, minus: false, bar: null, selected: null, ribbon: null };
         for (const n of nodes) {
-          await b.ev(`document.getElementById("book-${n}").click()`); await sleep(250);
+          await b.ev(`document.getElementById("book-${n}").click()`); await sleep(250); await b.ev(still);
           const fx = await b.ev(facts);
           f.tint ??= fx.tint; f.plus ||= fx.plus; f.minus ||= fx.minus; f.bar ??= fx.bar; f.selected ??= fx.selected; f.ribbon ??= fx.ribbon;
           await tall(1366);
@@ -183,7 +185,7 @@ const sealFacts = `(() => { const over = []; let seals = 0;
         await b.ev(`document.activeElement.blur()`);
         await b.cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 }); await b.cmd("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
         const halo = [await b.ev(`(() => { const e = document.getElementById("book-${nodes[0]}"); e.focus(); return e.matches(":focus-visible"); })()`)];
-        await sleep(700);   // the shadow transitions
+        await b.ev(still);   // the shadow transitions
         halo.push(await b.ev(`getComputedStyle(document.getElementById("book-${nodes[0]}")).boxShadow`));
         if (!halo[0]) fail(where, "the keyboard focus of a book did not match :focus-visible, so the halo could not be checked");
         else if (!/ 0px 0px 0px 6px/.test(halo[1])) fail(where, `a focused book has no 6px halo in its box-shadow: ${halo[1].slice(0, 120)}`);
