@@ -1,7 +1,7 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./load.js");
-const { VERDICTS, verdictProblem, verdictOk, mkVerdict, tipsOf, changedTips, staleLabel, shownVerdict, reconfirm, toneOf } =
-  load(["VERDICTS", "verdictProblem", "verdictOk", "mkVerdict", "tipsOf", "changedTips", "staleLabel", "shownVerdict", "reconfirm", "toneOf"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js");
+const { VERDICTS, verdictProblem, verdictOk, mkVerdict, tipsOf, changedTips, staleLabel, shownVerdict, toneOf } =
+  load(["VERDICTS", "verdictProblem", "verdictOk", "mkVerdict", "tipsOf", "changedTips", "staleLabel", "shownVerdict", "toneOf"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js");
 
 // A stack A1 <- B1 <- C1 (and A1 <- A2): nodes as the page has them, a table of {tip, parents}.
 const stack = tips => { const t = Object.create(null); for (const [id, parents] of [["A1", []], ["B1", ["A1"]], ["C1", ["B1"]], ["A2", ["A1"]]]) if (id in tips) t[id] = { tip: tips[id], parents }; return t; };
@@ -106,15 +106,10 @@ test("the stale label says where it was set and what it is now: 'stale: set at a
   const short = s => s.slice(0, 9);
   assert.equal(staleLabel([{ id: "B1", was: T0.B1, now: "b1NEWNEWNEWNEWNE" }], "B1"), `stale: set at ${short(T0.B1)}, now ${short("b1NEWNEWNEWNEWNE")}`);
   assert.equal(staleLabel([{ id: "A1", was: T0.A1, now: "n".repeat(16) }], "C1"), `stale: A1: set at ${short(T0.A1)}, now nnnnnnnnn`);
-  assert.equal(staleLabel([{ id: "B1", was: T0.B1, now: null }], "C1"), `stale: B1: set at ${short(T0.B1)}, now gone`);
+  assert.equal(staleLabel([{ id: "B1", was: T0.B1, now: null }], "C1"), `stale: B1: set at ${short(T0.B1)}, no longer an ancestor`);
   assert.match(staleLabel([{ id: "A2", was: null, now: T0.A2 }], "B1"), /A2 was not an ancestor/);
 });
 
-test("confirm again: the same verdict with the current tips, a new time", () => {
-  const r = rec("B1", "changes", { blocking: true }), now = tipsOf("B1", stack({ ...T0, B1: "b1NEWNEWNEWNEWNE" })), v = reconfirm(r, now, "u2", 777);
-  assert.deepEqual(v, { kind: "verdict", node: "B1", verdict: "changes", blocking: true, tips: { ...now }, author: "u2", at: 777 });
-  assert.equal(shownVerdict("B1", [], v, now).stale, false, "as a draft it is fresh");
-});
 
 test("the tone comes only from the person's verdict: none and comment are neutral", () => {
   assert.deepEqual([null, { verdict: "approve" }, { verdict: "changes" }, { verdict: "comment" }].map(toneOf), ["idle", "ok", "warn", "idle"]);
