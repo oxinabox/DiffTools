@@ -17,16 +17,20 @@ test("openDb: the user's id is the author, and drafts live under data/users/<id>
   const { h, s } = await opened({ uid: "u_42" });
   assert.equal(h.author, "u_42");
   await h.putDraft("d1", draft(1));
-  assert.deepEqual(Object.keys(s.docs("")), ["data/users/u_42/drafts/d1"]);
+  assert.deepEqual(Object.keys(s.docs("")), ["data/users/u_42/lists/drafts/d1"]);
   const anon = await opened({ uid: null });
   assert.equal(anon.h.author, null);
   await anon.h.putDraft("d1", draft(1));
   assert.deepEqual(Object.keys(anon.s.docs("")), ["drafts/d1"]);   // shared path, since there is no id to make a private one from
 });
 
+test("openDb: a user id that cannot be part of a path is an error at once, which the page shows, not a list that never loads", async () => {
+  for (const uid of ["a/b", "a b", ".."]) await assert.rejects(openDb(makeStub({ uid }).claude), TypeError, uid);
+});
+
 test("drafts: save, edit and delete leave exactly the expected docs", async () => {
   const { h, s } = await opened();
-  const P = "data/users/u1/drafts/";
+  const P = "data/users/u1/lists/drafts/";
   await h.putDraft("d1", draft(1)); await h.putDraft("d2", draft(2));
   assert.deepEqual(Object.keys(s.docs(P)), [P + "d1", P + "d2"]);
   await h.editDraft("d1", "new words");
@@ -104,7 +108,7 @@ test("rows of the wrong shape are not shown, and the page is told how many (noth
   assert.deepEqual(got.map(c => c.id), ["ok"]);
   assert.equal(skipped, 8, "the count of ignored rows comes with every snapshot");
   assert.deepEqual(errs, []);
-  const bad = { ...draft(1), side: "<b>" }; const s2 = makeStub({ seed: { "data/users/u1/drafts/x": bad, "data/users/u1/drafts/y": draft(2) } }); const h2 = await openDb(s2.claude); let drafts = [];
+  const bad = { ...draft(1), side: "<b>" }; const s2 = makeStub({ seed: { "data/users/u1/lists/drafts/x": bad, "data/users/u1/lists/drafts/y": draft(2) } }); const h2 = await openDb(s2.claude); let drafts = [];
   let skippedDrafts = 0; h2.watchDrafts((l, n) => { drafts = l; skippedDrafts = n; }); await tick();
   assert.deepEqual(drafts.map(d => d.id), ["y"]); assert.equal(skippedDrafts, 1);
 });
@@ -183,7 +187,7 @@ test("reads that never answer are reported, never taken for empty: a live batch,
 });
 
 test("watchDrafts says whether a snapshot not from the cache has answered, and calls late() when none does in time", async () => {
-  const a = await opened({ seed: { "data/users/u1/drafts/x": draft(1) }, cacheFirst: true }, 500); const calls = [];
+  const a = await opened({ seed: { "data/users/u1/lists/drafts/x": draft(1) }, cacheFirst: true }, 500); const calls = [];
   a.h.watchDrafts((l, n, ok) => calls.push([l.length, ok]), null, () => calls.push("late"));
   for (let i = 0; i < 50 && calls.length < 2; i++) await new Promise(r => setTimeout(r, 10));
   assert.deepEqual(calls, [[0, false], [1, true]], "the cache's empty first answer is not an answer");

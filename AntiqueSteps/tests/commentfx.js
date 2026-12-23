@@ -24,7 +24,7 @@ exports.populate = async b => {
   await until(b, `document.querySelector(".cmt.sent")`, "a submitted comment");
   await comment(b, "d", 0, "A draft on a removed line: why was this dropped?");
   await comment(b, "a", 2, "A draft on an added line, with a long path-like word so the card has to wrap: " + "unobtainium/".repeat(12));
-  await b.ev(`__db.put("data/users/u1/drafts/zz", { node: "A1", commit: null, tip: "old", path: "gone.py", side: "new", line: 3, text: "total = unobtainium_sum(items)", key: "k", body: "Made on a line that is gone since.", author: "u1", at: 1 })`);
+  await b.ev(`__db.put("data/users/u1/lists/drafts/zz", { node: "A1", commit: null, tip: "old", path: "gone.py", side: "new", line: 3, text: "total = unobtainium_sum(items)", key: "k", body: "Made on a line that is gone since.", author: "u1", at: 1 })`);
   await until(b, `document.querySelector("#outdated .cmt")`, "an outdated comment");
   await comment(b, "a", 4, "Typed, not saved yet.", false);
 };

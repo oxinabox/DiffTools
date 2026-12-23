@@ -22,7 +22,7 @@ const MODES = {
 const typeSave = t => `(e => { e.value = ${q(t)}; e.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector(".composer .save").click(); return true; })(document.querySelector(".composer textarea"))`;
 const card = body => `[...document.querySelectorAll(".cmt.draft")].find(c => c.querySelector("p").textContent === ${q(body)})`;
 const edit = (body, to) => `(c => { if (!c || document.querySelector(".composer")) return false; c.querySelector(".edit").click(); return !!document.querySelector(".composer textarea") && ${typeSave(to)}; })(${card(body)})`;
-const other = (body, act) => `(e => { if (!e) return false; ${act}; return true; })(Object.entries(__db.docs("data/users/u1/drafts/")).find(([p, d]) => d.body === ${q(body)}))`;
+const other = (body, act) => `(e => { if (!e) return false; ${act}; return true; })(Object.entries(__db.docs("data/users/u1/lists/drafts/")).find(([p, d]) => d.body === ${q(body)}))`;
 const del = body => `(c => c ? (c.querySelector(".del").click(), true) : false)(${card(body)})`;
 // An action given the model {bodies, touched, before} (`before`: the text the last touched draft had before its last edit) and a number k for new texts: null (it cannot be done now), or {js, to}: what to run in the page (it answers whether the
 // page took it) and the model after. `touched` is the draft last added or edited, `keep` the first draft, `other` the second.
@@ -52,7 +52,7 @@ const sorted = l => [...l].sort();
   const at = k => probe.ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, tip: document.querySelector("#A1-all").dataset.tip, side: r.dataset.side }))(${fx.row(k, 0)})`);
   const [pa, pd] = [await at("a"), await at("d")];
   await probe.close();
-  const row = (id, body, w, n) => ({ [`data/users/u1/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
+  const row = (id, body, w, n) => ({ [`data/users/u1/lists/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
   const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2) };
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
@@ -67,7 +67,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
         const { mode, pair, T, single } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}; Submit at ${T} ms`;
         try {
           if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-          script = await fx.install(b, { ...MODES[mode].opts, seed: single ? { [`data/users/u1/drafts/d1`]: seed[`data/users/u1/drafts/d1`] } : seed }); await b.open(page, 1366);
+          script = await fx.install(b, { ...MODES[mode].opts, seed: single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`] } : seed }); await b.open(page, 1366);
           await fx.until(b, `document.querySelectorAll(".cmt.draft").length === ${single ? 1 : 2}`, "the drafts");
           await quiet(); await ev(MODES[mode].setup);
           let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null }, frozen = null, shown = null;

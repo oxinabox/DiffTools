@@ -19,7 +19,7 @@ test("SKILL.md's worked examples have the shapes the page writes", () => {
 
 test("SKILL.md says where the page writes: drafts private, rows then marker", () => {
   const plan = planSubmit([drafted], "u_1", "b-1", 1);
-  assert.match(skill, /data\/users\/<user id>\/drafts\/<draft id>/);
+  assert.match(skill, /data\/users\/<user id>\/lists\/drafts\/<draft id>/);
   assert.match(skill, /review\/<batch>\/comments\/<draft id>/);
   assert.match(skill, /marker doc `review\/<batch>`/);
   assert.match(plan.rows[0].path, /^review\/[^/]+\/comments\/[^/]+$/);

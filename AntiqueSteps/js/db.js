@@ -1,6 +1,6 @@
 // The only file that talks to the artifact database (claude.use("db"), claude.use("user")), so the real service's limits are all visible here.
 // It defines functions only (no page, no S), so the node tests can run it against tests/dbstub.js. The real service is untested here.
-//   drafts  data/users/<id>/drafts/<draftId>   private to the user (the page's owner's agent can still read it: SKILL.md tells it not to)
+//   drafts  data/users/<id>/lists/drafts/<draftId>   private to the user (a collection's path has an odd number of segments, hence lists/; the page's owner's agent can still read it: SKILL.md tells it not to)
 //   rows    review/<batch>/comments/<draftId>  one shared doc per comment, written first
 //   marker  review/<batch>                     {status: "submitted", ...}, written last: no marker means the batch is not submitted
 // A doc anyone with write access can put there is data, never markup: a row of the wrong shape is ignored, and the page told how many (the second argument of the watchers' callbacks).
@@ -19,14 +19,14 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
  // only a user capability that is not there (null) means drafts go to the shared path; one that fails or hangs must not, so this throws
  const user=await within(Promise.resolve(api.use('user')),ms,'the user capability'),author=user?await within(Promise.resolve(user.id()),ms,'the user id'):null;
  if(user&&!(typeof author==='string'&&author))throw new Error('the user capability gave no user id');
- const mine=author?`data/users/${author}/drafts`:'drafts',write=p=>within(p,writeMs,'a database write'),
+ const mine=author?`data/users/${author}/lists/drafts`:'drafts',drafts=db.collection(mine),write=p=>within(p,writeMs,'a database write'),
   // [rows of the right shape, how many were ignored]; the page keeps that count in its own state, so a save cannot wipe it
   // only the known fields are kept, so a row cannot carry a flag the page reads as its own (draft: true, status: ...)
   ids=s=>{const all=s.docs.map(d=>{const x=d.data();return {...Object.fromEntries(FIELDS.filter(k=>k in x).map(k=>[k,x[k]])),id:d.id}}),ok=all.filter(rowOk);return [ok,all.length-ok.length]};
  return {author,
   // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
-   return db.collection(mine).onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}fn(...ids(s),got)},err)},
+   return drafts.onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}fn(...ids(s),got)},err)},
   putDraft:(id,data)=>write(db.doc(`${mine}/${id}`).set(data)),
   editDraft:(id,body)=>write(db.doc(`${mine}/${id}`).update({body})),
   dropDraft:id=>write(db.doc(`${mine}/${id}`).delete()),
