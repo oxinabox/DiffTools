@@ -5,7 +5,7 @@
 //    same counter and Submit, no db write, and a toggle click never opens a composer;
 //  - in every theme the toggle repaints the comment cards (a card that ignores the scheme would look the same in Light and Dark); that they stay readable in both
 //    schemes, with the comments on screen, is measured in pixels by themes.js;
-//  - at 360, 390, 420, 900 and 1366 px, in every theme, the buttons of a draft card and of the open composer are as wide as their labels and inside their card, and the cards inside the window;
+//  - at 320, 360, 390, 420, 900 and 1366 px, in every theme, the buttons of a draft card and of the open composer are as wide as their labels and inside their card, and the cards inside the window;
 //  - at 360 and 1366 px the batch bar and the toggle do not overlap, and the page does not scroll sideways;
 //  - the viewer's snapshot has both the scheme and the open composer, and a page started from it shows both again;
 //  - Submit still works with Dark chosen.
@@ -76,7 +76,7 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
     await b.open(page, 1366); await b.ev(`window.__start({})`); await fx.populate(b);
     for (const theme of themes) {
       await pickTheme(b, theme);
-      for (const w of [360, 390, 420, 900, 1366]) {
+      for (const w of [320, 360, 390, 420, 900, 1366]) {
         await b.cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(150);
         const r = await b.ev(fit);
         if (r.buttons < 4) fail(`${theme} at ${w}px: the test found only ${r.buttons} card buttons`);
