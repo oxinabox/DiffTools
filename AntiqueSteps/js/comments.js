@@ -51,7 +51,7 @@ const paintComments=()=>{
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
  document.getElementById('oldertext').textContent=`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
- document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
+ document.getElementById('note').textContent=S.skipped?`${S.skipped} comment or verdict row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,S.drafts.filter(d=>!d.kind),S.subs,S.compose?.edit,sentIds.size]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
@@ -116,7 +116,7 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  retryOlder=h.watchShared((l,n,f,v,w,r)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
   if(!S.busy&&attempt&&l.some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
-  set({subs:l,vsubs:v,skipped:skipD+skipS,older:f,loading:w,vread:r})},fail).retry};
+  set({subs:l,vsubs:v,skipped:skipD+skipS,older:f,loading:w,vread:r})},fail).retry;rewrite()};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
  review.addEventListener('click',e=>{
@@ -138,6 +138,6 @@ const wireComments=()=>{
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
  document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
- // Leaving with drafts not submitted asks first; with none, not.
- addEventListener('beforeunload',e=>{if(left().length){e.preventDefault();e.returnValue=''}});
+ // Leaving with drafts not submitted, or a write still out, asks first; with neither, not.
+ addEventListener('beforeunload',e=>{if(left().length||S.pending){e.preventDefault();e.returnValue=''}});
  };

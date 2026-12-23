@@ -8,10 +8,11 @@ const draftOf=id=>left().find(d=>d.kind==='verdict'&&d.node===id);
 const verdictOf=id=>shownVerdict(id,S.vsubs,draftOf(id),tipsNow(id));
 const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
 // One write at a time, in the order of the clicks, so the draft the db ends with is the last one asked for. Until a click's write has settled, what it asked for is what the
-// page shows and what the next click is judged against (`asked`: node -> {r: the verdict the node will show, or null}), not the last acknowledged write.
+// page shows and what the next click is judged against (`asked`: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}), not the last acknowledged write.
 let vchain=Promise.resolve();const asked=Object.create(null);
 const curOf=id=>id in asked?asked[id].r:verdictOf(id);
-const ask=(node,r,what,write)=>{const e=asked[node]={r};set({});
+const ask=(node,rec)=>{const id='v-'+node,what=rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,e=asked[node]={r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec};set({});
+ const write=()=>rec?track(DB.putDraft(id,rec),id,{...rec,id}):track(DB.dropDraft(id),id,null);
  return vchain=vchain.then(async()=>{try{await write();if(S.err.startsWith(`Could not ${what}:`))set({err:''})}catch(x){set({err:`Could not ${what}: ${x.message}`})}
   finally{if(asked[node]===e){delete asked[node];set({})}}})};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
@@ -23,9 +24,16 @@ const setVerdict=(node,verdict,blocking,confirm)=>{
  const id='v-'+node,over=[draftOf(node)?.at,asked[node]?.r?.at].filter(Boolean),
   rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[]].map(t=>t+1))});
  written.set(id,new Set([...written.get(id)??[],...over,rec.at]));
- return ask(node,{...rec,source:'draft',changes:[],stale:false},`save the verdict on ${node}`,()=>track(DB.putDraft(id,rec),id,{...rec,id}))};
-const clearVerdict=node=>{if(!DB)return;if(S.busy)return set({err:BUSY});const id='v-'+node;
- return ask(node,shownVerdict(node,S.vsubs,null,tipsNow(node)),`discard the verdict draft on ${node}`,()=>track(DB.dropDraft(id),id,null))};
+ return ask(node,rec)};
+const clearVerdict=node=>{if(!DB)return;if(S.busy)return set({err:BUSY});
+ return ask(node,null)};
+// A republish must not lose a click whose write is still out (an Approve left standing after Changes was pressed is a false approval): the hot snapshot keeps what was
+// asked, and the new page writes it again once it has the db (ui.js hands it over, which may be before or after that).
+let kept=null;
+const unwritten=()=>({...kept,...Object.fromEntries(Object.entries(asked).map(([n,e])=>[n,{rec:e.rec,over:[...written.get('v-'+n)??[]]}]))});
+const rewrite=()=>{if(!DB||!kept)return;
+ for(const [node,k] of Object.entries(kept))if(Object.hasOwn(NODES,node)&&Array.isArray(k?.over)&&(k.rec===null||k.rec&&verdictOk(k.rec)&&k.rec.node===node)){written.set('v-'+node,new Set(k.over));ask(node,k.rec&&mkVerdict(k.rec))}
+ kept=null};
 const paintVerdict=()=>{
  const up=S.dl==='ok'&&S.db==='ok';
  for(const n of R){const v=curOf(n.id),bk=document.getElementById('book-'+n.id),seal=document.getElementById('seal-'+n.id),tone=toneOf(v);
@@ -46,8 +54,10 @@ const paintVerdict=()=>{
 const wireVerdicts=()=>{
  review.addEventListener('click',e=>{const b=e.target.closest('.vbtns button');
   if(b)return setVerdict(S.sel,b.dataset.v,!!document.getElementById('vblock').checked&&b.dataset.v!=='approve');
-  if(e.target.closest('#vconfirm')){const v=curOf(S.sel);if(v)setVerdict(S.sel,v.verdict,v.blocking,true)}
-  else if(e.target.closest('#vclear'))clearVerdict(S.sel)});
+  const h=e.target.closest('#vconfirm,#vclear');if(!h)return;
+  if(h.id==='vclear')clearVerdict(S.sel);else{const v=curOf(S.sel);if(v)setVerdict(S.sel,v.verdict,v.blocking,true)}
+  // both hide themselves once done: the focus goes to the verdict buttons, not to the page
+  if(h.hidden)h.closest('#verdict').querySelector('.vbtns button[tabindex="0"]').focus({preventScroll:true})});
  review.addEventListener('change',e=>{if(e.target.id!=='vblock')return;const v=curOf(S.sel);if(v&&v.verdict!=='approve')setVerdict(S.sel,v.verdict,e.target.checked,v.stale)});
  // Arrow keys move to the next button and press it, like the colour-scheme toggle (Alt+Left is the browser's Back).
  review.addEventListener('keydown',e=>{const g=e.target.closest('.vbtns'),d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[e.key];if(!g||!d||e.altKey||e.ctrlKey||e.metaKey)return;
