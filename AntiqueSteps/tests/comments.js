@@ -531,6 +531,24 @@ const DRAFTS = "data/users/u1/drafts/", sleep = ms => new Promise(r => setTimeou
     await until(`document.getElementById("count").textContent.startsWith("The database has not answered")`, "the 10 s note", 12000);
     assert.equal(await ev(`document.getElementById("submit").disabled`), true);
 
+    // ---- a composer's text box dragged taller, in the shorter of two boxes side by side, moves rows without changing the page's height: the
+    // ribbons still follow. A tall draft on alpha.py makes it the taller box; the composer is inside the moved block of zeta.py.
+    await fresh();
+    await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
+    await click(`#A1-all-f1-r4 button.add`); await until(`document.querySelector(".composer textarea")`, "composer");
+    await type(".composer textarea", "a long draft\n".repeat(30)); await click(".composer .save"); await until(`!document.querySelector(".composer")`, "the draft saved");
+    await click(`#A1-all-f4-r1 button.add`); await until(`document.querySelector(".composer textarea")`, "composer");
+    // how far (px) each ribbon's arrow ends are from the middle of their rows
+    const astray = `[...document.querySelectorAll("#A1-all path.ribbon")].flatMap(p => { const o = p.closest("svg").getBoundingClientRect().top, r = p.dataset.rows.split(",").map(i => document.getElementById(i).getBoundingClientRect()), d = p.nextElementSibling.getAttribute("d").match(/-?[\\d.]+/g).map(Number);
+      return [d[1] - ((r[0].top + r[1].bottom) / 2 - o), d.at(-1) - ((r[2].top + r[3].bottom) / 2 - o)].filter(e => Math.abs(e) > 1); })`;
+    await sleep(300);
+    assert.deepEqual(await ev(astray), [], "the ribbons meet their rows with the composer open");
+    const height = () => ev(`document.getElementById("review").offsetHeight`), undragged = await height();
+    await ev(`(t => { t.style.height = t.offsetHeight + 120 + "px"; })(document.querySelector(".composer textarea"))`);
+    await sleep(300);
+    assert.equal(await height(), undragged, "the drag leaves the page's height alone, so nothing else redraws the ribbons");
+    assert.deepEqual(await ev(astray), [], "the ribbons follow the rows the taller text box pushed down");
+
     // ---- a user capability that fails does not turn the drafts private path into the shared one
     await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");
     assert.match(await text("#err"), /user capability failed/); assert.deepEqual(await ev(`__db.log`), []);
