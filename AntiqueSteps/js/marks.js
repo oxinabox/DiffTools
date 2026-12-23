@@ -6,10 +6,14 @@ const mclicks=clicks(),byMark=l=>new Map(l.map(r=>[r.id,r])),ownMarks=acks((a,b)
 const markNow=id=>id in mclicks.asked?mclicks.asked[id].rec:S.marks.get(id);
 let markedAt=0;
 // rec: the row to write, or null to take the mark off
-const putMark=(id,rec,what)=>mclicks.ask(id,{rec},rec?`save the ${what}`:`remove the ${what}`,async()=>{await DB.putMark(id,rec);ownMarks.took(id,rec&&{...rec,id})});
+const putMark=(id,rec,what)=>mclicks.ask(id,{rec},rec?`save the ${what}`:`remove the ${what}`,async()=>{
+ const was=S.marks.get(id)??null;
+ // a snapshot may show this tab's write before it is answered: when it fails, what was there before shows until the snapshots agree
+ try{await DB.putMark(id,rec)}catch(e){ownMarks.took(id,was);throw e}
+ ownMarks.took(id,rec&&{...rec,id})});
 // A click takes off a mark that holds; one that is not there, or is stale, is made on what is shown now.
 const toggleMark=(node,path)=>{if(S.ml!=='ok')return;
- const file=path!==undefined,r=markAt(markNow,node,path),now=file?SIDES[node][path]:{tips:tipsNow(node)};
+ const file=path!==undefined,r=markAt(markNow,node,path),now=file?SIDES[node][path]:{tips:{...tipsNow(node)}};   // a copy: the db takes only plain objects, and tipsNow's has no prototype
  const fresh=(file?fileState(r,now):nodeState(r,now.tips).state)==='fresh';
  return putMark(file?fileMark(node,path):nodeMark(node),fresh?null:{node,...(file&&{path}),...now,at:markedAt=Math.max(Date.now(),markedAt+1)},file?`viewed tick of ${path}`:`read mark of ${node}`)};
 // Clicks whose write a republish cut off (writes.js): the new page writes them as they were made, so a tick made on an older version of a file shows as stale.

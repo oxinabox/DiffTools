@@ -127,6 +127,9 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     await fresh({ snapshotLag: 500 }); await ready(); await b.ev(`__db.failAfter(1)`); await tick(f); await sleep(100); same("the answer is lost: an error, and unticked as far as the page knows", [(await see()).files[f][0], /answer was lost/.test(await err())], [false, true]);
     await tick(f); await sleep(1300); same("the reader clicks again: ticked, one doc, no error", [(await see()).files[f][0], Object.keys(await docs()).length, await err()], [true, 1, ""]);
 
+    await fresh({ snapshotLag: 500, seed: row(g) }); await ready(); await b.ev(`__db.slow("marks/", 100)`); for (const [p, was] of [[f, false], [g, true]]) { await b.ev(`__db.failWrite(1)`); await tick(p); await sleep(200); same(`a refused click on ${p}, its snapshots late: the old state shows with the error`, [(await see()).files[p][0], /write refused/.test(await err())], [was, true]); }
+    await sleep(3500); same("and stays", [(await see()).files[f][0], (await see()).files[g][0]], [false, true]);
+
     // ---- a republish while writes are out, or on other commits; a reload
     const again = async (opts = {}) => { const hotData = await b.ev(`JSON.parse(JSON.stringify(__db.snap()))`), seed = await b.ev(`__db.docs("")`); await fresh({ hot: true, hotData, seed, ...opts }); await ready(); await sleep(300); };
     await fresh({ hot: true, seed: row(g) }); await ready(); await b.ev(`__db.slow("marks/", 800)`); await tick(f); await tick(g); await mark(); await sleep(50); await again();
