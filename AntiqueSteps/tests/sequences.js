@@ -36,7 +36,7 @@ const ACTIONS = {
   delete: m => m.bodies.includes("other") && { js: del("other"), to: { ...m, bodies: m.bodies.filter(b => b !== "other") } },
   "delete the last touched": m => m.touched && m.bodies.includes(m.touched) && { js: del(m.touched), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
   // another tab, on the draft last touched here (only once its write is in the db: the answer of its `js` says whether it was; a run where it was not fails, below)
-  "other tab rewords it": (m, k) => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.put(e[0], { ...e[1], body: "X${k}" })`), to: { bodies: m.bodies.map(b => b === m.touched ? "X" + k : b), touched: "X" + k, before: m.touched } },
+  "other tab rewords it": (m, k) => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.put(e[0], { ...e[1], body: "X${k}", at: e[1].at + 1 })`), to: { bodies: m.bodies.map(b => b === m.touched ? "X" + k : b), touched: "X" + k, before: m.touched } },
   "other tab deletes it": m => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.remove(e[0])`), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
   cancel: m => ({ js: `(c => { c?.click(); return false; })(document.querySelector(".composer .cancel"))`, to: m }),   // while a save runs the page must not drop the edit
 };

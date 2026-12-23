@@ -4,14 +4,18 @@
 let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
-// before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between. `sentIds` are
-// drafts whose batch's marker was acknowledged, hidden the same way until the submitted rows show up (so a second Submit cannot send them again).
-const ack={},ackN={},sentIds=new Set(),ACK_MS=3000;let rawD=[],ackCount=0;
+// before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between.
+// A draft's versions are told apart by `at` (an edit gives it a new one), compared for equality only: another device's clock may be ahead or behind. `written` (id -> versions,
+// in order) is what this tab wrote or wrote over; `sentIds` (id -> versions) what it submitted and what that was written over, hidden even before the submitted rows show up,
+// so a second Submit cannot send them again. A version written later, here or in another tab, is a draft like any other.
+const ack={},ackN={},sentIds=new Map(),written=new Map(),ACK_MS=3000;let rawD=[],ackCount=0;
+const addAts=(m,id,ats)=>m.set(id,new Set([...m.get(id)??[],...ats])),gone=d=>!!sentIds.get(d.id)?.has(d.at);
+const markSent=d=>{const w=[...written.get(d.id)??[]];addAts(sentIds,d.id,[...w.slice(0,w.indexOf(d.at)+1),d.at])};
 // `snap`: l is a snapshot that just arrived; only such a list can say a write is in (an older list may agree with it by chance: add then delete, or edit and back).
 const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
- for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(snap&&(r===null?!d:d&&d.body===r.body))delete ack[id];else r===null?m.delete(id):m.set(id,r)}
+ for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(snap&&(r===null?!d:d&&d.at===r.at))delete ack[id];else r===null?m.delete(id):m.set(id,r)}
  return [...m.values()]};
-const left=()=>unsent(S.drafts,S.subs).filter(d=>!sentIds.has(d.id));
+const left=()=>unsent(S.drafts,S.subs).filter(d=>!gone(d));
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
 // An acknowledgement ends when a snapshot has the write, or after ACK_MS: a snapshot may have come before the answer (so no later one need follow), and then
 // what another tab does to the draft would be hidden for good. If the drafts' listener has ended, no snapshot will come, and the acknowledgement stays. shortcut: a service that lags more than ACK_MS behind its answers shows the old draft again; raise it then.
@@ -45,7 +49,7 @@ const paintComments=()=>{
  document.getElementById('oldertext').textContent=`Some submitted comments could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
  document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
  if(!node)return;
- const need=new Set(),sig=JSON.stringify([S.sel,S.drafts,S.subs,S.compose?.edit,sentIds.size]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
+ const need=new Set(),sig=JSON.stringify([S.sel,left(),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
  if(painted?.node!==node||painted.sig!==sig){painted={node,sig};
   document.querySelectorAll('.cmts').forEach(x=>x.remove());
@@ -75,23 +79,26 @@ const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)
 // ...but only if the reader has not moved on while it was saving: focus on nothing, or still in the composer or a card.
 const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest('.composer,.cmt')};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;set({saving:true});
- if(newId&&(sentIds.has(newId)||S.subs.some(x=>x.id===newId)))newId=null;   // a draft that was submitted is never written to again
- try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
-  if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
+ if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),(d?.at??0)+1)},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
+  addAts(written,id,d?[d.at,now.at]:[now.at]);
+  if(c.edit)await track(DB.editDraft(id,now),row&&id,row);
   else await track(DB.putDraft(id,row),id,{...row,id});
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit)return;
- const key=JSON.stringify(ds.map(d=>[d.id,d.body]));if(attempt?.key!==key)attempt={key,id:rid()};
+ const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid()};
  if(ds.some(d=>d.id===newId))newId=null;   // the composer may still hold this draft's id (a lost save answer): what is saved while this Submit runs is a new draft
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
- const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);
- try{await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));ds.forEach(d=>{sentIds.add(d.id);delete ack[d.id]});attempt=null;clearTimeout(slow);set({err:S.err.startsWith('Still waiting')?'':S.err})}
- catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
- // the drafts' deletes: one that fails is hidden anyway, since the submitted row has its id (unsent)
+ const late=()=>set({err:'No answer from the database yet. Your drafts are saved: reload the page to check whether they show as submitted.'});let answered;
+ try{answered=await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()),late);ds.forEach(d=>{markSent(d);delete ack[d.id]});attempt=null;
+  set({drafts:merge(rawD,false),err:!answered?"Submitted, but the database's answer was lost. Reload to check.":S.err.startsWith('No answer')?'':S.err})}
+ catch(e){set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
+ // the drafts' deletes, only once the marker's own write was answered: a list that has the marker can still be wrong. One not deleted is hidden anyway, since the submitted row has its id (unsent)
  // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
- for(const d of ds)try{await DB.dropDraft(d.id)}catch(e){if(!e?.code)break}
+ // A version another tab wrote is not ours to delete. shortcut: only the last snapshot says so, a write it has not shown yet is deleted; the db has no delete-if.
+ if(answered)for(const d of ds){const x=rawD.find(r=>r.id===d.id);if(x&&!gone(x))continue;try{await DB.dropDraft(d.id)}catch(e){if(!e?.code)break}}
  set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{let h;const need='to know who you are, and this page cannot tell';
  try{h=await openDb(window.claude)}catch(e){return set({db:'none',need,err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}

@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./load.js"), { makeStub } = require("./dbstub.js");
-const { openDb, planSubmit } = load(["openDb", "planSubmit"], "AntiqueSteps/js/db.js");
+const { openDb, planSubmit } = load(["openDb", "planSubmit"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/db.js");
 const tick = () => new Promise(r => setTimeout(r, 5));
 
 const draft = (n, extra = {}) => ({ id: "d" + n, node: "A1", commit: null, tip: "tip1", path: "a.py", side: "new", line: n, text: "line " + n, key: "k" + n, body: "comment " + n, author: "u1", at: 100 + n, ...extra });
@@ -29,7 +29,7 @@ test("drafts: save, edit and delete leave exactly the expected docs", async () =
   const P = "data/users/u1/lists/drafts/";
   await h.putDraft("d1", draft(1)); await h.putDraft("d2", draft(2));
   assert.deepEqual(Object.keys(s.docs(P)), [P + "d1", P + "d2"]);
-  await h.editDraft("d1", "new words");
+  await h.editDraft("d1", { body: "new words", at: 200 });
   assert.equal(s.docs(P)[P + "d1"].body, "new words");
   assert.equal(s.docs(P)[P + "d1"].path, "a.py");   // an edit changes the text only
   await h.dropDraft("d2");
@@ -40,14 +40,14 @@ test("drafts: save, edit and delete leave exactly the expected docs", async () =
 test("watchDrafts hears every change, with the doc id", async () => {
   const { h } = await opened(), seen = [];
   h.watchDrafts(list => seen.push(list.map(d => d.id + ":" + d.body)));
-  await tick(); await h.putDraft("d1", draft(1)); await tick(); await h.editDraft("d1", "x"); await tick(); await h.dropDraft("d1"); await tick();
+  await tick(); await h.putDraft("d1", draft(1)); await tick(); await h.editDraft("d1", { body: "x", at: 200 }); await tick(); await h.dropDraft("d1"); await tick();
   // (each write is heard twice, when it is made and when it has landed)
   assert.deepEqual(seen.filter((l, i) => String(l) !== String(seen[i - 1])), [[], ["d1:comment 1"], ["d1:x"], []]);
 });
 
 test("planSubmit: one shared row per draft under review/<batch>/comments, then a marker doc review/<batch> saying submitted", () => {
   const plan = planSubmit([draft(1), draft(2, { commit: "c0ffee", tip: "c0ffee" })], "u1", "b9", 555);
-  assert.deepEqual(plan.rows.map(r => r.path), ["review/b9/comments/d1", "review/b9/comments/d2"]);
+  assert.deepEqual(plan.rows.map(r => r.path), ["review/b9/comments/d1-101", "review/b9/comments/d2-102"]);
   assert.equal(plan.marker.path, "review/b9");
   assert.deepEqual(plan.marker.data, { status: "submitted", count: 2, author: "u1", at: 555, tips: { A1: "tip1" } });   // a commit's comment says nothing of the node's tip
   assert.equal(plan.rows[0].data.batch, "b9");
@@ -58,7 +58,7 @@ test("planSubmit: one shared row per draft under review/<batch>/comments, then a
 test("submit writes all the shared rows first and the marker last", async () => {
   const { h, s } = await opened();
   await h.submit(planSubmit([draft(1), draft(2), draft(3)], "u1", "b1", 1));
-  assert.deepEqual(s.log.map(w => w.path), ["review/b1/comments/d1", "review/b1/comments/d2", "review/b1/comments/d3", "review/b1"]);
+  assert.deepEqual(s.log.map(w => w.path), ["review/b1/comments/d1-101", "review/b1/comments/d2-102", "review/b1/comments/d3-103", "review/b1"]);
   assert.equal(s.log.at(-1).data.status, "submitted");
 });
 
@@ -68,7 +68,7 @@ test("a failure on the 2nd write leaves no marker; the same batch retried writes
   await assert.rejects(h.submit(plan), /refused/);
   assert.equal("review/b1" in s.docs("review"), false, "no marker, so nothing is submitted");
   await h.submit(plan);
-  assert.deepEqual(Object.keys(s.docs("review")).sort(), ["review/b1", "review/b1/comments/d1", "review/b1/comments/d2", "review/b1/comments/d3"]);
+  assert.deepEqual(Object.keys(s.docs("review")).sort(), ["review/b1", "review/b1/comments/d1-101", "review/b1/comments/d2-102", "review/b1/comments/d3-103"]);
   assert.equal(s.log.filter(w => w.path === "review/b1").length, 1);
 });
 
@@ -228,23 +228,23 @@ for (const [name, opts] of modes) {
     const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 120);
     const done = h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(60);
     assert.deepEqual(got.ids(), [], "the marker is in our own snapshot, and not confirmed");
-    await done; await wait(20); assert.deepEqual(got.ids(), ["d1"]);
+    assert.equal(await done, true, "answered"); await wait(20); assert.deepEqual(got.ids(), ["d1-101"]);
   });
   test("a refused marker is an error, and its batch is never shown as submitted" + name, async () => {
     const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 40); s.failWrite(1, "invalid_argument", MARKER);
     await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /refused/); await wait(150);
     assert.ok(got.log.every(n => n === 0), "not for a moment"); assert.equal(got.failed, 0);
-    await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(20); assert.deepEqual(got.ids(), ["d1"], "and Submit again sends it");
+    await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(20); assert.deepEqual(got.ids(), ["d1-101"], "and Submit again sends it");
   });
   test("a marker that landed although its answer was an error counts as submitted" + name, async () => {
     const { h, s } = await opened(opts), got = seen_(h); await tick(); s.failAfter(1, "timeout", MARKER);
-    await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(100); assert.deepEqual(got.ids(), ["d1"]);
+    assert.equal(await h.submit(planSubmit([draft(1)], "u1", "b1", 1)), false, "but only read back, not answered"); await wait(100); assert.deepEqual(got.ids(), ["d1-101"]);
   });
 }
 
 test("a marker whose answer never comes is confirmed by a snapshot that had it as a pending write and then does not; one that never says so proves nothing", async () => {
-  const a = await opened({}); seen_(a.h); await tick(); a.s.slow(MARKER, 20); a.s.failAfter(1, "never", MARKER);
-  await a.h.submit(planSubmit([draft(1)], "u1", "b1", 1));
+  const a = await opened({}, 60); seen_(a.h); await tick(); a.s.slow(MARKER, 20); a.s.failAfter(1, "never", MARKER);
+  assert.equal(await a.h.submit(planSubmit([draft(1)], "u1", "b1", 1)), false, "submitted, but its write was not answered");
   for (const noPending of [true, "false"]) {
     const b = await opened({ noPending }), got = seen_(b.h); await tick(); b.s.slow(MARKER, 20); b.s.failAfter(1, "never", MARKER); let over = false;
     b.h.submit(planSubmit([draft(1)], "u1", "b1", 1)).then(() => { over = true; }); await wait(100);
@@ -256,20 +256,26 @@ test("a marker whose answer was an error and whose reading back gets no answer s
   const { h, s } = await opened({}, 60), got = seen_(h); await tick(); s.failAfter(1, "timeout", MARKER); s.hangRead("^review$");
   await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /answer was lost/);
   assert.deepEqual([got.ids(), got.failed], [[], 1], "not shown, and the page is told a read got no answer");
-  s.hangRead(null); got.w.retry(); await wait(30); assert.deepEqual([got.ids(), got.failed], [["d1"], 0]);
+  s.hangRead(null); got.w.retry(); await wait(30); assert.deepEqual([got.ids(), got.failed], [["d1-101"], 0]);
 });
 
 test("a marker that lands only after its error, and after the list was read back without it: an error first, then submitted when a snapshot has it; Submit again in between is the same batch", async () => {
   for (const again of [false, true]) {
     const { h, s } = await opened({}), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); s.failAfter(1, "timeout", MARKER, 80);
     await assert.rejects(h.submit(plan), /answer was lost/); await tick(); assert.deepEqual(got.ids(), []);
-    if (again) await h.submit(plan); await wait(120); assert.deepEqual(got.ids(), ["d1"]); assert.equal(Object.keys(s.docs("review")).length, 2);
+    if (again) await h.submit(plan); await wait(120); assert.deepEqual(got.ids(), ["d1-101"]); assert.equal(Object.keys(s.docs("review")).length, 2);
   }
+});
+
+test("submit() says when the marker's write has had no answer for writeMs, counted from that write and not from the rows before it", async () => {
+  const { h, s } = await opened({}, 1000, 60); let late = 0; s.slow("/comments/", 40); s.slow(MARKER, 30);
+  await h.submit(planSubmit([draft(1), draft(2), draft(3)], "u1", "b1", 1), () => late++); assert.equal(late, 0, "120 ms of rows, then an answer after 30");
+  const b = await opened({}, 1000, 60); b.s.slow(MARKER, 120); await b.h.submit(planSubmit([draft(1)], "u1", "b1", 1), () => late++); assert.equal(late, 1);
 });
 
 test("a batch that is shown already stays listened to while it is submitted again", async () => {
   const { h, s } = await opened({}), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); await h.submit(plan); await wait(20); await h.submit(plan);
-  s.put("review/b1/comments/d2", { ...draft(2), batch: "b1" }); await wait(20); assert.deepEqual(got.ids(), ["d1", "d2"]);
+  s.put("review/b1/comments/d2", { ...draft(2), batch: "b1" }); await wait(20); assert.deepEqual(got.ids(), ["d1-101", "d2"]);
 });
 
 test("a write is tried once more after resource_exhausted or unavailable, after a short wait; not twice, and not after any other error", async () => {
@@ -277,7 +283,7 @@ test("a write is tried once more after resource_exhausted or unavailable, after 
     const { h, s } = await opened(); s.failWrite(1, code); const t = Date.now();
     await h.putDraft("d1", draft(1)); assert.equal(s.log.length, 1, code); assert.ok(Date.now() - t >= 200, "not at once");
     s.failWrite(1, code); await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); s.failWrite(1, code, MARKER); await h.submit(planSubmit([draft(1)], "u1", "b2", 1));
-    assert.deepEqual(Object.keys(s.docs("review")).sort(), ["review/b1", "review/b1/comments/d1", "review/b2", "review/b2/comments/d1"], "rows and markers too: " + code);
+    assert.deepEqual(Object.keys(s.docs("review")).sort(), ["review/b1", "review/b1/comments/d1-101", "review/b2", "review/b2/comments/d1-101"], "rows and markers too: " + code);
   }
   for (const code of ["invalid_argument", "quota_exceeded", "revoked", "not_granted", "timeout"]) {
     const { h, s } = await opened(); s.failWrite(1, code); await assert.rejects(h.putDraft("d1", draft(1)), { code }); assert.equal(s.log.length, 0, code);
