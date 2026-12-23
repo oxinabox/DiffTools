@@ -177,9 +177,20 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
 
     // ...and when the snapshot of this tab's own last write is late, the older version it still lists is this tab's, not another's
     await fresh({ snapshotLag: 500 }); await ready(); await press("approve"); await sleep(900); await press("changes"); await sleep(100); await b.ev(`document.getElementById("submit").click()`); await sleep(150);
-    same("Submit before the snapshot of the last click: the older version does not come back as a draft", [(await b.ev(panel)).pressed.includes("approve"), /^Draft/.test((await b.ev(panel)).state), await b.ev(`document.getElementById("count").textContent`)], [false, false, "No drafts, nothing to submit"]);
+    const sent = async () => [(await b.ev(panel)).pressed, (await b.ev(panel)).state, (await b.ev(book("A1"))).seal, await b.ev(`document.getElementById("count").textContent`)];
+    same("Submit before the snapshot of the last click: what was sent shows, not the older version and not 'no verdict'", await sent(), [["changes"], "Submitted by you.", "Changes", "No drafts, nothing to submit"]);
     await sleep(900);
-    same("and its draft is deleted, and what was sent shows", [Object.keys(await docs(DR)), (await b.ev(panel)).pressed], [[], ["changes"]]);
+    same("and its draft is deleted, and what was sent still shows", [Object.keys(await docs(DR)), await sent()], [[], [["changes"], "Submitted by you.", "Changes", "No drafts, nothing to submit"]]);
+
+    // ---- between Submit and the shared rows' snapshot the submitted verdict stays
+    await fresh({ readDelay: { pattern: "verdicts$", ms: 2500 } }); await ready(); await press("approve"); await sleep(300); await b.ev(`document.getElementById("submit").click()`); await sleep(150);
+    // (the panel may add that it is still loading: the read is out)
+    same("Submit while the new batch's verdicts are slow to read: approved, at once", (s => [s[0], s[1].startsWith("Submitted by you."), s[2], s[3]])(await sent()), [["approve"], true, "Approved", "No drafts, nothing to submit"]);
+    same("and the book has its tone", /\bok\b/.test((await b.ev(book("A1"))).cls), true);
+    await sleep(600);
+    same("and while that read is out", [(await sent())[0], (await sent())[2], /No verdict yet/.test((await sent())[1])], [["approve"], "Approved", false]);
+    await b.ev(`__db.put(${q(DR + "v-A1")}, { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: Date.now() + 5 })`); await sleep(100);
+    same("a draft another tab writes meanwhile shows on top", [(await b.ev(panel)).pressed, (await b.ev(panel)).state.startsWith("Draft, not submitted."), (await b.ev(book("A1"))).seal], [["changes"], true, "Changes"]);
 
     // ---- submitted verdicts that are still being read are not 'no verdict'
     const seedV = { "review/bx": { status: "submitted", count: 0, verdicts: 1, at: 6, author: "u2" }, "review/bx/verdicts/A1": { node: "A1", verdict: "changes", blocking: true, tips: { A1: tipOf("A1") }, author: "u2", at: 5, batch: "bx", sent: 6 } };

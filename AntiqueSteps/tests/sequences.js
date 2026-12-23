@@ -72,6 +72,8 @@ const ALL = { ...ACTIONS, ...VACTIONS };
 const PAIRS = [...CN.flatMap(a => [...CN, ...(WRITES.includes(a) ? CEXT : [])].map(b => [a, b])), ...VN.flatMap(a => [...VN, ...(VWRITES.includes(a) ? VEXT : [])].map(b => [a, b])),
   ...MIX.flatMap(a => VN.map(b => [a, b])), ...VN.flatMap(a => MIX.map(b => [a, b]))];
 const sorted = l => [...l].sort();
+// the actions that always leave a draft, so they also run with no submitted verdict at all (`bare`): there a gap after Submit would read 'No verdict yet.'
+const SETS = ["set verdict", "change verdict", "press approve"];
 // in the page: the pressed verdict button and Blocking; the db's truth (the draft, else the newest submitted verdict of A1) and how many drafts it holds
 const PV = `(() => { const v = document.getElementById("verdict"), p = v && [...v.querySelectorAll(".vbtns button")].find(x => x.getAttribute("aria-pressed") === "true"); return p ? [p.dataset.v, v.querySelector("#vblock").checked] : null; })()`;
 const TRUTH = `(() => { const d = __db.docs(""), draft = d["data/users/u1/drafts/v-A1"], rows = Object.entries(d).filter(([p]) => /^review\\/[^/]+\\/verdicts\\/A1$/.test(p) && d[p.replace(/\\/verdicts.*/, "")]?.status === "submitted").map(([, r]) => r).sort((a, b) => b.sent - a.sent || b.at - a.at), cur = draft || rows[0] || null;
@@ -92,7 +94,7 @@ let TIP;   // A1's tip (the node's, from the page)
   const vdraft = { "data/users/u1/drafts/v-A1": { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: TIP }, author: "u1", at: 3 } };
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
-const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : [])])));
+const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
     if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(`${jobs[i].pair.join(", then ")}; ${jobs[i].mode}`)) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
   const total = jobs.length; let failure = null;
   const worker = async () => {
@@ -101,15 +103,19 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
     const quiet = async () => { for (let ok = 0; ok < 4; await sleep(50)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
     try {
       for (let job; !failure && (job = jobs.shift());) {
-        const { mode, pair, T, single, fresh } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}${fresh ? "; from a fresh verdict draft" : ""}; Submit at ${T} ms`;
+        const { mode, pair, T, single, fresh, bare } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}${fresh ? "; from a fresh verdict draft" : ""}${bare ? ", none submitted" : ""}; Submit at ${T} ms`;
         try {
           if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-          script = await fx.install(b, { ...MODES[mode].opts, seed: { ...(fresh ? vdraft : {}), ...(single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`], "review/s0/verdicts/A1": seed["review/s0/verdicts/A1"], "review/s0": seed["review/s0"] } : seed) } }); await b.open(page, 1366);
+          const seeded = { ...(fresh ? vdraft : {}), ...(single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`], "review/s0/verdicts/A1": seed["review/s0/verdicts/A1"], "review/s0": seed["review/s0"] } : seed) };
+          if (bare) { delete seeded["review/s0/verdicts/A1"]; delete seeded["review/s0"]; }
+          script = await fx.install(b, { ...MODES[mode].opts, seed: seeded }); await b.open(page, 1366);
           await fx.until(b, `document.querySelectorAll(".cmt.draft").length === ${single ? 1 : 2}`, "the drafts");
           await quiet(); await ev(MODES[mode].setup);
-          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: fresh ? { verdict: "approve", blocking: false } : null, sub: { verdict: "approve", blocking: false, stale: true } }, frozen = null, shown = null;
+          // from the click on Submit, note every time the panel says there is no verdict, or shows a stale one (the older submitted verdict coming back)
+          await ev(`window.__gone = []; new MutationObserver(() => { const t = document.getElementById("vstate")?.textContent ?? ""; if (window.__sent && /No verdict yet|stale: /.test(t)) __gone.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true })`);
+          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: fresh ? { verdict: "approve", blocking: false } : null, sub: bare ? null : { verdict: "approve", blocking: false, stale: true } }, frozen = null, shown = null;
           const attempt = async () => {
-            const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), v: ${PV}, click: s.disabled || s.click() }))(document.getElementById("submit"))`);
+            const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), v: ${PV}, click: s.disabled || (window.__sent = true, s.click()) }))(document.getElementById("submit"))`);
             if (r.en && !frozen) { frozen = { bodies: [...model.bodies], v: model.v, shownV: [shownV(model).verdict, shownV(model).blocking] }; shown = r; }
           };
           await Promise.all([
@@ -133,6 +139,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             assert.equal(text, t.drafts ? `${t.drafts} draft${t.drafts > 1 ? "s" : ""}, not submitted` : "No drafts, nothing to submit", what + ": the counter is the number of drafts the db holds");
           };
           await quiet(); await sleep(mode === "ack before snapshot" ? 400 : 100); await settled("when quiet");
+          if (frozen.v) assert.deepEqual(await ev(`__gone`), [], "after Submit the verdict just submitted never gives way to 'No verdict yet.' or to the older one");
           if (mode === "fixed latency") {
             const everything = await ev(`__db.docs("")`);
             await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script }); script = await fx.install(b, { seed: everything }); await b.open(page, 1366);
