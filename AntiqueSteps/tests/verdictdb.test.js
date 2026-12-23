@@ -155,7 +155,9 @@ test("a submitted batch no snapshot shows within the limit is counted as a read 
     const w = h.watchShared((l, k, f, vs) => { v = vs; failed = f; }); await tick();
     await h.submit(planSubmit([vdraft("A1")], "u1", "b1", 9));
     assert.deepEqual([v.length, failed], [1, 0]);
-    await wait(() => failed > 0); assert.equal(v.length, 1, "still shown");
+    // no marker in sight: the batch's verdicts, once; marker seen but its reads slow: its two collections, the verdicts one not counted twice
+    const n = lag.snapshotLag ? 1 : 2; await wait(() => failed >= n); await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual([v.length, failed], [1, n], "past the limit: counted, and still shown");
     s.hangRead(null); w.retry(); await new Promise(r => setTimeout(r, 100));
     assert.equal(v.length, 1, "shown once after a retry too");
     if (lag.snapshotLag) assert.equal(failed, 0, "the retry read it");
