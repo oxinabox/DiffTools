@@ -30,7 +30,7 @@
 --node-border:1px solid light-dark(#cdc9bd,#3a3f60);--node-shadow:0 0 0 1px light-dark(#ffffff,#15161c),0 14px 40px light-dark(#2b2a3326,#0000008c);
 --node-head-bg:linear-gradient(90deg,light-dark(#e3e6f5,#252a4a),light-dark(#f0f1fa,#1b1e34));--node-head-ink:light-dark(#2b2a33,#e3e5f5);--node-head-ink-soft:light-dark(#4a4c60,#b6bad4);
 --chip-bg:light-dark(#47579a,#dcdff2);--chip-ink:light-dark(#ffffff,#1b1d2e);--chip-radius:3px;
---button-bg:light-dark(#ffffff,#2a2f4a);--button-ink:light-dark(#3f5190,#dbe2ff);--button-border:1px solid light-dark(#5b6fb0,#8fa3e0aa)}
+--button-bg:light-dark(#ffffff,#2a2f4a);--button-ink:light-dark(#3f5190,#dbe2ff);--button-border:1px solid light-dark(#5b6fb0,#8fa3e0aa);--seal-radius:50%}
 
 /* A crescent moon after the title, painted in the accent colour through a mask. */
 [data-look="nocturne"] #title::after{content:"";display:inline-block;width:.7em;height:.7em;margin-left:.3em;background:var(--page-accent);-webkit-mask:var(--moon) center/contain no-repeat;mask:var(--moon) center/contain no-repeat}

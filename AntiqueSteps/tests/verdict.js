@@ -1,0 +1,166 @@
+// Verdicts in chromium against the db stub: node verdict.js PAGE.html. PAGE is the built example page. Checked, each in a fresh page:
+//  - the panel: a labelled group of three buttons (Approve, Changes, Comment) and a Blocking checkbox, one pressed at most, one roving Tab stop, the arrows change it
+//    (Alt, Ctrl and Meta with an arrow are left to the browser), accessible names; Blocking is off for approve and for no verdict; another node shows its own verdict;
+//  - what is written: a draft under data/users/<id>/drafts (never review/), Submit writes the verdict rows first and the marker last, with only a verdict too;
+//    the counter and the leave-page warning count verdict drafts; a pending step has no verdict; a verdict change moves no comment and outdates none;
+//  - stale: a submitted verdict whose tips differ (the node's, an ancestor's, an ancestor gone) is still shown and pressed, says "stale: set at X, now Y", and
+//    Confirm again makes a draft with the current tips; a draft is shown on top of a submitted verdict; another tab's submitted verdict arrives at any moment;
+//  - tone: the book's colour comes from the verdict only ("agent says: ..." is text); no db, a failing user capability, and reads that never answer leave the buttons off with a note.
+// Exits 1 and lists every failure.
+const { launch } = require("./cdp"), fx = require("./commentfx");
+const [page] = process.argv.slice(2);
+if (!page) { console.error("usage: verdict.js PAGE.html"); process.exit(2); }
+const q = JSON.stringify, sleep = ms => new Promise(r => setTimeout(r, ms)), DR = "data/users/u1/drafts/";
+
+const panel = `(() => { const v = document.getElementById("verdict"); if (!v) return null; const bs = [...v.querySelectorAll(".vbtns button")];
+  return { pressed: bs.filter(x => x.getAttribute("aria-pressed") === "true").map(x => x.dataset.v), tabs: bs.map(x => x.tabIndex), off: bs.every(x => x.disabled), blocking: v.querySelector("#vblock").checked, blockOff: v.querySelector("#vblock").disabled,
+    state: v.querySelector("#vstate").textContent, confirm: !v.querySelector("#vconfirm").hidden, clear: !v.querySelector("#vclear").hidden, stale: v.classList.contains("stale") }; })()`;
+const book = id => `(() => { const b = document.getElementById("book-${id}"), s = document.getElementById("seal-${id}"); return { cls: [...b.classList].sort().join(" "), seal: s && !s.hidden ? s.innerText.replace(/\\s+/g, " ").trim() : null, st: b.querySelector(".st").textContent }; })()`;
+const key = async (b, k, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await b.cmd("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
+const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowUp", 38], Down: ["ArrowDown", 40] };   // [key and code, virtual key code]
+
+(async () => {
+  const b = await launch(), fails = new Set(), fail = (...p) => fails.add(p.join(" ")); let script;
+  const same = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(where + `: got ${q(got)}, wanted ${q(want)}`); };
+  const ok = (where, c) => { if (!c) fail(where); };
+  b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
+  const fresh = async (opts = {}, width = 1366) => {
+    if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
+    script = await fx.install(b, opts); await b.open(page, width);
+  };
+  const upto = async (expr, what, ms = 3000) => { for (let i = 0; i < ms / 50; i++) { if (await b.ev(`!!(${expr})`)) return true; await sleep(50); } fail("timed out waiting for " + what); return false; };
+  const ready = () => upto(`document.documentElement.dataset.db === "ok" && document.getElementById("verdict") && !document.querySelector(".vbtns button").disabled`, "the verdict panel, enabled");
+  const press = v => b.ev(`document.querySelector('.vbtns button[data-v="${v}"]').click()`);
+  const docs = p => b.ev(`__db.docs(${q(p)})`);
+  const data = () => b.ev(`JSON.parse(document.getElementById("data").textContent)`);
+  const select = id => b.ev(`document.getElementById("book-${id}").click()`);
+  try {
+    // ---- markup, roving Tab stop, keys, accessible names
+    await fresh(); await ready();
+    const D = await data(), tipOf = id => D.nodes.find(n => n.id === id).tip;
+    same("no verdict: nothing pressed, the first button is the one Tab stop, Blocking is off", await b.ev(panel), { pressed: [], tabs: [0, -1, -1], off: false, blocking: false, blockOff: true, state: "No verdict yet.", confirm: false, clear: false, stale: false });
+    const ax = (await b.cmd("Accessibility.getFullAXTree")).nodes.filter(n => !n.ignored).map(n => [n.role?.value, n.name?.value]);
+    for (const [role, name] of [["group", "Verdict on A1"], ["button", "Approve"], ["button", "Changes"], ["button", "Comment"], ["checkbox", "Blocking"]]) ok(`accessible name: ${role} "${name}" is missing from the accessibility tree`, ax.some(([r, n]) => r === role && n === name));
+    same("the three buttons are inside the labelled group", await b.ev(`(() => { const g = document.querySelector(".vbtns"); return [g.getAttribute("role"), document.getElementById(g.getAttribute("aria-labelledby")).textContent, g.querySelectorAll("button").length, [...g.querySelectorAll("button")].map(x => x.getAttribute("aria-pressed"))]; })()`), ["group", "Verdict on A1", 3, ["false", "false", "false"]]);
+    same("the book of a node with no verdict is neutral, whatever the agent's state says, and the state reads 'agent says: ...'", await b.ev(book("A1")), { cls: "book idle sel", seal: null, st: "agent says: verified" });
+    ok("the node header says what the agent says", /agent says: verified/.test(await b.ev(`document.querySelector("section.node > header p").textContent`)));
+    await press("changes"); await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "Changes pressed");
+    same("Changes set: it is pressed, the one Tab stop, Blocking can be ticked, the state says draft", [await b.ev(`(p => [p.pressed, p.tabs, p.blockOff, p.state, p.clear])(${panel})`)], [[["changes"], [-1, 0, -1], false, "Draft, not submitted.", true]]);
+    await b.ev(`document.getElementById("vblock").click()`); await upto(`document.getElementById("vblock").checked`, "Blocking ticked");
+    const d1 = Object.values(await docs(DR));
+    same("one private draft with the verdict, blocking and the tips of A1", d1.map(d => [d.kind, d.node, d.verdict, d.blocking, d.tips, d.author]), [["verdict", "A1", "changes", true, { A1: tipOf("A1") }, "u1"]]);
+    same("the counter and Submit count the verdict draft", await b.ev(`[document.getElementById("count").textContent, document.getElementById("submit").disabled]`), ["1 draft, not submitted", false]);
+    same("the book takes the verdict's tone and a seal, with its label inside it", await b.ev(book("A1")), { cls: "book sealed sel warn", seal: "Changes blocking", st: "agent says: verified" });
+    await press("approve"); await upto(`document.querySelector('.vbtns button[data-v="approve"]').getAttribute("aria-pressed") === "true"`, "Approve pressed");
+    same("approve is never blocking: the box is cleared and off, the draft says so", [await b.ev(`(p => [p.blocking, p.blockOff])(${panel})`), Object.values(await docs(DR)).map(d => [d.verdict, d.blocking])], [[false, true], [["approve", false]]]);
+    same("one draft per node: setting again replaced it", Object.keys(await docs(DR)), [DR + "v-A1"]);
+    await b.ev(`document.querySelector('.vbtns button[data-v="approve"]').focus()`);
+    for (const [k, want] of [["Right", "changes"], ["Down", "comment"], ["Right", "approve"], ["Left", "comment"], ["Up", "changes"]]) {
+      await key(b, ARROW[k][0], ARROW[k][0], ARROW[k][1]); await upto(`document.querySelector('.vbtns button[data-v="${want}"]').getAttribute("aria-pressed") === "true"`, `${k} gives ${want}`);
+      ok(`after ${k} the focus is on ${want}`, await b.ev(`document.activeElement.dataset.v`) === want);
+    }
+    await key(b, "ArrowRight", "ArrowRight", 39, 1); await sleep(300);   // Alt+Right: the browser's, not ours
+    same("Alt+Right changes nothing (and focus stays)", [(await b.ev(panel)).pressed, await b.ev(`document.activeElement.dataset.v`)], [["changes"], "changes"]);
+    for (const m of [2, 4]) { await key(b, "ArrowRight", "ArrowRight", 39, m); await sleep(150); }
+    same("Ctrl+Right and Meta+Right change nothing", (await b.ev(panel)).pressed, ["changes"]);
+    same("only the pressed button is a Tab stop after the arrows", (await b.ev(panel)).tabs, [-1, 0, -1]);
+    same("a clear removes the draft: back to no verdict", await (async () => { await b.ev(`document.getElementById("vclear").click()`); await upto(`document.querySelectorAll(".cmt, .vbtns [aria-pressed=true]").length === 0`, "the draft cleared"); return [Object.keys(await docs(DR)), (await b.ev(panel)).state]; })(), [[], "No verdict yet."]);
+
+    // ---- another node shows its own verdict; a pending step has none
+    await press("comment"); await upto(`document.querySelector('.vbtns button[data-v="comment"]').getAttribute("aria-pressed") === "true"`, "Comment on A1");
+    await select("A2"); await upto(`document.getElementById("node-A2")`, "node A2");
+    same("selecting another node shows that node's verdict (none), not A1's", [(await b.ev(panel)).pressed, await b.ev(`document.querySelector(".vbtns").getAttribute("aria-label") ?? document.getElementById("vh").textContent`)], [[], "Verdict on A2"]);
+    await press("changes"); await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "Changes on A2");
+    await select("A1"); await upto(`document.getElementById("node-A1")`, "node A1");
+    same("back on A1: its own verdict (Comment), and each book has its seal", [(await b.ev(panel)).pressed, (await b.ev(book("A1"))).seal, (await b.ev(book("A2"))).seal, (await b.ev(book("B1"))).seal], [["comment"], "Comment", "Changes", null]);
+    same("a pending step has no verdict control, no seal and no draft", await b.ev(`[document.querySelector("#book-D button, #book-D input"), document.getElementById("seal-D"), document.getElementById("node-D")]`), [null, null, null]);
+    same("two drafts are counted, and none is under review/", [await b.ev(`document.getElementById("count").textContent`), Object.keys(await docs("review/"))], ["2 drafts, not submitted", []]);
+    const warn = `(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`;
+    ok("leaving with verdict drafts asks first", await b.ev(warn) === true);
+
+    // ---- a comment next to the verdicts: a verdict change never moves or outdates it
+    await fx.comment(b, "a", 1, "A comment that stays where it is.");
+    const place = `(() => ({ at: document.querySelector(".cmt").closest(".cmts").previousElementSibling.id, outdated: document.getElementById("outdated").hidden, n: document.querySelectorAll(".cmt").length }))()`, before = await b.ev(place), keyBefore = Object.values(await docs(DR)).find(d => d.body)?.key;
+    await press("approve"); await upto(`document.querySelector('.vbtns button[data-v="approve"]').getAttribute("aria-pressed") === "true"`, "Approve");
+    await press("changes"); await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "Changes");
+    same("the comment sits on the same row, nothing is outdated", [await b.ev(place), Object.values(await docs(DR)).find(d => d.body)?.key], [before, keyBefore]);
+
+    // ---- Submit: verdict rows, then comments, then the marker; the drafts go
+    const log0 = await b.ev(`__db.log.length`);
+    await b.ev(`document.getElementById("submit").click()`);
+    await upto(`document.querySelectorAll(".cmt.sent").length === 1 && document.getElementById("count").textContent === "No drafts, nothing to submit"`, "the batch sent");
+    const w = (await b.ev(`__db.log.slice(${log0}).map(x => x.op + " " + x.path.replace(/^review\\/[^/]+/, "review/B"))`));
+    same("write order: the verdict rows, the comment row, the marker, and only then the drafts' deletes", w.slice(0, 4), ["set review/B/verdicts/A1", "set review/B/verdicts/A2", "set review/B/comments/" + (w[2] || "").split("/").pop(), "set review/B"]);
+    ok("the drafts are deleted after the marker: " + w.join(" | "), w.slice(4).every(x => x.startsWith("delete data/users/u1/drafts/")) && w.length === 7);
+    const rows = Object.entries(await docs("review/")).filter(([p]) => /verdicts/.test(p)).map(([p, d]) => [p.split("/").pop(), d.verdict, d.blocking, d.author, "kind" in d, typeof d.batch, typeof d.sent]);
+    same("the shared rows carry the verdict, who, the batch and when it was sent, no kind", rows, [["A1", "changes", false, "u1", false, "string", "number"], ["A2", "changes", false, "u1", false, "string", "number"]]);
+    same("after Submit the verdict shows as submitted by you, not stale", (await b.ev(`(p => [p.pressed, p.state, p.stale, p.clear])(${panel})`)), [["changes"], "Submitted by you.", false, false]);
+    ok("with nothing left to send, leaving does not ask", await b.ev(warn) === false);
+
+    // ---- Submit with a verdict only works; with nothing it is off
+    await fresh(); await ready();
+    same("nothing to send: Submit is off", await b.ev(`document.getElementById("submit").disabled`), true);
+    await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await press("comment"); await upto(`document.getElementById("submit").disabled === false`, "Submit on for a verdict alone");
+    await b.ev(`document.getElementById("submit").click()`); await upto(`document.getElementById("count").textContent === "No drafts, nothing to submit"`, "the verdict-only batch");
+    const only = (await b.ev(`__db.log.map(x => x.path.replace(/^review\\/[^/]+/, "review/B"))`));
+    same("a batch of one verdict: the row, the marker, the draft's delete", only.filter(p => !p.startsWith("data/")), ["review/B/verdicts/B1", "review/B"]);
+    same("the marker counts it", Object.entries(await docs("review/")).filter(([p]) => /^review\/[^/]+$/.test(p)).map(([, d]) => [d.status, d.count, d.verdicts]), [["submitted", 0, 1]]);
+
+    // ---- stale: a submitted verdict set on other tips is remembered and shown, and can be confirmed again
+    const old = (node, tips, verdict = "approve", extra = {}) => ({ [`review/bx/verdicts/${node}`]: { node, verdict, blocking: false, tips, author: "u2", at: 5, batch: "bx", sent: 6, ...extra } }), mark = { "review/bx": { status: "submitted", count: 0, verdicts: 1, at: 6 } };
+    await fresh({ seed: { ...old("B1", { B1: "0".repeat(40), A1: tipOf("A1") }, "approve"), ...old("C1", { C1: tipOf("C1"), B1: tipOf("B1"), A2: tipOf("A2"), A1: "1".repeat(40) }, "changes", { blocking: true }), ...old("A2", { A2: tipOf("A2"), A1: tipOf("A1"), Z9: "2".repeat(40) }), ...old("A1", { A1: tipOf("A1") }, "approve"), ...mark } }); await ready();
+    same("a verdict on the current tips is not stale", [(await b.ev(panel)).pressed, (await b.ev(panel)).stale, (await b.ev(book("A1"))).seal], [["approve"], false, "Approved"]);
+    await select("B1"); await upto(`document.getElementById("node-B1")`, "B1");
+    const s = await b.ev(panel);
+    same("the node's tip changed: the old verdict is still pressed, the label says where it was set and what it is now, Confirm again is there", [s.pressed, s.stale, s.confirm, s.clear], [["approve"], true, true, false]);
+    ok("the stale label: " + s.state, s.state.includes(`stale: set at ${"0".repeat(9)}, now ${tipOf("B1").slice(0, 9)}`) && s.state.includes("Submitted by u2"));
+    same("the book keeps the tone, dimmed, with a seal that says stale", (await b.ev(book("B1"))), { cls: "book ok sealed sel stale", seal: "Approved stale", st: "agent says: " + (D.nodes.find(n => n.id === "B1").state) });
+    await select("C1"); await upto(`document.getElementById("node-C1")`, "C1");
+    const c = await b.ev(panel);
+    same("an ancestor's tip changed: changes and blocking are remembered, stale, with the ancestor named", [c.pressed, c.blocking, c.stale, c.state.includes(`stale: A1: set at ${"1".repeat(9)}, now ${tipOf("A1").slice(0, 9)}`), (await b.ev(book("C1"))).seal], [["changes"], true, true, true, "Changes blocking stale"]);
+    await select("A2"); await upto(`document.getElementById("node-A2")`, "A2");
+    const g = await b.ev(panel);
+    same("an ancestor that is gone from the stack: stale, 'now gone'", [g.pressed, g.stale, /Z9: set at 222222222, now gone/.test(g.state)], [["approve"], true, true]);
+    await select("B1"); await upto(`document.getElementById("node-B1")`, "B1"); await b.ev(`document.getElementById("vconfirm").click()`);
+    await upto(`!document.getElementById("vconfirm").offsetParent`, "Confirm again taken");
+    const dB = Object.values(await docs(DR));
+    same("Confirm again: a draft with the same verdict and the current tips; the page shows it on top as a draft, fresh", [dB.map(d => [d.node, d.verdict, d.blocking, d.tips]), (await b.ev(panel)).state, (await b.ev(panel)).stale], [[["B1", "approve", false, { B1: tipOf("B1"), A1: tipOf("A1") }]], "Draft, not submitted.", false]);
+    same("the stale shared row was not touched", Object.keys(await docs("review/")).sort(), ["review/bx", "review/bx/verdicts/A1", "review/bx/verdicts/A2", "review/bx/verdicts/B1", "review/bx/verdicts/C1"]);
+
+    // ---- whatever a row holds is text: an author and a tip id with markup in them show as characters
+    const EVIL = "<img src=x onerror=window.__pwn=1>";
+    await fresh({ seed: { ...old("A1", { A1: tipOf("A1"), [EVIL]: "x" }, "changes", { author: EVIL }), ...mark } }); await ready();
+    same("hostile author and tip names are shown as text, and run nothing", [await b.ev(`document.querySelectorAll("#verdict img, #diagram img, #verdict b, #verdict i").length`), await b.ev(`typeof window.__pwn`), (await b.ev(panel)).state.includes(`Submitted by ${EVIL}.`), (await b.ev(panel)).state.includes(`${EVIL}: set at x, now gone`)], [0, "undefined", true, true]);
+
+    // ---- another tab: a verdict submitted at any moment shows, a draft stays on top of it
+    await fresh(); await ready();
+    await b.ev(`__db.put("review/bt/verdicts/A1", { node: "A1", verdict: "changes", blocking: true, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: 9, batch: "bt", sent: 10 }); __db.put("review/bt", { status: "submitted", count: 0, verdicts: 1, at: 10 })`);
+    await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "the other tab's verdict");
+    same("the other tab's submitted verdict shows with its author", [(await b.ev(panel)).state, (await b.ev(book("A1"))).seal], ["Submitted by u2.", "Changes blocking"]);
+    await press("approve"); await upto(`document.querySelector('.vbtns button[data-v="approve"]').getAttribute("aria-pressed") === "true"`, "my draft on top");
+    await b.ev(`__db.put("review/bt2/verdicts/A1", { node: "A1", verdict: "comment", blocking: false, tips: { A1: ${q(tipOf("A1"))} }, author: "u2", at: 20, batch: "bt2", sent: 21 }); __db.put("review/bt2", { status: "submitted", count: 0, verdicts: 1, at: 21 })`); await sleep(400);
+    same("a newer submitted verdict does not push my draft off the top", [(await b.ev(panel)).pressed, (await b.ev(panel)).state], [["approve"], "Draft, not submitted."]);
+    await b.ev(`document.getElementById("vclear").click()`); await upto(`document.querySelector('.vbtns button[data-v="comment"]').getAttribute("aria-pressed") === "true"`, "without a draft, the newest submitted batch shows");
+    same("without my draft the newest submitted batch's verdict is current", (await b.ev(panel)).state, "Submitted by u2.");
+    await b.ev(`__db.put("data/users/u1/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: 30 })`);
+    await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "a draft written by another tab");
+    same("a draft another tab wrote shows on top too", (await b.ev(panel)).state, "Draft, not submitted.");
+
+    // ---- tone: only the person's verdict colours a book (the example's A1 says 'verified', tone ok, in its stack.json)
+    await fresh(); await ready();
+    same("all books start neutral although the stack names a tone and a state for each", await b.ev(`[...document.querySelectorAll("#diagram button.book")].map(x => [...x.classList].sort().join(" "))`), ["book idle sel", "book idle", "book idle", "book idle"]);
+
+    // ---- no db, a failing user capability, reads that never answer
+    await fresh({ noDb: true }); await upto(`document.documentElement.dataset.db === "none"`, "no db");
+    same("no db capability: the buttons are off, with the note", [(await b.ev(panel)).off, /database capability/.test((await b.ev(panel)).state), await b.ev(`__db.log.length`)], [true, true, 0]);
+    await fresh({ userError: "throw" }); await upto(`document.documentElement.dataset.db === "none"`, "the user capability failing");
+    same("a failing user capability: nothing can be set, nothing is written anywhere", [(await b.ev(panel)).off, await b.ev(`__db.log.length`), Object.keys(await docs(""))], [true, 0, []]);
+    await fresh({ hangRead: "^review$|drafts$" }); await upto(`document.getElementById("verdict")`, "the panel");
+    same("while the reads have not answered, the panel does not say 'no verdict'", /Loading/.test((await b.ev(panel)).state) && (await b.ev(panel)).off, true);
+    await upto(`document.getElementById("vstate").textContent.includes("has not answered")`, "the 10 s limit", 12000);
+    same("after 10 s: a visible note, the buttons off, never 'No verdict yet'", [/No verdict yet/.test((await b.ev(panel)).state), (await b.ev(panel)).off, await b.ev(`document.getElementById("older").hidden`)], [false, true, false]);
+  } catch (e) { fail("crashed: " + (e.stack || e)); }
+  finally { await b.close(); }
+  if (fails.size) { console.error("verdict.js: " + fails.size + " failure(s):\n  " + [...fails].join("\n  ")); process.exit(1); }
+  console.log("verdict.js ok");
+})();

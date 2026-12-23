@@ -66,3 +66,4 @@ A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`) pain
 | `--button-bg` | any | `background` of the + and "Show generated diff" buttons, and of the colour-scheme toggle's buttons |
 | `--button-ink` | colour | text of those buttons |
 | `--button-border` | any | `border` of those buttons |
+| `--seal-radius` | any | corner radius of a verdict's seal on a book (a circle is `50%`; a theme may shape it: an egg, a tile) |

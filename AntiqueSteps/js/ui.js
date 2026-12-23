@@ -9,7 +9,7 @@ on(()=>{for(const n of R){const bk=document.getElementById('book-'+n.id);bk.clas
   const bk=document.getElementById('book-'+S.sel),p=dg.parentElement.getBoundingClientRect(),b=bk?.getBoundingClientRect();
   if(b)dg.parentElement.scrollLeft+=b.left<p.left?b.left-p.left-14:b.right>p.right?b.right-p.right+14:0}
  shown=S.sel;document.getElementById('none').hidden=!!S.sel;
- review.querySelectorAll('details').forEach(e=>e.open=S.open.includes(e.id));paintComments();draw()});
+ review.querySelectorAll('details').forEach(e=>e.open=S.open.includes(e.id));paintComments();paintVerdict();draw()});
 // toggle does not bubble; only the built node's commits are in the page, so add or remove this one id and keep the others
 review.addEventListener('toggle',e=>{const id=e.target.id,open=S.open.filter(x=>x!==id);set({open:e.target.open?[...open,id]:open})},true);
 // A book selects its node; the selected book stays selected (a click on it changes nothing). Space and Enter click a button.
@@ -49,4 +49,4 @@ review.addEventListener('click',e=>{const b=e.target.closest('.show-gen');if(!b)
  c.hidden=!c.hidden;b.setAttribute('aria-expanded',!c.hidden);b.textContent=b.textContent.replace(/^\w+/,c.hidden?'Show':'Hide');draw()});
 review.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target.matches('pre.gap')){e.preventDefault();reveal(e.target)}});
 
-wireComments();startComments();
+wireComments();wireVerdicts();startComments();

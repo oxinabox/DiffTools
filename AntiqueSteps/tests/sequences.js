@@ -4,6 +4,10 @@
 // (and those the page showed at the click). If the page refuses the click, it is tried again once the db is quiet. The pairs are generated, not picked.
 // A second kind of action is another tab: it rewords or deletes the draft the reviewer last touched, straight in the db. The page cannot know until a snapshot says so,
 // so for those pairs Submit is pressed late, after the lag and after an acknowledgement's life (3 s): then the page must show, and Submit send, what the db holds.
+// The same for the node's verdict (the second kind of draft): set, change, tick Blocking, discard the draft, confirm a stale verdict again, mixed with the comment actions; another tab
+// submits a verdict, or writes the reviewer's verdict draft, at any moment. The node starts with a stale submitted approval. Whatever the order: the verdict Submit sends is the one the
+// reviewer had made at the click, and when it is quiet the page shows what the db says (the reviewer's draft, else the newest submitted batch's verdict), counts the drafts the db holds, and
+// shows the same after a reload (no verdict is lost).
 // Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
 // be older than what the page already knows). Several browsers share the jobs.
 // node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
@@ -40,23 +44,52 @@ const ACTIONS = {
   "other tab deletes it": m => m.touched && m.bodies.includes(m.touched) && { ext: true, js: other(m.touched, `__db.remove(e[0])`), to: { bodies: m.bodies.filter(b => b !== m.touched), touched: null, before: null } },
   cancel: m => ({ js: `(c => { c?.click(); return false; })(document.querySelector(".composer .cancel"))`, to: m }),   // while a save runs the page must not drop the edit
 };
+// The verdict (of node A1) as the model has it: m.v is the reviewer's draft {verdict, blocking} or null, m.sub the submitted one {verdict, blocking, stale}. The page shows m.v, else m.sub.
+const shownV = m => m.v ?? m.sub;
+const vpress = v => `(() => { const e = document.getElementById("err"), b = document.querySelector('.vbtns button[data-v="${v}"]'); if (!b || b.disabled) return false; e.textContent = ""; b.click(); return !/^A submit is running/.test(e.textContent); })()`;
+const vclick = id => `(() => { const e = document.getElementById("err"), b = document.getElementById(${q(id)}); if (!b || b.disabled || b.hidden) return false; e.textContent = ""; b.click(); return !/^A submit is running/.test(e.textContent); })()`;
+// pressing a verdict: nothing changes if it is the one shown and it is not stale; else a draft (blocking stays as it was, but never on approve)
+const setV = (m, verdict) => { const c = shownV(m), blocking = verdict !== "approve" && c.blocking; return c.verdict === verdict && c.blocking === blocking && !c.stale ? m : { ...m, v: { verdict, blocking } }; };
+const NEXT = { approve: "changes", changes: "comment", comment: "approve" };
+const VACTIONS = {
+  "set verdict": m => ({ js: vpress("changes"), to: setV(m, "changes") }),
+  "change verdict": m => ({ js: vpress(NEXT[shownV(m).verdict]), to: setV(m, NEXT[shownV(m).verdict]) }),
+  "tick blocking": m => shownV(m).verdict !== "approve" && { js: `(() => { const e = document.getElementById("err"), b = document.getElementById("vblock"); if (!b || b.disabled) return false; e.textContent = ""; b.click(); return !/^A submit is running/.test(e.textContent); })()`, to: { ...m, v: { verdict: shownV(m).verdict, blocking: !shownV(m).blocking } } },
+  "discard verdict draft": m => m.v && { js: vclick("vclear"), to: { ...m, v: null } },
+  "confirm again": m => !m.v && m.sub.stale && { js: vclick("vconfirm"), to: { ...m, v: { verdict: m.sub.verdict, blocking: m.sub.blocking } } },
+  // another tab: submits a verdict (a newer batch, on the current tips), or writes the reviewer's own verdict draft
+  "other tab submits a verdict": m => ({ ext: true, js: `(() => { __db.put("review/bt/verdicts/A1", { node: "A1", verdict: "comment", blocking: true, tips: { A1: ${q(TIP)} }, author: "u2", at: 50, batch: "bt", sent: 60 }); __db.put("review/bt", { status: "submitted", count: 0, verdicts: 1, at: 60, author: "u2" }); return true; })()`, to: { ...m, sub: { verdict: "comment", blocking: true, stale: false } } }),
+  "other tab drafts a verdict": m => ({ ext: true, js: `(() => { __db.put("data/users/u1/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(TIP)} }, author: "u1", at: ${Date.now() + 1e6} }); return true; })()`, to: { ...m, v: { verdict: "changes", blocking: false } } }),
+};
 const isExt = n => /^other tab/.test(n);
 // another tab acts second, after a write that makes or changes the draft it acts on
-const WRITES = ["add", "edit", "edit again", "edit back"];
-const PAIRS = Object.keys(ACTIONS).filter(a => !isExt(a)).flatMap(a => Object.keys(ACTIONS).filter(b => !isExt(b) || WRITES.includes(a)).map(b => [a, b]));
+const WRITES = ["add", "edit", "edit again", "edit back"], VWRITES = ["set verdict", "change verdict", "tick blocking", "confirm again"];
+const CN = Object.keys(ACTIONS).filter(a => !isExt(a)), CEXT = Object.keys(ACTIONS).filter(isExt), VN = Object.keys(VACTIONS).filter(a => !isExt(a)), VEXT = Object.keys(VACTIONS).filter(isExt), MIX = ["add", "edit", "delete"];
+const ALL = { ...ACTIONS, ...VACTIONS };
+// every ordered pair of comment actions, of verdict actions, and of a comment action with a verdict action (some of each, both orders: the comment ones that can stand next to a verdict)
+const PAIRS = [...CN.flatMap(a => [...CN, ...(WRITES.includes(a) ? CEXT : [])].map(b => [a, b])), ...VN.flatMap(a => [...VN, ...(VWRITES.includes(a) ? VEXT : [])].map(b => [a, b])),
+  ...MIX.flatMap(a => VN.map(b => [a, b])), ...VN.flatMap(a => MIX.map(b => [a, b]))];
 const sorted = l => [...l].sort();
+// in the page: the pressed verdict button and Blocking; the db's truth (the draft, else the newest submitted verdict of A1) and how many drafts it holds
+const PV = `(() => { const v = document.getElementById("verdict"), p = v && [...v.querySelectorAll(".vbtns button")].find(x => x.getAttribute("aria-pressed") === "true"); return p ? [p.dataset.v, v.querySelector("#vblock").checked] : null; })()`;
+const TRUTH = `(() => { const d = __db.docs(""), draft = d["data/users/u1/drafts/v-A1"], rows = Object.entries(d).filter(([p]) => /^review\\/[^/]+\\/verdicts\\/A1$/.test(p) && d[p.replace(/\\/verdicts.*/, "")]?.status === "submitted").map(([, r]) => r).sort((a, b) => b.sent - a.sent || b.at - a.at), cur = draft || rows[0] || null;
+  return { cur: cur && [cur.verdict, cur.blocking], drafts: Object.keys(d).filter(p => p.startsWith("data/users/u1/drafts/")).length }; })()`;
+let TIP;   // A1's tip (the node's, from the page)
 
 (async () => {
   const probe = await launch();   // where the first added and the first removed line are, for the two drafts every run starts with
   await probe.open(page, 1366);
   const at = k => probe.ev(`(r => ({ path: r.dataset.path, line: +r.dataset.line, text: r.querySelector("pre").textContent, tip: document.querySelector("#A1-all").dataset.tip, side: r.dataset.side }))(${fx.row(k, 0)})`);
   const [pa, pd] = [await at("a"), await at("d")];
+  TIP = pa.tip;
   await probe.close();
   const row = (id, body, w, n) => ({ [`data/users/u1/lists/drafts/${id}`]: { node: "A1", commit: null, tip: w.tip, path: w.path, side: w.side, line: w.line, text: w.text, key: JSON.stringify([w.tip, w.path, w.side, w.line, w.text]), body, author: "u1", at: n } });
-  const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2) };
+  // and a stale submitted approval of A1, set on an older tip, by someone else (the node's verdict starts as that)
+  const seed = { ...row("d1", "keep", pa, 1), ...row("d2", "other", pd, 2), "review/s0/verdicts/A1": { node: "A1", verdict: "approve", blocking: false, tips: { A1: "0".repeat(40) }, author: "u2", at: 1, batch: "s0", sent: 1 }, "review/s0": { status: "submitted", count: 0, verdicts: 1, at: 1, author: "u2" } };
 
   // the other-tab pairs also run with ONE draft in the db (a second draft's snapshots used to hide a stale acknowledgement)
-const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && !WRITES.includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : [])])));
+const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : [])])));
+    if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(`${jobs[i].pair.join(", then ")}; ${jobs[i].mode}`)) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
   const total = jobs.length; let failure = null;
   const worker = async () => {
     const b = await launch(), ev = b.ev; let script;
@@ -67,25 +100,40 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
         const { mode, pair, T, single } = job, where = `${pair.join(", then ")}; ${mode}${single ? "; one draft" : ""}; Submit at ${T} ms`;
         try {
           if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-          script = await fx.install(b, { ...MODES[mode].opts, seed: single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`] } : seed }); await b.open(page, 1366);
+          script = await fx.install(b, { ...MODES[mode].opts, seed: single ? { [`data/users/u1/lists/drafts/d1`]: seed[`data/users/u1/lists/drafts/d1`], "review/s0/verdicts/A1": seed["review/s0/verdicts/A1"], "review/s0": seed["review/s0"] } : seed }); await b.open(page, 1366);
           await fx.until(b, `document.querySelectorAll(".cmt.draft").length === ${single ? 1 : 2}`, "the drafts");
           await quiet(); await ev(MODES[mode].setup);
-          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null }, frozen = null, shown = null;
+          let model = { bodies: single ? ["keep"] : ["keep", "other"], touched: "keep", before: null, v: null, sub: { verdict: "approve", blocking: false, stale: true } }, frozen = null, shown = null;
           const attempt = async () => {
-            const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), click: s.disabled || s.click() }))(document.getElementById("submit"))`);
-            if (r.en && !frozen) { frozen = [...model.bodies]; shown = r.shown; }
+            const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), v: ${PV}, click: s.disabled || s.click() }))(document.getElementById("submit"))`);
+            if (r.en && !frozen) { frozen = { bodies: [...model.bodies], v: model.v, shownV: [shownV(model).verdict, shownV(model).blocking] }; shown = r; }
           };
           await Promise.all([
-            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ACTIONS[name](model, i + 1), took = a && await ev(a.js); if (took) model = a.to; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); } })(),
+            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ALL[name](model, i + 1), took = a && await ev(a.js); if (took) model = { v: model.v, sub: model.sub, ...a.to }; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); } })(),
             (async () => { await sleep(T); await attempt(); })(),
           ]);
           await quiet();
-          if (!frozen) { await attempt(); if (!frozen) assert.deepEqual(model.bodies, [], "Submit is enabled once the db is quiet, unless no draft is left"); await quiet(); }
-          const docs = await ev(`__db.docs("review/")`), sent = Object.entries(docs).filter(([p]) => /^review\/[^/]+\/comments\//.test(p)).map(([, d]) => d.body);
-          assert.equal(Object.keys(docs).filter(p => /^review\/[^/]+$/.test(p)).length, frozen ? 1 : 0, frozen ? "one batch" : "no batch when there is nothing to send");
-          frozen ??= []; shown ??= await ev(`[...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent)`);
-          assert.deepEqual(sorted(sent), sorted(frozen), "the batch holds the drafts the reviewer had made at the click");
-          assert.deepEqual(sorted(shown), sorted(frozen), "and those are the drafts that were shown at the click");
+          if (!frozen) { await attempt(); if (!frozen) { assert.deepEqual(model.bodies, [], "Submit is enabled once the db is quiet, unless no draft is left"); assert.equal(model.v, null, "nor a verdict draft"); } await quiet(); }
+          const docs = await ev(`__db.docs("review/")`), batches = Object.entries(docs).filter(([p, d]) => /^review\/[^/]+$/.test(p) && d.author === "u1");
+          const sent = Object.entries(docs).filter(([p]) => /^review\/[^/]+\/comments\//.test(p)).map(([, d]) => d.body), sentV = Object.entries(docs).filter(([p]) => batches[0] && p === batches[0][0] + "/verdicts/A1").map(([, d]) => [d.verdict, d.blocking]);
+          assert.equal(batches.length, frozen ? 1 : 0, frozen ? "one batch" : "no batch when there is nothing to send");
+          frozen ??= { bodies: [], v: null }; shown ??= { shown: await ev(`[...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent)`), v: frozen.shownV };
+          assert.deepEqual(sorted(sent), sorted(frozen.bodies), "the batch holds the drafts the reviewer had made at the click");
+          assert.deepEqual(sorted(shown.shown), sorted(frozen.bodies), "and those are the drafts that were shown at the click");
+          assert.deepEqual(sentV, frozen.v ? [[frozen.v.verdict, frozen.v.blocking]] : [], "the batch holds the verdict the reviewer had made at the click, or none");
+          if (frozen.shownV) assert.deepEqual(shown.v, frozen.shownV, "the verdict the page showed at the click is the draft the reviewer made, else the submitted one");
+          // when it is quiet the page shows what the db says: the reviewer's draft, else the newest submitted batch's verdict; the counter counts the drafts the db holds; a reload shows the same
+          const settled = async what => {
+            const t = await ev(TRUTH), got = await ev(PV), text = await ev(`document.getElementById("count").textContent`);
+            assert.deepEqual(got, t.cur, what + ": the verdict shown is the db's draft, else its newest submitted verdict");
+            assert.equal(text, t.drafts ? `${t.drafts} draft${t.drafts > 1 ? "s" : ""}, not submitted` : "No drafts, nothing to submit", what + ": the counter is the number of drafts the db holds");
+          };
+          await quiet(); await sleep(mode === "ack before snapshot" ? 400 : 100); await settled("when quiet");
+          if (mode === "fixed latency") {
+            const everything = await ev(`__db.docs("")`);
+            await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script }); script = await fx.install(b, { seed: everything }); await b.open(page, 1366);
+            await fx.until(b, `document.querySelector(".vbtns button") && !document.querySelector(".vbtns button").disabled`, "the page after a reload"); await sleep(100); await settled("after a reload");
+          }
         } catch (e) { failure ||= new Error(where + ": " + e.message); }
       }
     } finally { await b.close(); }
