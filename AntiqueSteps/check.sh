@@ -260,8 +260,10 @@ sed -i 's#</body>#<script src="boxes.js"></script><script src="tiny.js"></script
 for w in 900 1366 1920; do dump "$tmp/tiny.html" --hide-scrollbars --window-size=$w,1000 >"$tmp/tiny-$w.html"; done
 # The moves fixture: M1 (three files merge into a fourth, so a ribbon has a box in its way) and S1 (one file split into four).
 python3 build.py "$tmp/moves-stack.json" "$tmp/under.html" --node M1
-sed -i 's#</body>#<script src="under.js"></script></body>#' "$tmp/under.html"
+sed -i 's#</body>#<script src="boxes.js"></script><script src="under.js"></script></body>#' "$tmp/under.html"
 for w in 900 1366 1920 2400; do dump "$tmp/under.html" --hide-scrollbars --window-size=$w,5000 >"$tmp/under-$w.html"; done
+# In git's file order common.py comes first in M1, so a ribbon runs westwards: the greedy order never makes one here.
+dump "$tmp/under.html?order=original" --hide-scrollbars --window-size=1366,5000 >"$tmp/under-original.html"
 # A selected book that starts off-screen in the wide diagram is scrolled into view (C1 is in the third column; the window is 600px wide).
 python3 build.py "$tmp/stack.json" "$tmp/c1.html" --notes "$tmp/notes.json" --node C1
 sed -i 's#</body>#<script src="fit.js"></script></body>#' "$tmp/c1.html"
@@ -323,6 +325,8 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sy
     ribbons = L["ribbons"]
     expect(sum(r["diffset"] == "A1-all" for r in ribbons) == 3, f"at {name}px A1's three ribbons are drawn: {ribbons}")
     expect(all(r["from"] and r["to"] for r in ribbons), f"at {name}px a ribbon end is off its rows' box: {[r for r in ribbons if not (r['from'] and r['to'])]}")
+    wrong = [r["gradient"] for r in ribbons if not r["gradient"]["ok"]]
+    expect(not wrong, f"at {name}px each ribbon's gradient runs from red at its source to green at its destination: {wrong}")
     # the route: a pair beside each other is in one row (the row break), and its ribbon leaves the facing edges; any other pair leaves both left edges
     expect(all(r["sameRow"] or not r["beside"] for r in ribbons), f"at {name}px no pair is split across rows and columns: {[r for r in ribbons if r['beside'] and not r['sameRow']]}")
     want = lambda r: (("right", "left") if r["east"] else ("left", "right")) if r["sameRow"] and r["beside"] else ("left", "left")
@@ -352,6 +356,9 @@ for w in (900, 1366, 1920, 2400):
     for node, u in U.items():
         expect(u["rows"] > 20 and not u["covered"], f"at {w}px nothing but its own row is painted over the code of {node} ({u['rows']} rows): {u['covered'][:3]}")
     expect(w == 900 or any(U["M1"]["inTheWay"]), f"at {w}px a ribbon in M1 reaches a box that is not its own: {U['M1']['inTheWay']}")
+    for node, u in U.items():
+        wrong = [g for g in u["gradients"] if not g["ok"]]
+        expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from red at its source to green at its destination: {wrong}")
     for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
         rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
         gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
@@ -359,6 +366,8 @@ for w in (900, 1366, 1920, 2400):
     expect(U["M1"]["behind"] == (2 if w > 900 else 0), f"at {w}px M1 dots the two arrows that pass behind a box, a to common and b to common (both in the right column), and none at 900px, one column: {U['M1']['behind']}")
     tops = U["S1"]["tops"]  # the split's five boxes: the hub and its four pieces float, except in one column at 900px
     expect((len(set(tops)) < len(tops)) == (w > 900) and (w == 900 or len(set(tops)) <= 3), f"at {w}px the pieces of a split share rows unless the window is narrow: {tops}")
+west = json.loads(html.unescape(re.search(r'<pre id="under"[^>]*>(.*?)</pre>', open(f"{sys.argv[9]}/under-original.html").read()).group(1)))["nodes"]["M1"]["gradients"]
+expect(any(g["way"] == "west" for g in west) and all(g["ok"] for g in west), f"a ribbon running westwards is red at its source and green at its destination too: {west}")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
