@@ -5,8 +5,7 @@
 //   marker  review/<batch>                     {status: "submitted", ...}, written last: no marker means the batch is not submitted
 // A doc anyone with write access can put there is data, never markup: a row of the wrong shape is ignored, and the page told how many (the second argument of the watchers' callbacks).
 // This page's own writes are in its snapshots at once, before they are answered, and go again if they are refused; so a marker in a snapshot does not yet mean submitted (submit, below).
-// shortcut: no `user` capability means no id to make a private path from, so drafts go under `drafts/` (shared) and records carry author null;
-// upgrade by declaring `user`. The newest 40 submitted batches are listened to live, older ones read once (a page may hold 64 subscriptions); a batch whose marker is later deleted stays shown until reload.
+// The newest 40 submitted batches are listened to live, older ones read once (a page may hold 64 subscriptions); a batch whose marker is later deleted stays shown until reload.
 const BATCHES=40,FIELDS=['node','commit','tip','path','side','line','text','key','body','author','at','batch'];
 const cached=c=>(c.metadata?.fromCache??c.fromCache)===true;   // a snapshot that may be empty or old: the service says so when it is offline
 const within=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(what+' did not answer')),ms))]);
@@ -20,16 +19,17 @@ const rowOk=d=>['node','path','text','body','tip','key'].every(k=>typeof d[k]===
 const openDb=async(api,ms=10000,writeMs=2*ms)=>{
  const db=await within(Promise.resolve(api?.use?.('db')),ms,'the database').catch(()=>null);
  if(!db)return null;
- // only a user capability that is not there (null) means drafts go to the shared path; one that fails or hangs must not, so this throws
- const user=await within(Promise.resolve(api.use('user')),ms,'the user capability'),author=user?await within(Promise.resolve(user.id()),ms,'the user id'):null;
- if(user&&!(typeof author==='string'&&author))throw new Error('the user capability gave no user id');
- const mine=author?`data/users/${author}/lists/drafts`:'drafts',drafts=db.collection(mine),write=f=>retried(()=>within(f(),writeMs,'a database write')),
+ // no user capability, or no id: no private path for the drafts, so there is nothing this page can do ({author: null}). One that fails or hangs throws.
+ const user=await within(Promise.resolve(api.use('user')),ms,'the user capability');if(!user)return {author:null};
+ const [author,can]=await Promise.all([within(Promise.resolve(user.id()),ms,'the user id'),within((async()=>user.can?.('data.write'))(),ms,'').catch(()=>null)]);
+ if(!(typeof author==='string'&&author))return {author:null};
+ const mine=`data/users/${author}/lists/drafts`,drafts=db.collection(mine),write=f=>retried(()=>within(f(),writeMs,'a database write')),
   // [rows of the right shape, how many were ignored]; the page keeps that count in its own state, so a save cannot wipe it
   // only the known fields are kept, so a row cannot carry a flag the page reads as its own (draft: true, status: ...)
   ids=s=>{const all=s.docs.map(d=>{const x=d.data();return {...Object.fromEntries(FIELDS.filter(k=>k in x).map(k=>[k,x[k]])),id:d.id}}),ok=all.filter(rowOk);return [ok,all.length-ok.length]};
  // own: the batch whose marker write is out ({id, said(landed)}). recheck and again are watchShared's: ask for the marker list anew, and take the last one again.
  let own=null,recheck=()=>own.said(false),again=()=>{};
- return {author,
+ return {author,canWrite:can!==false,   // false only when the service says this reader may not write; null: it cannot say
   // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
    return drafts.onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}fn(...ids(s),got)},e=>{clearTimeout(t);err?.(e)})},   // an error ends the listener

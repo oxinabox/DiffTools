@@ -165,15 +165,6 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await ev(`__db.put("review/b2", { status: "submitted", count: 1, author: "u2", at: 2, tips: {} })`);
     await until(`document.querySelectorAll(".cmt.sent").length === 4`, "the marker commits the second batch");
 
-    // no `user` capability: records carry author null; drafts go to the shared drafts path, and the card says "reviewer"
-    await fresh({ uid: null }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
-    await draft("a", 0, "Anonymous.");
-    assert.deepEqual(Object.values(await docs("drafts/")).map(d => d.author), [null]);
-    assert.match(await ev(`document.querySelector(".cmt .who").textContent`), /reviewer/);
-    await click("#submit"); await until(`document.querySelector(".cmt.sent")`, "submitted without a user");
-    assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.author), [null]);
-
-
     // ---- anchors: a republish changed the tips; a comment whose line text is still in its file moves with it, one whose line is gone is outdated, never dropped
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     // rows of A1's whole diff by what they say: a unique line of a file on one side (so "moved" means something), a removed one, and one hidden in a gap
@@ -594,17 +585,29 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await fresh({ userError: "throw" }); await until(`document.documentElement.dataset.db === "none"`, "comments off");
     assert.match(await text("#err"), /user capability failed/); assert.deepEqual(await ev(`__db.log`), []);
     assert.equal(await ev(`document.querySelectorAll("#review .row button.add").length > 0 && [...document.querySelectorAll("#review .row button.add")].some(x => x.checkVisibility())`), false, "and no + to write with");
-    for (const userId of ["null", "empty", "undef", "reject"]) {   // present, but no usable id: the same
-      await fresh({ userId }); await until(`document.documentElement.dataset.db === "none"`, "comments off for user id " + userId);
-      assert.match(await text("#err"), /^Comments are off: .*(no user id|no id)/, userId); assert.deepEqual(await ev(`__db.log`), [], userId);
+    const noAdd = async () => assert.equal(await ev(`[...document.querySelectorAll("#review .row button.add")].some(x => x.checkVisibility())`), false, "no + button is shown that would do nothing");
+    // no user capability, or no usable id: no private place for drafts, so comments are off like without a database, with the reason
+    for (const opts of [{ uid: null }, { userId: "null" }, { userId: "empty" }, { userId: "undef" }]) {
+      await fresh(opts); await until(`document.documentElement.dataset.db === "none"`, "comments off for " + q(opts));
+      assert.equal(await text("#count"), "Comments need to know who you are, and this page cannot tell, so it cannot save comments.", q(opts)); await noAdd();
+      assert.equal(await ev(`document.getElementById("submit").disabled`), true); assert.deepEqual(await ev(`__db.log`), [], q(opts));
     }
+
+    // ---- a reader who may not write (user.can says false): what was submitted shows, with a note and nothing to press; null (it cannot say) leaves comments on
+    const sentRow = { "review/b1": { status: "submitted", count: 1, author: "u2", at: 1, tips: {} }, "review/b1/comments/x": { node: "A1", commit: null, tip: "t", path: "gone.py", side: "new", line: 1, text: "x", key: "k", body: "Seen by a viewer.", batch: "b1", author: "u2", at: 1 } };
+    await fresh({ canWrite: false, seed: sentRow, hot: true, hotData: { sel: "A1", compose: { node: "A1", commit: null, tip: "t", path: "p", side: "new", line: 1, text: "x", body: "typed before", edit: null } } });
+    await until(`document.querySelector(".cmt.sent p")?.textContent === "Seen by a viewer."`, "the submitted comment"); await noAdd();
+    assert.equal(await text("#count"), "You can view this review, but not save comments on it.");
+    assert.deepEqual(await ev(`[document.getElementById("submit").disabled, document.querySelector(".composer .save").disabled]`), [true, true]);
+    await ev(`document.querySelector(".composer").requestSubmit()`); await sleep(100); assert.deepEqual(await ev(`__db.log`), [], "nothing is written");
+    await fresh({ canWrite: null }); await until(`document.documentElement.dataset.db === "ok"`, "comments on"); await draft("a", 0, "Saved.");
 
     // ---- no db capability: a visible note, no dead + buttons
     await fresh({ noDb: true });
     await until(`document.documentElement.dataset.db === "none"`, "the no-db state");
     assert.match(await ev(`document.getElementById("count").textContent`), /need the database capability/);
     assert.equal(await ev(`document.getElementById("count").checkVisibility()`), true, "the note is visible");
-    assert.equal(await ev(`[...document.querySelectorAll("#review .row button.add")].some(x => x.checkVisibility())`), false, "no + button is shown that would do nothing");
+    await noAdd();
     assert.equal(await ev(`document.getElementById("submit").disabled`), true);
     assert.deepEqual(await ev(`__db.log`), []);
     assert.deepEqual(dialogs, ["beforeunload"], "navigating away from the page with a draft, after a real key press, asked first, once (and the pages with no drafts did not)");

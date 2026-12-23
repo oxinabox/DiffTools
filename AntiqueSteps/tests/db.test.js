@@ -13,15 +13,11 @@ test("openDb: null without the db capability (not declared, or signed out); a hu
   assert.equal(await openDb(makeStub({ hang: true }).claude, 20), null);
 });
 
-test("openDb: the user's id is the author, and drafts live under data/users/<id>; with no user capability the author is null", async () => {
+test("openDb: the user's id is the author, and drafts live under data/users/<id>", async () => {
   const { h, s } = await opened({ uid: "u_42" });
   assert.equal(h.author, "u_42");
   await h.putDraft("d1", draft(1));
   assert.deepEqual(Object.keys(s.docs("")), ["data/users/u_42/lists/drafts/d1"]);
-  const anon = await opened({ uid: null });
-  assert.equal(anon.h.author, null);
-  await anon.h.putDraft("d1", draft(1));
-  assert.deepEqual(Object.keys(anon.s.docs("")), ["drafts/d1"]);   // shared path, since there is no id to make a private one from
 });
 
 test("openDb: a user id that cannot be part of a path is an error at once, which the page shows, not a list that never loads", async () => {
@@ -87,16 +83,22 @@ test("watchShared: only batches with a submitted marker; rows with no marker are
   assert.deepEqual(new Set(got.map(c => c.author)), new Set(["u1", "u2"]));
 });
 
-test("openDb: a user capability that errors or hangs does not fall back to the shared drafts path; only a missing one does", async () => {
+test("openDb: a user capability that errors or hangs is an error, which the page shows", async () => {
   await assert.rejects(openDb(makeStub({ userError: "throw" }).claude), /user capability failed/);
   await assert.rejects(openDb(makeStub({ userError: "hang" }).claude, 30), /user capability did not answer/);
-  assert.equal((await openDb(makeStub({ uid: null }).claude)).author, null);
-});
-
-test("openDb: a user capability that is there but gives no usable id (null, empty, undefined, a rejection, no answer) fails closed too", async () => {
-  for (const userId of ["null", "empty", "undef"]) await assert.rejects(openDb(makeStub({ userId }).claude), /no user id/, userId);
   await assert.rejects(openDb(makeStub({ userId: "reject" }).claude), /no id/);
   await assert.rejects(openDb(makeStub({ userId: "hang" }).claude, 30), /user id did not answer/);
+});
+
+test("openDb: no user capability, or no usable id (null, empty, undefined): a handle that can do nothing, so nothing is ever written to a shared path", async () => {
+  for (const opts of [{ uid: null }, { userId: "null" }, { userId: "empty" }, { userId: "undef" }]) assert.deepEqual(await openDb(makeStub(opts).claude), { author: null }, JSON.stringify(opts));
+});
+
+test("openDb: canWrite is false only when user.can says so; true, null (it cannot say), an error and a user capability without can() leave it on", async () => {
+  for (const [canWrite, want] of [[false, false], [true, true], [null, true]]) assert.equal((await opened({ canWrite })).h.canWrite, want, String(canWrite));
+  const s = makeStub(), use = user => openDb({ use: async n => n === "user" ? user : s.claude.use(n) });
+  assert.equal((await use({ id: async () => "u1" })).canWrite, true);
+  assert.equal((await use({ id: async () => "u1", can: async () => { throw new Error("no"); } })).canWrite, true);
 });
 
 test("rows of the wrong shape are not shown, and the page is told how many (nothing in a row reaches the page as markup)", async () => {

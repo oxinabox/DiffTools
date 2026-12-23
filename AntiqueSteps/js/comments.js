@@ -1,6 +1,6 @@
 // Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
-// snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability.
+// snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
 let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
@@ -37,7 +37,7 @@ const reveal_=row=>{
 const paintComments=()=>{
  const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
  document.documentElement.dataset.db=S.db;
- document.getElementById('count').textContent=S.db==='none'?'Comments need the database capability, and this page cannot reach it, so it cannot save comments.':
+ document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
   (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
  document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
@@ -63,7 +63,7 @@ const paintComments=()=>{
  if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
   form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;redraw.observe(form.querySelector('textarea'));
   if(focusNext){form.querySelector('textarea').focus();focusNext=false}}
- if(form){form.querySelector('.save').disabled=!c.body.trim()||!DB||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
+ if(form){form.querySelector('.save').disabled=!c.body.trim()||S.db!=='ok'||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
  out.hidden=!out.children.length;
  need.delete(null);if(need.size)set({open:[...new Set([...S.open,...need])]})};
 // Where the comment really is in the diff now (a composer restored after a republish may carry an old tip and line): its row's line and text, the diff's tip.
@@ -74,7 +74,7 @@ const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)
  (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&r.el.querySelector('button.add'))?.focus({preventScroll:true})};
 // ...but only if the reader has not moved on while it was saving: focus on nothing, or still in the composer or a card.
 const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest('.composer,.cmt')};
-const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||!DB||S.saving||S.busy&&c.edit)return;set({saving:true});
+const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;set({saving:true});
  if(newId&&(sentIds.has(newId)||S.subs.some(x=>x.id===newId)))newId=null;   // a draft that was submitted is never written to again
  try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
   if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
@@ -93,12 +93,14 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
  for(const d of ds)try{await DB.dropDraft(d.id)}catch(e){if(!e?.code)break}
  set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
-const startComments=async()=>{
- try{DB=await openDb(window.claude)}catch(e){return set({db:'none',err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
- if(!DB)return set({db:'none'});
+const startComments=async()=>{let h;const need='to know who you are, and this page cannot tell';
+ try{h=await openDb(window.claude)}catch(e){return set({db:'none',need,err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
+ if(!h)return set({db:'none'});
+ if(!h.author)return set({db:'none',need});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
- set({db:'ok'});DB.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
- retryOlder=DB.watchShared((l,n,f)=>{skipS=n;
+ DB=h;set({db:h.canWrite?'ok':'view'});
+ if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
+ retryOlder=h.watchShared((l,n,f)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
   if(!S.busy&&attempt&&l.some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
   set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
