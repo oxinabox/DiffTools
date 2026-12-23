@@ -212,6 +212,8 @@ node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css 
 node tests/comments.js "$tmp/index.html"
 # Verdicts: the panel, the keys, what Submit writes, stale verdicts remembered and shown, the tone from the verdict only (tests/verdict.js, against the same stub).
 node tests/verdict.js "$tmp/index.html"
+# Read marks: private, at once, stale ones remembered, never "not viewed" when they could not be read, counts on the books (tests/marks.js, against the same stub).
+node tests/marks.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)

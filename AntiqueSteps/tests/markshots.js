@@ -13,7 +13,7 @@ if (!out) { console.error("usage: markshots.js PAGE.html OUTDIR [all]"); process
     const themes = await b.ev(`JSON.parse(document.getElementById("data").textContent).themes.map(t => t.id)`);
     if (all) for (const t of themes) for (const s of ["light", "dark"]) { await look(t, s); await pic(`marks-${t}-${s}`, 1366, ".shelf", "section.node>header"); }
     else {
-      await look("library", "light"); await pic("marks-library", 1366, ".shelf", "section.node>header"); await pic("marks-files", 1366, "#A1-all", "#A1-all .file:nth-of-type(2)");
+      await look("library", "light"); await pic("marks-library", 1366, ".shelf", "section.node>header"); await pic("marks-files", 1366, "#A1-all .file", "#A1-all .file ~ .file");
       await look("nocturne", "dark"); await pic("marks-nocturne-dark", 1366, ".shelf", "section.node>header");
       await b.open(page, 360); await addVerdicts(b); await addMarks(b); await look("library", "light"); await pic("marks-360", 360, "section.node>header", "section.node>header");
     }
