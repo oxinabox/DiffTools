@@ -117,7 +117,7 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
  retryOlder=h.watchShared((l,n,f,v,w,r)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
-  if(!S.busy&&attempt&&l.some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
+  if(!S.busy&&attempt&&[...l,...v].some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
   set({subs:l,vsubs:v,skipped:skipD+skipS,older:f,loading:w,vread:r})},fail).retry;rewrite()};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{

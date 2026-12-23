@@ -10,7 +10,7 @@
 // shows the same after a reload (no verdict is lost).
 // Three stub modes (dbstub.js): fixed write latency, seeded random latency, and "ack before snapshot" (a write is answered, its snapshot comes later and may
 // be older than what the page already knows). Several browsers share the jobs.
-// Two devices whose clocks differ take three steps (set, draft, submit, and a Submit whose answer is lost and that is pressed again); no doc of a batch is ever written again with other data.
+// Two devices whose clocks differ take three steps (set, draft, submit, and a Submit whose marker is refused, slow, or loses its answer, and that is pressed again); no doc of a batch is ever written again with other data.
 // And a sent draft left behind by a lost delete, its batch behind more than BATCHES newer ones: it is never offered for Submit again.
 // node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
 const assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
@@ -100,12 +100,14 @@ let TIP;   // A1's tip (the node's, from the page)
 const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !(m.noOther && isExt(pair[1])) && !(m.writesFirst && ![...WRITES, ...VWRITES].includes(pair[0]))).flatMap(pair => (isExt(pair[1]) ? [LATE] : m.moments).flatMap(T => [{ mode, pair, T }, ...(isExt(pair[1]) ? [{ mode, pair, T, single: true }] : []), ...(pair.every(n => VN.includes(n)) ? [{ mode, pair, T, fresh: true }] : []), ...(pair.every(n => SETS.includes(n)) ? [{ mode, pair, T, fresh: true, bare: true }] : [])])));
   // every run of three steps across two devices, each 60s ahead or behind (a Submit with no draft is no step, so those runs are left out)
   const STEPS = ["I set", "I submit", "other tab drafts", "other tab submits"];
-  // Submit's answer is lost (the marker lands, its write reports an error) and Submit is pressed again before this page's own marker shows; in the second, another device's newer verdict shows first.
-  const LOST = ["I submit, answer lost", "I submit, answer lost, another device submits meanwhile"];
+  // The marker's write goes wrong, and Submit is pressed again: it is refused; it is slow; it lands and its answer is an error; it lands only after the error, when the list read back did not have it. Where the page
+  // has to send again, also with another device's newer verdict coming in between. A comment goes with each, so both kinds of draft are in the batch. (The clocks matter only with another device.)
+  const TROUBLE = { refused: `__db.failWrite(1, "invalid_argument", MARKER)`, slow: ``, "answer lost": `__db.failAfter(1, "timeout", MARKER)`, "lands after its error": `__db.failAfter(1, "timeout", MARKER, 900)` };
+  const FAILS = ["refused", "lands after its error"], MEANWHILE = ", another device submits meanwhile", LOST = [...Object.keys(TROUBLE), ...FAILS.map(t => t + MEANWHILE)].map(t => "I submit, marker " + t);
   const possible = steps => { let draft = false; return steps.every(s => { const had = draft; draft = s === "I set" || s === "other tab drafts"; return !s.startsWith("I submit") || had; }); };
   const triples = names => names.flatMap(x => names.flatMap(y => names.map(z => [x, y, z]))).filter(possible);
   const runs = [...triples(STEPS), ...triples([...STEPS, ...LOST]).filter(t => t.filter(s => LOST.includes(s)).length === 1)];
-  jobs.push(...[-60000, 60000].flatMap(mine => [-60000, 60000].flatMap(other => runs.map(steps => ({ skew: [mine, other], steps })))));
+  jobs.push(...[-60000, 60000].flatMap(mine => [-60000, 60000].flatMap(other => runs.filter(steps => mine < other || !steps.some(s => LOST.includes(s) && !s.endsWith(MEANWHILE))).map(steps => ({ skew: [mine, other], steps })))));
   // A verdict draft left behind (its delete was lost), its batch among the newest BATCHES the page listens to or older than them, that batch read late or not at all until Retry; `sent: false` is a newer draft that was never sent.
   jobs.push(...[true, false].flatMap(older => ["slow", "hung"].flatMap(read => [true, false].map(sent => ({ left: { older, read, sent } })))));
   const label = j => j.left ? `leftover draft; batch ${j.left.older ? "older than the newest" : "among the newest"}, read ${j.left.read}, ${j.left.sent ? "sent" : "never sent"}` : j.skew ? `${j.steps.join(", then ")}; clocks` : `${j.pair.join(", then ")}; ${j.mode}`;
@@ -130,19 +132,27 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           else if (step === "I submit") { await fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"); await ev(`document.getElementById("submit").click()`); [sub, draft] = [draft, null]; }
           else if (step === "other tab drafts") { await ev(`(() => { const p = "data/users/u1/lists/drafts/v-A1", d = __db.docs("data/")[p]; __db.put(p, { kind: "verdict", node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u1", at: Math.max(${at}, (d?.at ?? 0) + 1) }); })()`); draft = to; }
           else if (LOST.includes(step)) {
-            const on = () => fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"), press = `document.getElementById("submit").click()`;
-            await on(); await ev(`__db.slow("^review/[^/]+$", 700); __db.failAfter(2); ${press}`);
-            if (step !== LOST[0]) { await sleep(20); await ev(submits(`${at} + 60000`, `other${i}`, to)); }
-            await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the lost answer"); await on(); await ev(press); [sub, draft] = [draft, null];
+            const on = () => fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"), press = `document.getElementById("submit").click()`, meanwhile = step.endsWith(MEANWHILE), trouble = step.replace(MEANWHILE, "").replace("I submit, marker ", "");
+            await fx.comment(b, "a", i, "C" + i); await on(); const markers = `Object.entries(__db.docs("review/")).filter(([p, d]) => d.status && d.author === "u1").length`, had = await ev(markers);
+            await ev(`__db.slow("^review/[^/]+$", 700); ${TROUBLE[trouble].replace("MARKER", q("^review/[^/]+$"))}; ${press}`);
+            if (meanwhile) { await sleep(20); await ev(submits(`${at} + 60000`, `other${i}`, to)); }
+            await sleep(300); await ev(press);   // while the marker is out: nothing is submitted, and a second press does nothing
+            assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`), await ev(`document.querySelectorAll(".cmt.draft").length`)], [draft, "2 drafts, submitting...", 1], `'${step}': both are still drafts while the marker is out`);
+            if (FAILS.includes(trouble)) { await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the failure"); await on(); }
+            await sleep(FAILS.includes(trouble) ? 0 : 600); await ev(press); [sub, draft] = [draft, null];
+            await quiet(); await sleep(700);
+            assert.equal(await ev(`document.getElementById("err").textContent`), "", `'${step}': no error is left`);
+            assert.deepEqual([await ev(`document.querySelectorAll(".cmt.draft").length`), await ev(`new Set([...document.querySelectorAll(".cmt.sent")].filter(c => c.querySelector("p").textContent === "C${i}").map(c => c.dataset.id)).size`)], [0, 1], `'${step}': the comment is submitted, as one comment`);
+            assert.equal(await ev(markers) - had, meanwhile && trouble !== "refused" ? 2 : 1, `'${step}': no second batch, unless a newer verdict came and the first landed after all`);
           } else { await ev(`__db.remove("data/users/u1/lists/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }
           await quiet(); await sleep(700);
-          assert.deepEqual(await ev(`(() => { const was = {}; return __db.log.filter(x => x.path.startsWith("review/")).filter(x => (was[x.path] ??= JSON.stringify(x.data)) !== JSON.stringify(x.data)).map(x => x.path); })()`), [], `after step ${i + 1}, '${step}': no doc of a batch is written again with other data`);
+          assert.deepEqual(await ev(`(() => { const was = {}, flat = d => JSON.stringify(Object.entries(d).sort()); return __db.log.filter(x => x.path.startsWith("review/")).filter(x => (was[x.path] ??= flat(x.data)) !== flat(x.data)).map(x => x.path); })()`), [], `after step ${i + 1}, '${step}': no doc of a batch is written again with other data`);
           assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`)], [draft ?? sub, draft ? "1 draft, not submitted" : "No drafts, nothing to submit"], `after step ${i + 1}, '${step}': the last verdict set or submitted is the one shown`);
         }
       } finally { await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
     };
     // another device submits a verdict of A1, newer than every one in the db
-    const submits = (at, batch, [verdict, blocking]) => `(() => { const sent = Object.entries(__db.docs("review/")).reduce((t, [, d]) => d.node ? Math.max(t, d.sent + 1) : t, ${at}), batch = ${q(batch)};
+    const submits = (at, batch, [verdict, blocking]) => `(() => { const sent = Object.entries(__db.docs("review/")).reduce((t, [, d]) => d.verdict ? Math.max(t, d.sent + 1) : t, ${at}), batch = ${q(batch)};
       __db.put("review/" + batch + "/verdicts/A1", { node: "A1", verdict: ${q(verdict)}, blocking: ${blocking}, tips: { A1: ${q(TIP)} }, author: "u2", at: sent, batch, sent }); __db.put("review/" + batch, { status: "submitted", count: 0, verdicts: 1, at: sent, author: "u2" }); })()`;
     // Submit is never offered for a leftover draft that was sent; once everything is read, the page counts only a draft that was not.
     const leftRun = async ({ left: { older, read, sent } }) => {
