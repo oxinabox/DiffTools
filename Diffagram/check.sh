@@ -215,7 +215,7 @@ PY
           echo '<script>document.body.dataset.wide = JSON.stringify([...document.querySelectorAll("text[data-width]")]
             .filter(t => t.getComputedTextLength() > +t.dataset.width).map(t => [t.textContent, t.getComputedTextLength(), +t.dataset.width]))</script>'
         } >"$tmp/$name.html"
-        "${CHROMIUM:-chromium}" --headless --disable-gpu --dump-dom "file://$tmp/$name.html" 2>/dev/null >"$tmp/$name.dom"
+        ../shared/chromium.sh --dump-dom "file://$tmp/$name.html" 2>/dev/null >"$tmp/$name.dom"
         grep -q 'data-wide="\[\]"' "$tmp/$name.dom" || fail "in $name, text wider in Chromium than estimated: $(grep -o 'data-wide="[^"]*"' "$tmp/$name.dom")"
     done
 else

@@ -22,7 +22,7 @@ tmp=$(mktemp -d)
 mkdir "$tmp/browsers"; export TMPDIR="$tmp/browsers"
 trap 'rm -rf "$tmp"' EXIT
 dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has run
-    "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
+    ../shared/chromium.sh --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
 }
 example/make_repo.sh "$tmp/repo" >/dev/null
 cp example/stack.json example/tiny-stack.json example/moves-stack.json example/notes.json "$tmp"

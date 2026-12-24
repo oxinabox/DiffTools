@@ -38,7 +38,7 @@ one=$(mktemp --suffix=.html)
 python3 build.py example/review.json "$one"
 if command -v "${CHROMIUM:-chromium}" >/dev/null; then
     dom=$(mktemp)
-    "${CHROMIUM:-chromium}" --headless --disable-gpu --dump-dom "file://$one" 2>/dev/null >"$dom"
+    ../shared/chromium.sh --dump-dom "file://$one" 2>/dev/null >"$dom"
     grep -q 'id="kids"' "$dom" && fail "one proposal still draws a tab row"
     section=$(grep -o '<section id="review"[^>]*>' "$dom") || fail "the one proposal has no section"
     case "$section" in *hidden*) fail "the only proposal is hidden: $section";; esac
