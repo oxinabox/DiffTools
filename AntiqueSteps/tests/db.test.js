@@ -220,35 +220,46 @@ test("a marker-list error, then a Retry that worked, is not followed by a late '
 // ---- the documented database: this page's own writes show at once, before they are answered
 const seen_ = h => { const out = { list: [], ids: () => out.list.map(c => c.id).sort() }; out.w = h.watchShared((l, n, f) => { out.list = l; out.failed = f; out.log.push(l.length); }); out.log = []; return out; };
 const wait = ms => new Promise(r => setTimeout(r, ms)), MARKER = "^review/[^/]+$";
-const modes = [["", {}], [", snapshots without hasPendingWrites", { noPending: true }], [", answers before snapshots", { snapshotLag: 60 }],
-  [", a refused write leaves the snapshots 1 ms after the refusal", { refusalLag: 1 }], [", or 60 ms after it", { refusalLag: 60 }]];
+const modes = [["", {}], [", snapshots without hasPendingWrites", { noPending: true }], [", answers before snapshots", { snapshotLag: 60 }]];
 
-for (const [name, opts] of modes) {
-  test("a Submit is not shown as submitted while its marker write is out, and is as soon as it is answered" + name, async () => {
-    const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 120);
-    const done = h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(60);
-    assert.deepEqual(got.ids(), [], "the marker is in our own snapshot, and not confirmed");
-    assert.equal(await done, true, "answered"); await wait(20); assert.deepEqual(got.ids(), ["d1-101"]);
-  });
-  test("a refused marker is an error, and its batch is never shown as submitted" + name, async () => {
-    const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 40); s.failWrite(1, "invalid_argument", MARKER);
-    await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /refused/); await wait(150);
-    assert.ok(got.log.every(n => n === 0), "not for a moment"); assert.equal(got.failed, 0);
-    await h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(20); assert.deepEqual(got.ids(), ["d1-101"], "and Submit again sends it");
-  });
-  test("a marker that landed although its answer was an error counts as submitted" + name, async () => {
+for (const [name, opts] of modes) test("a Submit is not shown as submitted while its marker write is out, and is as soon as it is answered" + name, async () => {
+  const { h, s } = await opened(opts), got = seen_(h); await tick(); s.slow(MARKER, 120);
+  const done = h.submit(planSubmit([draft(1)], "u1", "b1", 1)); await wait(60);
+  assert.deepEqual(got.ids(), [], "the marker is in our own snapshot, and not confirmed");
+  assert.equal(await done, true, "answered"); await wait(20); assert.deepEqual(got.ids(), ["d1-101"]);
+});
+
+// the refused write leaves our snapshots with the refusal, or some ms after it; the snapshots say hasPendingWrites, or never do
+for (const refusalLag of [0, 1, 50, 500]) for (const noPending of [false, true]) test(`a refused marker is an error, and its batch is never shown as submitted: out of the snapshots ${refusalLag} ms after the refusal${noPending ? ", no hasPendingWrites" : ""}`, async () => {
+  const { h, s } = await opened({ refusalLag, noPending }), got = seen_(h); await tick(); s.slow(MARKER, 40); s.failWrite(1, "invalid_argument", MARKER);
+  await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /refused/); await wait(150);
+  assert.ok(got.log.every(n => n === 0), "not for a moment"); assert.equal(got.failed, 0);
+  assert.equal(await h.submit(planSubmit([draft(1)], "u1", "b1", 1)), true); await wait(20); assert.deepEqual(got.ids(), ["d1-101"], "and Submit again sends it");
+});
+
+test("a marker that landed although its answer was an error counts as submitted, but not as answered, once a list says it is there and nothing is pending", async () => {
+  for (const opts of [{}, { snapshotLag: 60 }]) {
     const { h, s } = await opened(opts), got = seen_(h); await tick(); s.failAfter(1, "timeout", MARKER);
-    assert.equal(await h.submit(planSubmit([draft(1)], "u1", "b1", 1)), false, "but only read back, not answered"); await wait(100); assert.deepEqual(got.ids(), ["d1-101"]);
-  });
-}
+    assert.equal(await h.submit(planSubmit([draft(1)], "u1", "b1", 1)), false); await wait(100); assert.deepEqual(got.ids(), ["d1-101"]);
+  }
+});
 
-test("a marker whose answer never comes is confirmed by a snapshot that had it as a pending write and then does not; one that never says so proves nothing", async () => {
-  const a = await opened({}, 60); seen_(a.h); await tick(); a.s.slow(MARKER, 20); a.s.failAfter(1, "never", MARKER);
-  assert.equal(await a.h.submit(planSubmit([draft(1)], "u1", "b1", 1)), false, "submitted, but its write was not answered");
-  for (const noPending of [true, "false"]) {
-    const b = await opened({ noPending }), got = seen_(b.h); await tick(); b.s.slow(MARKER, 20); b.s.failAfter(1, "never", MARKER); let over = false;
-    b.h.submit(planSubmit([draft(1)], "u1", "b1", 1)).then(() => { over = true; }); await wait(100);
-    assert.deepEqual([over, got.ids()], [false, []], "still waiting, not taken for submitted");
+test("a list without hasPendingWrites is no proof that a marker landed: the error stays, and Submit again is the same batch, answered", async () => {
+  const { h, s } = await opened({ noPending: true }, 80), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); s.failAfter(1, "timeout", MARKER);
+  await assert.rejects(h.submit(plan), /answer was lost/); assert.deepEqual(got.ids(), []);
+  assert.equal(await h.submit(plan), true); await wait(20); assert.deepEqual(got.ids(), ["d1-101"]); assert.equal(Object.keys(s.docs("review")).length, 2, "one batch");
+});
+
+test("a service whose snapshots always say that nothing is pending can make a refused marker look landed for a moment: it is never called answered, so its drafts are kept", async () => {
+  const { h, s } = await opened({ noPending: "false", refusalLag: 50 }); seen_(h); await tick(); s.failWrite(1, "invalid_argument", MARKER);
+  assert.equal(await h.submit(planSubmit([draft(1)], "u1", "b1", 1)), false);
+});
+
+test("a marker whose answer never comes is waited for, and not shown as submitted, whatever the snapshots say", async () => {
+  for (const noPending of [false, true, "false"]) {
+    const { h, s } = await opened({ noPending }, 30), got = seen_(h); await tick(); s.slow(MARKER, 20); s.failAfter(1, "never", MARKER); let over = false;
+    h.submit(planSubmit([draft(1)], "u1", "b1", 1)).then(() => { over = true; }, () => { over = true; }); await wait(150);
+    assert.deepEqual([over, got.ids()], [false, []], String(noPending));
   }
 });
 
@@ -265,12 +276,6 @@ test("a marker that lands only after its error, and after the list was read back
     await assert.rejects(h.submit(plan), /answer was lost/); await tick(); assert.deepEqual(got.ids(), []);
     if (again) await h.submit(plan); await wait(120); assert.deepEqual(got.ids(), ["d1-101"]); assert.equal(Object.keys(s.docs("review")).length, 2);
   }
-});
-
-test("submit() says when the marker's write has had no answer for writeMs, counted from that write and not from the rows before it", async () => {
-  const { h, s } = await opened({}, 1000, 60); let late = 0; s.slow("/comments/", 40); s.slow(MARKER, 30);
-  await h.submit(planSubmit([draft(1), draft(2), draft(3)], "u1", "b1", 1), () => late++); assert.equal(late, 0, "120 ms of rows, then an answer after 30");
-  const b = await opened({}, 1000, 60); b.s.slow(MARKER, 120); await b.h.submit(planSubmit([draft(1)], "u1", "b1", 1), () => late++); assert.equal(late, 1);
 });
 
 test("a batch that is shown already stays listened to while it is submitted again", async () => {
