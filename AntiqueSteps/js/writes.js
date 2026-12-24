@@ -9,9 +9,9 @@ const ACK_MS=3000;
 // says true: there was no error). shortcut: a service that marks nothing is believed ACK_MS after the error.
 // snap's p: true (the list holds a write of this page that is still out), null (it is from the cache), false (it holds none), undefined (the service does not say).
 // hold: a write that got no answer in time (p, still out) has no outcome: it may land last, whatever is written after it. It is held until p is answered or a confirmed snapshot has the row
-// (id undefined: the row is not known, so only the answer counts); the promise returned resolves when it is in, to whether a later write of the row was acknowledged before that, and rejects when
-// it was refused. waits(): whether Submit must wait for one. again: the caller writes the later one again if this one lands after it, so once there is a later one Submit need not wait. Without
-// it, an older write that lands last stays held: what the db then has is not what was asked last.
+// (id undefined: the row is not known, so only the answer counts); the promise returned rejects when it was refused, and resolves when it is in: if that was after a later write of the
+// row was acknowledged, to whether the row is still this tab's. If so the caller (again: it does) writes the later one again. Without `again` such a write stays held: what the db has is not what
+// was asked last. waits(): whether any is held.
 const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Object.create(null),lost=Object.create(null),top=Object.create(null);let raw=[],count=0,pend,marks=false,held=[];
  const hit=(d,r)=>r===null?!d:!!d&&same(d,r),at=id=>raw.find(d=>d.id===id),put=(m,id,r)=>r===null?m.delete(id):m.set(id,r);
  // `snap`: the list is a snapshot that just arrived; only such a list can say a write is in (an older one may agree with it by chance: add then delete, or edit and back).
@@ -33,8 +33,9 @@ const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Objec
   forget:ids=>{ids.forEach(id=>delete ack[id]);show(merge(false))},
   failed(id,row,was,done){if(marks&&pend===false&&landed(id,row)){took(id,row);return true}
    const f=lost[id]={row,was,done};show(merge(false));later(()=>lost[id]===f);return false},
-  waits:()=>held.some(h=>!(h.again&&newer(h))),
-  hold:(p,id,row,again)=>new Promise((yes,no)=>{const h={id,row,again,n:++count,end(ok,x){if(!held.includes(h))return;if(ok&&newer(h)&&!again){h.last=true;return show(merge(false))}held=held.filter(o=>o!==h);ok?yes(newer(h)):no(x);show(merge(false))}};held=[...held,h];
+  waits:()=>held.length>0,
+  hold:(p,id,row,again)=>new Promise((yes,no)=>{const h={id,row,again,n:++count,end(ok,x){if(!held.includes(h))return;if(ok&&newer(h)&&!again){h.last=true;return show(merge(false))}
+    const late=newer(h)?hit(at(id),top[id])||held.some(o=>o.id===id&&hit(at(id),o.row)):undefined;held=held.filter(o=>o!==h);ok?yes(late):no(x);show(merge(false))}};held=[...held,h];
    p.then(()=>{if(held.includes(h)&&id&&!newer(h))took(id,row,h.n);h.end(true)},x=>h.end(false,x));if(marks&&pend===false)found();later(()=>held.includes(h))})}};
 // What to say of a draft's write that ended with the error x (did: what it was to do).
 const saidOf=(x,did)=>x.done?`No answer yet from the database: it may or may not ${did}. Submit waits for it; reload the page to check.`:`Could not ${did}: ${x.message}`;
@@ -52,7 +53,7 @@ const clicks=(own,redo)=>{const asked=Object.create(null),saved=Object.create(nu
    // holds. A held click that is refused after a later one says nothing.
    const end=(x,said,late)=>{if(late)return last[id].then(()=>{if(!(id in asked))redo(id,saved[id])});
     const o=open[id]??[],l=open[id]=x?o.filter(c=>c!==e):said?o.slice(o.indexOf(e)+1):[];
-    if(!x){saved[id]=e;l.forEach(c=>c.was=row);if(!said||errs[id]===said)calm(id)}
+    if(!x){if(late===undefined)saved[id]=e;l.forEach(c=>c.was=row);if(!said||errs[id]===said)calm(id)}
     else if(!said||asked[id]===e){if(own.failed(key,row,e.was,()=>calm(id)))calm(id);else tell(id,saidOf(x,what))}
     if(asked[id]===e){if(l.length)asked[id]=l.at(-1);else delete asked[id];set({})}};
    return last[id]=(last[id]??Promise.resolve()).then(async()=>{e.was=own.now(key);

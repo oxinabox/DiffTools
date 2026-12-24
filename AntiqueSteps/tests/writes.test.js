@@ -47,8 +47,10 @@ test("a write without an answer is held until it is answered, or a confirmed sna
 test("a held write a snapshot has: it shows over an older acknowledged write; with a later one acknowledged it is told so, and a draft that is not written again stays held", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] }); const never = new Promise(() => {}), LAST = row("a", 3);
   const o = start(); o.a.took("a", OLD); o.a.hold(never, "a", NEW); o.snap([NEW], false); assert.deepEqual([o.list, o.a.waits()], [[NEW], false]);
-  let told; const l = start(); l.a.hold(never, "a", NEW, true).then(x => { told = x; }); assert.equal(l.a.waits(), true); l.a.took("a", LAST); assert.equal(l.a.waits(), false, "the last one is in");
+  let told; const l = start(); l.a.hold(never, "a", NEW, true).then(x => { told = x; }); assert.equal(l.a.waits(), true); l.a.took("a", LAST); assert.equal(l.a.waits(), true, "the older one may still land last");
   l.snap([NEW], true); t.mock.timers.tick(ACK_MS); assert.deepEqual([l.list, told], [[LAST], undefined], "pending: the last one shows, however long it takes"); l.a.took("a", LAST);
   l.snap([NEW], false); await null; assert.deepEqual([l.list, told], [[LAST], true]);
+  let x; const other = row("a", 9), p = Promise.resolve(), r = start(); r.a.hold(p, "a", NEW, true).then(y => { x = y; }); r.a.took("a", LAST); r.snap([other], false); t.mock.timers.tick(ACK_MS); await p; await null; await null;
+  assert.deepEqual([r.list, x, r.a.waits()], [[other], false, false], "answered, but another tab's row is there since: not to be written over");
   const c = start(); c.a.hold(never, "a", NEW); c.a.took("a", LAST); c.snap([NEW], false); t.mock.timers.tick(ACK_MS); assert.deepEqual([c.list, c.a.waits()], [[NEW], true]);
 });

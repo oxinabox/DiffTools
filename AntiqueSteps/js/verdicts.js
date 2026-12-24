@@ -8,8 +8,7 @@ const draftOf=id=>left().find(d=>d.kind==='verdict'&&d.node===id);
 const verdictOf=id=>shownVerdict(id,S.vsubs,draftOf(id),tipsNow(id));
 const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
 // The clicks on verdicts (writes.js); asked: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}.
-// Written again (redo): the draft of a verdict that was submitted meanwhile is taken away instead.
-const vclicks=clicks(own,(node,e)=>ask(node,e.rec&&unsent([e.rec],[],S.vsubs).length?e.rec:null));
+const vclicks=clicks(own,(node,e)=>ask(node,e.rec));
 const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
 const ask=(node,rec)=>{const id='v-'+node;
  return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,id,rec&&{...rec,id},
