@@ -7,9 +7,22 @@ from pathlib import Path
 
 import build
 import modules
+from tests.page_data import texts
 
 DATA = {"title": "T"}
 HERE = Path(__file__).parent.parent
+
+
+class LineTable(unittest.TestCase):
+    def test_every_text_comes_back_unchanged(self):
+        blobs = {"a": "one\ntwo\nthree\n", "no end": "one\ntwo", "empty": "", "newline": "\n", "blank": "\n\n\none\n\n", "twice": "two\ntwo\none\n",
+                 "crlf": "one\r\ntwo\r\n", "other breaks": "a\rb\u2028c\u2029d\x0be\x0cf\x85g\n"}
+        self.assertEqual(texts(*build.line_table(blobs)), blobs)
+
+    def test_a_line_is_stored_once_and_neighbours_as_one_run(self):
+        # js/files.js reads this form: the same example is in tests/files.test.js
+        self.assertEqual(build.line_table({"a": "one\ntwo\nthree\n", "b": "one\nnew\nthree\n"}),
+                         (["one", "two", "three", "", "new"], {"a": [0, 4], "b": [0, 1, 4, 1, 2, 2]}))
 
 
 class Assemble(unittest.TestCase):

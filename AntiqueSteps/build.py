@@ -50,6 +50,21 @@ def picture(repo, node, addresses, src, folder, found):
     return name
 
 
+def line_table(blobs):
+    """The file texts as a list of their distinct lines, and {blob: [start, count, start, count...]}, runs of that list (js/files.js, linesOf).
+    A file is in the page once for each commit that changed it, and nearly all its lines are the same each time."""
+    ids, table = {}, {}
+    for blob, text in blobs.items():
+        runs = table[blob] = []
+        for line in text.split("\n"):  # not splitlines: a lone CR or a U+2028 is part of its line
+            i = ids.setdefault(line, len(ids))
+            if runs and runs[-2] + runs[-1] == i:
+                runs[-1] += 1
+            else:
+                runs += [i, 1]
+    return list(ids), table
+
+
 def build(stack_path, out_path, notes_path=None, selected=None):
     stack_path = Path(stack_path)
     stack = json.loads(stack_path.read_text())
@@ -70,9 +85,10 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
         n["desc"] = describe.markup(description, n["id"], lambda src: picture(repo, n, addresses, src, Path(out_path).parent, pictures))
     built = [n for n in stack["nodes"] if not n["pending"]]
+    lines, table = line_table(blobs)
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
             "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
-            "blobs": blobs, "syntax": {}}
+            "lines": lines, "blobs": table, "syntax": {}}
     if syntax.pygments is None:
         print("build.py: Pygments is not installed, so the page has no syntax highlighting (pip install pygments)", file=sys.stderr)
     else:

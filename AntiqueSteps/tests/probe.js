@@ -39,6 +39,11 @@ head.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 reveal.closed = shown();
 reveal.enter = press("Enter"); reveal.space = press(" ");
 reveal.below = { hidden: $("A2-all-f0-g30").hidden, note: $("A2-all-f0-g30").textContent.includes("opens the lines hidden") };
+// The hidden lines of the commits' own diffs: opened, and every one as [commit, path, line, text].
+const commitGaps = [...document.querySelectorAll("#review [data-commit] pre.gap")], gapBox = commitGaps.map(g => $(g.getAttribute("aria-controls")));
+const wasHidden = gapBox.map(b => b.hidden); commitGaps.forEach((g, i) => wasHidden[i] && g.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+reveal.commits = { gaps: gapBox.length, hidden: wasHidden.filter(Boolean).length, stillHidden: gapBox.filter(b => b.hidden).length,
+  rows: gapBox.flatMap(b => [...b.querySelectorAll(".row")].map(r => [r.closest("[data-commit]").dataset.commit, r.dataset.path, +r.dataset.line, r.querySelector("pre").textContent])) };
 // words.py: each changed row's code text, and its changed-word spans with their backgrounds.
 const wordsBox = [...document.querySelectorAll("#A2-all .file")].find(f => f.querySelector("h4").firstChild.textContent === "words.py");
 const words = [...wordsBox.querySelectorAll(".row.a, .row.d")].map(r => { const p = r.querySelector("pre");

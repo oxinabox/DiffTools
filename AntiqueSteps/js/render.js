@@ -7,7 +7,7 @@ const synLines=Object.create(null);
 const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
  return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
-// blobs: {path: blob id} of the files' new sides; their text in D.blobs fills in the lines git left out.
+// blobs: {path: blob id} of the files' new sides; their lines (D.blobs, linesOf) fill in what git left out.
 // generated: paths of generated files, shown collapsed and left out of move detection.
 // widths: {path: ch} each box's preferred width from build.py (layout.py); the box's CSS flexes around it.
 // at: {node, tip, commit}: what the diff is of (a node's whole diff, or one commit's), which its comments name (comments.js).
@@ -27,7 +27,7 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
  // A deleted generated file is its name only: build.py cut its lines.
  const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
   if(gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
-  const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let html='';
+  const p=`${id}-f${fi}`,runs=D.blobs[blobs[f.path]],lines=runs&&linesOf(D.lines,runs);let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
   const open=g=>{const rows=Array.from({length:g.b-g.a+1},(_,i)=>row(f,fi,{k:' ',t:lines[g.a+i-1],o:g.a+i+g.off,n:g.a+i},`${p}-x${g.a+i}`)).join('');
    g.id=`${p}-g${g.a}`;g.n=g.b-g.a+1;g.open=rows.includes('class="note"');
