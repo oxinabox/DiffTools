@@ -2,7 +2,7 @@
 
 A port of part of lib/linguist/generated.rb from github-linguist/linguist
 commit ebda35ed17a8c60935e25f0a9845507b1417e479, read 2026-12-21. Linguist is MIT licensed; its copyright and
-permission notice are in LICENSE-linguist. Ported: its rules on the path, and those that look for a marker in a file's
+permission notice are in LICENSE/linguist.md. Ported: its rules on the path, and those that look for a marker in a file's
 first lines. SKILL.md lists the rest.
 """
 
