@@ -26,6 +26,11 @@ test("parse: a rename with no hunk is one file with no rows", () => {
   assert.deepEqual(files.map(f => [f.path, f.tag, f.rows.length]), [["new.txt", "edit", 0]]);
 });
 
+test("parse: a binary file has no rows and says so; a line of text that reads the same is a row", () => {
+  const files = parse("diff --git a/p.png b/p.png\nindex 1..2 100644\nBinary files a/p.png and b/p.png differ\ndiff --git a/t b/t\n@@ -0,0 +1 @@\n+Binary files a and b differ\n");
+  assert.deepEqual(files.map(f => [f.path, !!f.binary, f.rows.length]), [["p.png", true, 0], ["t", false, 2]]);
+});
+
 test("parse: a '\\ No newline at end of file' marker is not a row", () => {
   const [f] = parse("diff --git a/a b/a\n@@ -1 +1 @@\n-x\n\\ No newline at end of file\n+y\n\\ No newline at end of file\n");
   assert.deepEqual(rows(f).map(r => r[1]), ["@@ -1 +1 @@", "x", "y"]);

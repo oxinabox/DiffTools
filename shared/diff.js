@@ -4,6 +4,7 @@ const parse=t=>{const files=[];let f,o=0,n=0;
   if(!f||/^index /.test(l)||!f.rows.length&&/^(--- |\+\+\+ )/.test(l))continue;// the file's own headers, not a '-- x' or '++x' line
   if(l.startsWith('new file')){f.tag='new';continue}
   if(l.startsWith('deleted file')){f.tag='deleted';continue}
+  if(l.startsWith('Binary files ')){f.binary=true;continue}
   const h=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
   if(h){o=+h[1];n=+h[2];f.rows.push({k:'h',t:l});continue}
   const k=l[0],t=l.slice(1);

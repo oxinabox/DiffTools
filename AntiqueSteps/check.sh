@@ -224,9 +224,10 @@ node tests/verdict.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
 # A node's description, with the hostile text of tests/test_describe.py in it: nothing in it runs or breaks the page (tests/describe.js).
-# Its picture, docs/p.png, is in a copy of the repo, as the example has none.
+# Its picture, docs/p.png, is in a copy of the repo, as the example has none; and once more as docs/g.png, marked generated.
 cp -r "$tmp/repo" "$tmp/pictured" && git -C "$tmp/pictured" checkout -q feeds-a1 && mkdir "$tmp/pictured/docs" && cp docs/description.png "$tmp/pictured/docs/p.png"
-git -C "$tmp/pictured" add docs && git -C "$tmp/pictured" commit -qm picture
+cp docs/description.png "$tmp/pictured/docs/g.png" && echo 'docs/g.png linguist-generated' >"$tmp/pictured/.gitattributes"
+git -C "$tmp/pictured" add docs .gitattributes && git -C "$tmp/pictured" commit -qm picture
 python3 - "$tmp/stack.json" "$tmp/described.json" <<'PY'
 import json, sys
 from tests.test_describe import HOSTILE
@@ -237,6 +238,12 @@ json.dump(stack, open(sys.argv[2], "w"))
 PY
 python3 build.py "$tmp/described.json" "$tmp/described.html" >/dev/null 2>&1
 node tests/describe.js "$tmp/described.html" A1 A2
+# The boxes of the two pictures, in the commit and in the whole diff, say that their content is not shown, and offer nothing to open.
+dump "$tmp/described.html" | python3 -c '
+import re, sys
+boxes = re.findall(r"<div class=\"file\"[^>]*>(<h4>docs/.*?</div>)", sys.stdin.read(), re.S)
+says = "</h4><p class=\"empty\">This is a binary file, so its content is not shown.</p></div>"
+assert boxes == ["<h4>docs/g.png<em>new</em><em>generated</em>" + says, "<h4>docs/p.png<em>new</em>" + says] * 2, f"AntiqueSteps check failed: a binary file says that its content is not shown: {boxes}"'
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
 left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
 [ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
