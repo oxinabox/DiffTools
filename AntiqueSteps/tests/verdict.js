@@ -384,7 +384,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
 
     // ---- a write that ended in an error, or that nobody answered, can land after the click that followed it: Submit's own delete of a verdict draft, or an older click. The last one still wins
     const D1 = "drafts/v-A1$", submitted = async how => { await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(how); await submit(); await sleep(600); };
-    for (const [how, fail] of [["an error", `__db.failAfter(1, "timeout", "${D1}", 900)`], ["no answer", `${quick}; __db.slow("${D1}", 1200)`]]) {
+    for (const [how, fail] of [["an error", `__db.failAfter(1, "timeout", "${D1}", 3000)`], ["no answer", `${quick}; __db.slow("${D1}", 1200)`]]) {
       const at = `Submit's delete, ${how}: `;
       await submitted(fail); same(at + "nothing is said, the verdict shows as submitted, and Submit does not wait", [await shownNow(), (await b.ev(panel)).state, await wait()], [[["approve"], ""], "Submitted by you.", [true, false]]);
       await b.ev(`window.slowFor = 0`); await press("changes"); await sleep(150); same(at + "Changes is saved", [await held(), await wait()], [["changes"], [false, false]]);
