@@ -10,4 +10,8 @@ BrightFlow lets agents compare competing proposals for one code change. Each pro
 
 *The move proposal's diffs, with a speech-bubble note and the lines marked as moved.*
 
+![BrightFlow arrow for code that moved between files](docs/example-moves.png)
+
+*The arrow for code that moved between files, running from the removed lines to the added ones.*
+
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.
