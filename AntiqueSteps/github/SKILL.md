@@ -25,6 +25,7 @@ python3 ../build.py BOARD/stack.json BOARD/index.html --notes BOARD/notes.json  
 - **id** `PR<number>`; **branch** `origin/<branch>`, with all of the PR's commits. A PR from a fork is fetched as `origin/pull/<number>/head`.
 - **parents** from the PR's base branch: a PR on main starts a chain, and there may be several chains.
 - **A base with no open PR.** If its commits are in main (it was merged), the PR above it starts a chain. If they are not (closed, squash-merged, or never a PR), the base gets a node of its own, whose state says why it is there, so that the PR above shows only its own changes. Tell your user: such a PR usually needs a rebase or a new base.
+- If a branch in the clone's `origin` is not at the tip that GitHub gives for its PR, the script stops and names both commits: `origin` is another repo (a fork, say), or somebody has just pushed.
 - **description**: a link to the PR, then its text. Pictures in the PR's own branch are shown; others (uploads to GitHub, badges, a fork's) are links, since a published page can load nothing from the web.
 
 It prints the nodes, and warns when **a local branch has commits that origin lacks**: the page shows what is pushed. Ask your user whether to push first; if not, say in that node's summary that newer work is not on the page.
@@ -37,7 +38,7 @@ Then write what only you can, in `stack.json`; a later run keeps these words and
 
 If the build says that the page is over 16 MiB, make a board per chain, or leave out the PRs that your user has already approved (a PR's parent has to stay). Before you publish, compare the ids and parents with the list on GitHub, and look at the page.
 
-Publish as in section 3 of `../SKILL.md`, with every file of `img/`, and write the slug and the commands you used in `BOARD/README.md`: the next agent refreshes the same page with them.
+Publish as in section 3 of `../SKILL.md`, with the pictures that the build printed, and write the slug and the commands you used in `BOARD/README.md`: the next agent refreshes the same page with them.
 
 ## 2. What the reviewer sees
 
@@ -77,7 +78,7 @@ If `gh label list` does not show the label, make it first: `gh api repos/OWNER/R
 {"name": "𓊍✅", "color": "8a5a2b", "description": "Approved in an AntiqueSteps review, follow-ups made: ready to merge"}
 ```
 
-**When the PR's code changes after the approval, take the label off again**, since the approval is then stale: `gh pr edit NUMBER --remove-label 𓊍✅`, or, if that fails as below, `gh api -X DELETE repos/OWNER/REPO/issues/NUMBER/labels/%F0%93%8A%8D%E2%9C%85`.
+**Take the label off again as soon as the approval is stale**: when the PR's code changes, and also when a PR below it does, since the approval holds the tips of both. Your user's yes to the label covers this too; tell them that you did it, and why: `gh pr edit NUMBER --remove-label 𓊍✅`, or, if that fails as below, `gh api -X DELETE repos/OWNER/REPO/issues/NUMBER/labels/%F0%93%8A%8D%E2%9C%85`.
 
 Your user merges, from the bottom of the stack up. If you may edit a PR's text and `gh pr edit` fails with an error about `projectCards`, this does the same: `gh api -X PATCH repos/OWNER/REPO/pulls/NUMBER -F body=@FILE`.
 
@@ -85,7 +86,9 @@ Your user merges, from the bottom of the stack up. If you may edit a PR's text a
 
 After pushes, merges or new PRs, run both commands of section 1 again, update the words in `stack.json` (the script prints new nodes and those no longer here), then the notes, whose line numbers may have moved.
 
-- **Republish the same artifact** (its slug is in `BOARD/README.md`): its database holds the drafts, the comments and the verdicts. While your user is in the middle of a review, ask first: the page changes under them.
+**After every `git fetch`, check each PR that has the label** (`gh pr list --label 𓊍✅`): if any tip in its verdict has moved, the approval is stale, so take the label off (section 4) and tell your user.
+
+- **Republish the same artifact** (its slug is in `BOARD/README.md`): its database holds the drafts, the comments and the verdicts. While your user is in the middle of a review, ask first: the page changes under them. Remove from the artifact the pictures that the build no longer prints: somebody may have had a reason to take one out of a PR.
 - **Make a new artifact** only if your user asks for one. The comments and verdicts stay behind on the old one, so keep that as it is, link to it in the intro, and read the submitted reviews of both.
 
 When a PR at the bottom is merged, its node goes, and **the verdicts above it turn stale**, as they were given on a stack that included it. So let your user merge what is approved before you refresh. After a squash merge, the PR above still holds the old commits: it needs a rebase onto main before its diff is right.
