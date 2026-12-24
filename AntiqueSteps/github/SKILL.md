@@ -60,7 +60,7 @@ An approval is not a request to merge, and a stale approval is not an approval.
 
 ## 4. "Ready for merge"
 
-When a PR's approval is fresh, and every follow-up from the comments on it is made, offer your user this comment on that PR:
+When a PR's approval is fresh, and every follow-up from the comments on it is made, offer your user this comment on that PR, and the label `𓊍✅` with it:
 
 > Ready for merge according to review via AntiqueSteps (approved at SHA).
 
@@ -68,7 +68,16 @@ Post it only with their say-so, once per approval, with the PR's tip in the appr
 
 ```bash
 gh pr comment NUMBER --body-file FILE
+gh api repos/OWNER/REPO/issues/NUMBER/labels --input LABELS.json     # {"labels": ["𓊍✅"]}
 ```
+
+If `gh label list` does not show the label, make it first: `gh api repos/OWNER/REPO/labels --input LABEL.json`, with
+
+```json
+{"name": "𓊍✅", "color": "8a5a2b", "description": "Approved in an AntiqueSteps review, follow-ups made: ready to merge"}
+```
+
+**When the PR's code changes after the approval, take the label off again**, since the approval is then stale: `gh pr edit NUMBER --remove-label 𓊍✅`, or, if that fails as below, `gh api -X DELETE repos/OWNER/REPO/issues/NUMBER/labels/%F0%93%8A%8D%E2%9C%85`.
 
 Your user merges, from the bottom of the stack up. If you may edit a PR's text and `gh pr edit` fails with an error about `projectCards`, this does the same: `gh api -X PATCH repos/OWNER/REPO/pulls/NUMBER -F body=@FILE`.
 
