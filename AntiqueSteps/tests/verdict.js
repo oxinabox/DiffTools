@@ -143,7 +143,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await b.ev(`document.getElementById("vclear").click()`); await upto(`document.querySelector('.vbtns button[data-v="comment"]').getAttribute("aria-pressed") === "true"`, "without a draft, the newest submitted batch shows");
     same("without my draft the newest submitted batch's verdict is current", (await b.ev(panel)).state, "Submitted by u2.");
     await b.ev(`__db.put("data/users/u1/lists/drafts/v-A1", { kind: "verdict", node: "A1", verdict: "changes", blocking: false, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: 30 })`);
-    await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "a draft written by another tab");
+    await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "a draft written by another tab", 4000);   // the page believes its own delete for 3 s (ACK_MS)
     same("a draft another tab wrote shows on top too", (await b.ev(panel)).state, "Draft, not submitted.");
 
     // ---- tone: only the person's verdict colours a book (the example's A1 says 'verified', tone ok, in its stack.json)
@@ -306,6 +306,11 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     const state = async () => [(await b.ev(panel)).state, ...(await submitting())];
     await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(`__db.slow("^review/[^/]+$", 500); __db.failWrite(1, "invalid_argument", "^review/[^/]+$")`); await submit(); await sleep(250);
     same("while the marker is out", await state(), ["Draft, not submitted.", true, "1 draft, submitting..."]);
+    for (const [what, act] of [["changed", () => press("changes")], ["discarded", () => b.ev(`document.getElementById("vclear").click()`)]]) {
+      await b.ev(`document.getElementById("err").textContent = ""`); await act(); await sleep(50);
+      same(`a verdict cannot be ${what} while a Submit runs, and the page says why`, [(await b.ev(panel)).pressed, Object.values(await docs(DR)).map(d => d.verdict), await b.ev(`document.getElementById("err").textContent`)],
+        [["approve"], ["approve"], "A submit is running: wait for it to finish before changing a verdict."]);
+    }
     await upto(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the refusal"); same("refused", await state(), ["Draft, not submitted.", false, "1 draft, not submitted"]);
     await submit(); await sleep(900); same("pressed again", [await state(), await b.ev(`document.getElementById("err").textContent`)], [["Submitted by you.", true, "No drafts, nothing to submit"], ""]);
     // no list of markers answers after a lost answer: a failure, until Retry finds the batch, of a verdict alone too
