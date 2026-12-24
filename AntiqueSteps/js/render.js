@@ -34,7 +34,7 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths=[],at={},pi
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}${indentNote(out)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}${indentNote(inn)}</span>`:'')+
   `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"${r.k==='h'?'':` data-path="${esc(f.path)}" data-side="${r.k==='-'?'old':'new'}" data-line="${r.k==='-'?r.o:r.n}"`}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
-  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(entry(olds,f.path)??[]),r.o):runsOf(f.path,entry(blobs,f.path),r.n),r.w)}</pre>`)+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${code(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(entry(olds,f.path)??[]),r.o):runsOf(f.path,entry(blobs,f.path),r.n),r.w)}</pre>`)+
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines. A file with rows always shows them.

@@ -224,6 +224,44 @@ got = ["\n+caf\ufffd" in l["nodes"][0]["diff"], list(l["blobs"].values())]
 assert got == [True, ["caf\ufffd\n"]], f"AntiqueSteps check failed: a Latin-1 file builds, with U+FFFD for its bad byte: {got}"
 PY
 
+# Only LF ends a line. In cr.py a lone CR is in a removed, an added, an unchanged and a hidden line, crlf.py ends its lines in CRLF, and breaks.py has the breaks
+# that only some other programs know. Every line of the page, hidden ones too, is the file's own at that number; a lone CR shows as ␍, that of a CRLF not at all.
+lines() { # before|after: the three files, committed
+    python3 - "$tmp/lines" "$1" <<'PY'
+import sys
+from pathlib import Path
+lines = [f"x{i} = {i}  # glow" for i in range(1, 31)]
+lines[2], lines[17] = "def hidden(): pass\r# after a CR", "def near(): pass\r# after a CR"
+lines[15] += "\r# head"  # git quotes this one after the @@
+lines[19] = "added = 'new'\r# new text" if sys.argv[2] == "after" else "removed = 'old'\r# old text"
+text = "\n".join(lines) + "\n"
+for name, content in {"cr.py": text, "crlf.py": text.replace("\r", "").replace("\n", "\r\n"), "breaks.py": text.replace("\r", "\u2028 \x0c \x0b \x85")}.items():
+    Path(sys.argv[1], name).write_bytes(content.encode())
+PY
+    git -C "$tmp/lines" add -A && git -C "$tmp/lines" commit -qm "$1"
+}
+git -C "$tmp" init -q -b main lines && git -C "$tmp/lines" config core.autocrlf false
+lines before && git -C "$tmp/lines" checkout -qb w && lines after
+echo '{"repo": "lines", "main": "main", "nodes": [{"id": "W", "branch": "w"}]}' >"$tmp/lines.json"
+python3 build.py "$tmp/lines.json" "$tmp/lines.html"
+dump "$tmp/lines.html" >"$tmp/lines-dom.html"
+python3 - "$tmp/lines-dom.html" "$tmp/lines" <<'PY'
+import html, re, subprocess, sys
+with open(sys.argv[1], newline="") as page:
+    whole = page.read().split('id="W-all"')[1]
+for name in ("cr.py", "crlf.py", "breaks.py"):
+    box = re.search(rf'<h4>{name}<[\s\S]*?(?=<div class="file"|$)', whole).group(0)
+    shown = {"old": {}, "new": {}}
+    for side, line, text in re.findall(r'data-side="(old|new)" data-line="(\d+)".*?<pre>(.*?)</pre>', box, re.S):
+        shown[side][int(line)] = html.unescape(re.sub(r"<.*?>", "", text))
+    old, new = (subprocess.run(["git", "-C", sys.argv[2], "show", f"{ref}:{name}"], check=True, capture_output=True).stdout.decode()
+                .replace("\r\n", "\n").replace("\r", "␍").split("\n")[:-1] for ref in ("main", "w"))
+    assert shown == {"old": {20: old[19]}, "new": dict(enumerate(new, 1))}, f"AntiqueSteps check failed: {name}: every line of the page is git's: {shown}"
+    head, = re.findall(r'<pre class="gap"[^>]*>(@@.*?) · ', box, re.S)
+    assert head == "@@ -17,7 +17,7 @@ " + new[15], f"AntiqueSteps check failed: {name}: the line that git quotes in the hunk's header is whole: {head!r}"
+    assert box.count('<span class="t-k">def</span> <span class="t-f">') == 2, f"AntiqueSteps check failed: {name}: syntax colours are on their own lines"
+PY
+
 # Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
 node tests/keys.js "$tmp/index.html"
 # The System / Light / Dark toggle beside the picker: markup, attribute, every theme painted in the forced scheme whatever the OS prefers, keys, layout, independence.

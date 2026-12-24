@@ -86,6 +86,12 @@ test("noRows: a file without rows says what happened to it", () => {
   assert.equal(says(), "No changed lines.");
 });
 
+test("parse: a CR in a line starts no file", () => {
+  const line = "glow\rdiff --git a/real.png b/real.png\rBinary files /dev/null and b/real.png differ";
+  const files = parse(["diff --git a/f b/f", "@@ -0,0 +1 @@", `+${line}`].join("\n"));
+  assert.deepEqual(files.map(f => [f.path, f.rows.at(-1).t]), [["f", line]]);
+});
+
 test("parse: a '\\ No newline at end of file' marker is not a row", () => {
   const [f] = parse("diff --git a/a b/a\n@@ -1 +1 @@\n-x\n\\ No newline at end of file\n+y\n\\ No newline at end of file\n");
   assert.deepEqual(rows(f).map(r => r[1]), ["@@ -1 +1 @@", "x", "y"]);

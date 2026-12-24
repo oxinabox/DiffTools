@@ -12,13 +12,12 @@ import pictures
 
 
 def git(repo, *args):
-    # errors="replace": a file that is not UTF-8 (Latin-1, say) must not stop the build; its bad bytes show as U+FFFD.
-    # shortcut: text mode reads a lone CR as a line break, so the rest of that line is dropped from the diff's rows (CRLF
-    # just loses its CR); read bytes and split on LF only, if lone-CR files ever matter.
-    run = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    run = subprocess.run(["git", "-C", repo, *args], capture_output=True)
     if run.returncode:
-        raise SystemExit(f"git {' '.join(args)} failed in {repo}: {run.stderr.strip()}")
-    return run.stdout
+        raise SystemExit(f"git {' '.join(args)} failed in {repo}: {run.stderr.decode('utf-8', 'replace').strip()}")
+    # "replace": a file that is not UTF-8 (Latin-1, say) must not stop the build; its bad bytes show as U+FFFD.
+    # Not text mode, which makes a lone CR a line break: only LF ends a line for git, so split on "\n", never with splitlines. A CRLF just loses its CR.
+    return run.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
 
 
 def picture(repo, spec, folder, known):
@@ -152,7 +151,7 @@ def merged_tree(repo, branches):
 def commits(repo, blobs, node_id, branch, bases):
     log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
     found = []
-    for line in log.splitlines():
+    for line in filter(None, log.split("\n")):
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
         text, files, olds, generated, widths, pics = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)

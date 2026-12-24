@@ -39,7 +39,7 @@ def highlight(path, text):
     if isinstance(lexer, pygments.lexers.TextLexer):
         return ""
     try:
-        tokens = list(lexer.get_tokens(text))
+        tokens = list(lexer.get_tokens(text.replace("\r", " ")))  # Pygments makes a lone CR a line break, which moves the colours of all lines after it
     except Exception as error:  # a lexer bug costs this file its colours, not the build
         print(f"build.py: {path} is shown plain, as its lexer failed: {error!r}", file=sys.stderr)
         return ""
