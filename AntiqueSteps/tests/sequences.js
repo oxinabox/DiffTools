@@ -103,7 +103,8 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
   // The marker's write goes wrong, and Submit is pressed again: it is refused; it is slow; it lands and its answer is an error; it lands only after the error, when the list read back did not have it. Where the page
   // has to send again, also with another device's newer verdict coming in between. A comment goes with each, so both kinds of draft are in the batch. (The clocks matter only with another device.)
   const TROUBLE = { refused: `__db.failWrite(1, "invalid_argument", MARKER)`, slow: ``, "answer lost": `__db.failAfter(1, "timeout", MARKER)`, "lands after its error": `__db.failAfter(1, "timeout", MARKER, 900)` };
-  const FAILS = ["refused", "lands after its error"], MEANWHILE = ", another device submits meanwhile", LOST = [...Object.keys(TROUBLE), ...FAILS.map(t => t + MEANWHILE)].map(t => "I submit, marker " + t);
+  const FAILS = ["refused", "lands after its error"], MEANWHILE = ", another device submits meanwhile", CHANGE = { ", then I reword the comment": i => edit("C" + i, "R" + i), ", then I delete the comment": i => del("C" + i) },   // the retry is then not the same set of rows: a new batch, or the first one's rows would be in it too
+    LOST = [...Object.keys(TROUBLE), ...FAILS.map(t => t + MEANWHILE), ...Object.keys(CHANGE).map(c => "refused" + c)].map(t => "I submit, marker " + t);
   const possible = steps => { let draft = false; return steps.every(s => { const had = draft; draft = s === "I set" || s === "other tab drafts"; return !s.startsWith("I submit") || had; }); };
   const triples = names => names.flatMap(x => names.flatMap(y => names.map(z => [x, y, z]))).filter(possible);
   const runs = [...triples(STEPS), ...triples([...STEPS, ...LOST]).filter(t => t.filter(s => LOST.includes(s)).length === 1)];
@@ -132,18 +133,20 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           else if (step === "I submit") { await fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"); await ev(`document.getElementById("submit").click()`); [sub, draft] = [draft, null]; }
           else if (step === "other tab drafts") { await ev(`(() => { const p = "data/users/u1/lists/drafts/v-A1", d = __db.docs("data/")[p]; __db.put(p, { kind: "verdict", node: "A1", verdict: ${q(to[0])}, blocking: ${to[1]}, tips: { A1: ${q(TIP)} }, author: "u1", at: Math.max(${at}, (d?.at ?? 0) + 1) }); })()`); draft = to; }
           else if (LOST.includes(step)) {
-            const on = () => fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"), press = `document.getElementById("submit").click()`, meanwhile = step.endsWith(MEANWHILE), trouble = step.replace(MEANWHILE, "").replace("I submit, marker ", "");
+            const on = () => fx.until(b, `!document.getElementById("submit").disabled`, "Submit on"), press = `document.getElementById("submit").click()`, meanwhile = step.endsWith(MEANWHILE), change = Object.keys(CHANGE).find(c => step.endsWith(c)) ?? "", trouble = step.replace(MEANWHILE, "").replace(change, "").replace("I submit, marker ", "");
             await fx.comment(b, "a", i, "C" + i); await on(); const markers = `Object.entries(__db.docs("review/")).filter(([p, d]) => d.status && d.author === "u1").length`, had = await ev(markers);
             await ev(`__db.slow("^review/[^/]+$", 700); ${TROUBLE[trouble].replace("MARKER", q("^review/[^/]+$"))}; ${press}`);
             if (meanwhile) { await sleep(20); await ev(submits(`${at} + 60000`, `other${i}`, to)); }
             await sleep(300); await ev(press);   // while the marker is out: nothing is submitted, and a second press does nothing
             assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`), await ev(`document.querySelectorAll(".cmt.draft").length`)], [draft, "2 drafts, submitting...", 1], `'${step}': both are still drafts while the marker is out`);
-            if (FAILS.includes(trouble)) { await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the failure"); await on(); }
+            if (FAILS.includes(trouble)) { await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the failure"); await on(); if (change) { assert.ok(await ev(CHANGE[change](i)), "the comment was changed"); await on(); } }
             else { const told = new Set(); await fx.until({ ev: async e => { told.add(await ev(`document.getElementById("err").textContent`)); return ev(e); } }, `document.getElementById("count").textContent.startsWith("No drafts")`, "submitted by itself"); assert.ok(![...told].some(t => t.startsWith("Submit failed")), `'${step}': it went in, so no failure is ever told`); }
             await ev(press); [sub, draft] = [draft, null];
             await quiet(); await sleep(700);
             assert.equal(await ev(`document.getElementById("err").textContent`), trouble === "answer lost" ? "Submitted, but the database's answer was lost. Reload to check." : "", `'${step}': no other error is left`);
-            assert.deepEqual([await ev(`document.querySelectorAll(".cmt.draft").length`), await ev(`new Set([...document.querySelectorAll(".cmt.sent")].filter(c => c.querySelector("p").textContent === "C${i}").map(c => c.dataset.id)).size`)], [0, 1], `'${step}': the comment is submitted, as one comment`);
+            assert.deepEqual([await ev(`document.querySelectorAll(".cmt.draft").length`), await ev(`new Set([...document.querySelectorAll(".cmt.sent")].filter(c => /^[CR]${i}$/.test(c.querySelector("p").textContent)).map(c => c.dataset.id + c.querySelector("p").textContent)).size`)], [0, change.includes("delete") ? 0 : 1], `'${step}': the comment is submitted, as one comment (none if it was deleted)`);
+            if (change.includes("reword")) assert.ok(await ev(`[...document.querySelectorAll(".cmt.sent p")].some(p => p.textContent === "R${i}")`), `'${step}': in its new wording`);
+            assert.deepEqual(await ev(`(d => Object.entries(d).filter(([p, m]) => m.status === "submitted" && m.author === "u1" && ["comments", "verdicts"].some(k => Object.keys(d).filter(x => x.startsWith(p + "/" + k + "/")).length !== m[k === "comments" ? "count" : k])).map(([p]) => p))(__db.docs("review/"))`), [], `'${step}': every submitted batch holds the rows its marker counts`);
             assert.equal(await ev(markers) - had, meanwhile && trouble !== "refused" ? 2 : 1, `'${step}': no second batch, unless a newer verdict came and the first landed after all`);
           } else { await ev(`__db.remove("data/users/u1/lists/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }
           await quiet(); await sleep(700);
