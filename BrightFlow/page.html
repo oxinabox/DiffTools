@@ -123,14 +123,16 @@ const draw=()=>{const sec=document.querySelector('section:not([hidden])');if(!se
  svg.setAttribute('height',h);svg.setAttribute('viewBox',`0 0 ${box.width} ${h}`);
  const col=getComputedStyle(document.documentElement).getPropertyValue('--arrow').trim()||'#8a4dff';
  const r=id=>document.getElementById(id).getBoundingClientRect(),fr=id=>document.getElementById(id).closest('.file').getBoundingClientRect();
+ // Side arrows, for boxes that are not next to each other: lanes 12px apart, closer and thinner from the fourth on, shared from the tenth.
+ const side=p.moves.filter(m=>fr(m.ids[2]).left<=fr(m.ids[0]).right-4),gap=24/(Math.min(Math.max(side.length,3),9)-1);
  svg.innerHTML=`<defs><marker id="hd-${sec.id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker></defs>`+
- p.moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),fa=fr(m.ids[0]),fb=fr(m.ids[2]);
+ p.moves.map(m=>{const [a1,a2,b1,b2]=m.ids.map(r),fa=fr(m.ids[0]),fb=fr(m.ids[2]);
   const t=y=>y-box.top,ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom);
-  if(fb.left>fa.right-4){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
+  if(!side.includes(m)){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
    return `<path d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z" fill="${col}" opacity=".35"/>`+
     `<path d="M${x1+6} ${(ya+yA)/2}C${c} ${(ya+yA)/2} ${c} ${(yb+yB)/2} ${x2-10} ${(yb+yB)/2}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}
-  const xa=fa.left-box.left,x=xa-36+i%3*12;// in the 44px beside the boxes
-  return `<path d="M${xa} ${(ya+yA)/2}C${x} ${(ya+yA)/2} ${x} ${(ya+yA)/2} ${x} ${((ya+yA)/2+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}).join('');};
+  const xa=fa.left-box.left,x=xa-36+side.indexOf(m)%9*gap;// in the 44px beside the boxes
+  return `<path d="M${xa} ${(ya+yA)/2}C${x} ${(ya+yA)/2} ${x} ${(ya+yA)/2} ${x} ${((ya+yA)/2+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" fill="none" stroke="${col}" stroke-width="${Math.min(6,gap*.7)}" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}).join('');};
 const ro=new ResizeObserver(draw);ro.observe(document.getElementById('panes'));
 
 const show=()=>{const id=P.some(p=>p.id===location.hash.slice(1))?location.hash.slice(1):P[0].id;
