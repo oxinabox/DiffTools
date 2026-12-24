@@ -111,11 +111,11 @@ ${(()=>{const fileHtml=(f,fi)=>{const used=new Set();return `<div class="file"><
   return (m?`<span class="tag">${m.len} lines move to ${esc(m.dest)}</span>`:'')+(m2?`<span class="tag">${m2.len} lines arrive from ${esc(files[m2.from[0]].path)}</span>`:'')+
   `<div class="row ${r.mv?'m':cls[r.k]}" id="${p.id}-f${fi}-r${ri}"${m?` data-from="${p.moves.indexOf(m)}"`:''}${m2?` data-to="${p.moves.indexOf(m2)}"`:''}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+
   (nt?`<div class="note">${blob(p.col,p.face)}<div><b>${p.name}:</b> ${esc(nt[2])}</div></div>`:'')}).join('')}</div></div>`};
-  const src=new Set(p.moves.map(m=>m.from[0])),dst=new Set(p.moves.map(m=>m.to[0])),h=[...files.keys()];
+  const src=new Set(p.moves.map(m=>m.from[0])),dst=new Set(p.moves.map(m=>m.to[0]).filter(i=>!src.has(i))),h=[...files.keys()];
   const pick=s=>h.filter(i=>s.has(i)).map(i=>fileHtml(files[i],i)).join('');
   return `<div class="small">${h.filter(i=>!src.has(i)&&!dst.has(i)).map(i=>fileHtml(files[i],i)).join('')}</div>${src.size?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}`})()}
 </section>`}).join('');
-for(const p of P)p.moves.forEach(m=>{const id=([f,r])=>`${p.id}-f${f}-r${r}`;m.ids=[id(m.from),id([m.from[0],m.from[1]+m.len-1]),id(m.to),id([m.to[0],m.to[1]+m.len-1])]});
+for(const p of P)p.moves.forEach(m=>m.ids=[m.from,m.to].flatMap(([f,...ends])=>ends.map(r=>`${p.id}-f${f}-r${r}`)));
 
 // A ribbon per moved block, from its old lines to its new ones, with an arrow along its middle.
 const draw=()=>{const sec=document.querySelector('section:not([hidden])');if(!sec)return;
@@ -129,7 +129,7 @@ const draw=()=>{const sec=document.querySelector('section:not([hidden])');if(!se
   if(fb.left>fa.right-4){const x1=fa.right-box.left,x2=fb.left-box.left,c=(x1+x2)/2;
    return `<path d="M${x1} ${ya}C${c} ${ya} ${c} ${yb} ${x2} ${yb}L${x2} ${yB}C${c} ${yB} ${c} ${yA} ${x1} ${yA}z" fill="${col}" opacity=".35"/>`+
     `<path d="M${x1+6} ${(ya+yA)/2}C${c} ${(ya+yA)/2} ${c} ${(yb+yB)/2} ${x2-10} ${(yb+yB)/2}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}
-  const x=8+i*16,xa=fa.left-box.left;
+  const xa=fa.left-box.left,x=xa-36+i%3*12;// in the 44px beside the boxes
   return `<path d="M${xa} ${(ya+yA)/2}C${x} ${(ya+yA)/2} ${x} ${(ya+yA)/2} ${x} ${((ya+yA)/2+yb)/2}S${x} ${yb+12} ${xa-6} ${yb+12}" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#hd-${sec.id})"/>`}).join('');};
 const ro=new ResizeObserver(draw);ro.observe(document.getElementById('panes'));
 

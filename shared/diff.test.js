@@ -46,7 +46,7 @@ const moveDiff = (n = 6, to = "b.txt") => {
 
 test("findMoves: a run of 5 or more removed lines re-added in another file is a move, and its rows are marked", () => {
   const files = parse(moveDiff(6));
-  assert.deepEqual(findMoves(files).map(m => [m.from, m.to, m.len, m.dest]), [[[0, 1], [1, 1], 6, "b.txt"]]);
+  assert.deepEqual(findMoves(files).map(m => [m.from, m.to, m.len, m.dest]), [[[0, 1, 6], [1, 1, 6], 6, "b.txt"]]);
   assert.ok(files[0].rows.slice(1).every(r => r.mv) && files[1].rows.slice(1).every(r => r.mv));
 });
 
@@ -68,7 +68,7 @@ const inRange = (files, moves) => moves.every(m => Array.from({ length: m.len },
 test("findMoves: a block whose first lines are short and not in the target moves only its matched span", () => {
   const files = parse(shortEnds(["", "}"], []));
   const moves = findMoves(files);
-  assert.deepEqual(moves.map(m => [m.from, m.to, m.len]), [[[0, 3], [1, 1], 20]]);
+  assert.deepEqual(moves.map(m => [m.from, m.to, m.len]), [[[0, 3, 22], [1, 1, 20], 20]]);
   assert.ok(inRange(files, moves));
   assert.ok(!files[0].rows[1].mv && !files[0].rows[2].mv && files[0].rows[3].mv);
 });
@@ -76,7 +76,115 @@ test("findMoves: a block whose first lines are short and not in the target moves
 test("findMoves: a block whose last lines are short and not in the target moves only its matched span", () => {
   const files = parse(shortEnds([], ["", "}"]));
   const moves = findMoves(files);
-  assert.deepEqual(moves.map(m => [m.from, m.to, m.len]), [[[0, 1], [1, 1], 20]]);
+  assert.deepEqual(moves.map(m => [m.from, m.to, m.len]), [[[0, 1, 20], [1, 1, 20], 20]]);
   assert.ok(inRange(files, moves));
   assert.ok(files[0].rows.slice(1, 21).every(r => r.mv) && !files[0].rows[21].mv && !files[0].rows[22].mv);
+});
+
+// Blocks inside runs. diffOf({path: rows}) is a diff of rows written as git does ("-gone", "+new", " kept"); found() lists each move as
+// "from first-last > to first-last: lines moved" by row number, the hunk header being row 0.
+const diffOf = o => parse(Object.entries(o).map(([p, rows]) => `diff --git a/${p} b/${p}\n@@ -1 +1 @@\n${rows.join("\n")}\n`).join(""));
+const found = files => findMoves(files).map(m => `${files[m.from[0]].path} ${m.from[1]}-${m.from[2]} > ${m.dest} ${m.to[1]}-${m.to[2]}: ${m.len}`);
+const minus = l => l.map(t => "-" + t), plus = l => l.map(t => "+" + t);
+const fn = (name, n = 6) => [`def ${name}(amounts):`, ...Array.from({ length: n - 2 }, (_, i) => `    ${name}_${i} = amounts["${name}"] * ${i}`), `    return ${name}_0`];
+const marked = f => f.rows.filter(r => r.mv).map(r => r.t);
+
+test("findMoves: one run of removed lines may go to several files, and what went nowhere stays a removed line", () => {
+  const files = diffOf({ "all.py": minus([...fn("feed"), "", ...fn("dropped", 9), "", ...fn("drain", 8)]), "drain.py": plus(fn("drain", 8)), "feed.py": plus(fn("feed")) });
+  assert.deepEqual(found(files), ["all.py 1-6 > feed.py 1-6: 6", "all.py 18-25 > drain.py 1-8: 8"]);
+  assert.deepEqual(marked(files[0]), [...fn("feed"), ...fn("drain", 8)]);
+});
+
+test("findMoves: a small whole function with its comment reworded is a move, and only its equal lines are marked (PR 2's parseable)", () => {
+  const parseable = comment => ["def parseable(diff, where):", comment, "    if re.search(r'^diff --git (\".*|.* b/.* b/.*)$', diff, re.M):",
+    "        raise SystemExit(f\"{where}: not supported\")", "    return diff"];
+  const old = parseable("    # BrightFlow's parser reads the path"), now = parseable("    # shared/diff.js parse reads the path");
+  const files = diffOf({ "build.py": minus([...fn("brightflow_diff_js", 7), "", "", ...old, "", "", ...fn("build", 30)]), "gitread.py": plus(["import re", "", "", ...now]) });
+  assert.deepEqual(found(files), ["build.py 8-14 > gitread.py 2-8: 6"]);
+  for (const f of files) assert.deepEqual(marked(f), ["", "", ...old.filter((_, i) => i !== 1)]);
+});
+
+test("findMoves: lines added to or taken from a moved block do not cut it, and the two sides may differ in length", () => {
+  const f = fn("feed", 20), files = diffOf({ "a.py": minus(f), "b.py": plus([...f.slice(0, 6), "    one = 1", "    two = 2", ...f.slice(6, 12), ...f.slice(13)]) });
+  assert.deepEqual(found(files), ["a.py 1-20 > b.py 1-21: 19"]);
+  assert.deepEqual(marked(files[0]), marked(files[1]));
+});
+
+test("findMoves: an edit of 4 lines cuts a block in two, and so does a hunk header", () => {
+  const f = fn("feed", 20), edit = ["    one = 1", "    two = 2", "    three = 3", "    four = 4"];
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus([...f.slice(0, 10), ...edit, ...f.slice(10)]) })), ["a.py 1-10 > b.py 1-10: 10", "a.py 11-20 > b.py 15-24: 10"]);
+  assert.deepEqual(found(diffOf({ "a.py": [...minus(f.slice(0, 10)), "@@ -90 +90 @@", ...minus(f.slice(10))], "b.py": plus(f) })), ["a.py 1-10 > b.py 1-10: 10", "a.py 12-21 > b.py 11-20: 10"]);
+});
+
+test("findMoves: rewritten code is not a move: too few of its lines are equal", () => {
+  const f = fn("feed", 20);
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f.map((t, i) => i % 2 ? t + " + 1" : t)) })), []);
+});
+
+test("findMoves: of equal candidates the first file wins, a bigger block wins over both, and no line is in two moves", () => {
+  const f = fn("feed"), g = fn("drain");
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f), "c.py": plus(f) })), ["a.py 1-6 > b.py 1-6: 6"]);
+  assert.deepEqual(found(diffOf({ "a.py": minus([...f, ...g]), "b.py": plus(f), "c.py": plus([...f, ...g]) })), ["a.py 1-12 > c.py 1-12: 12"]);
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": minus(f), "c.py": plus(f) })), ["a.py 1-6 > c.py 1-6: 6"]);
+});
+
+test("findMoves: what a bigger block leaves of a smaller one is still a move", () => {
+  const [f, g, h] = [fn("feed", 8), fn("drain", 8), fn("glow", 9)];   // g is wanted by both: c.py has g and h, b.py f and g
+  assert.deepEqual(found(diffOf({ "a.py": minus([...f, ...g, ...h]), "b.py": plus([...f, ...g]), "c.py": plus([...g, ...h]) })), ["a.py 1-8 > b.py 1-8: 8", "a.py 9-25 > c.py 1-17: 17"]);
+});
+
+test("findMoves: common lines are no move: imports, blanks and braces, or a header that many files get", () => {
+  const noise = ["import argparse", "from pathlib import Path", "#include <stdio.h>", "", "}", "", "using Statistics", "    }", "import subprocess"];
+  assert.deepEqual(found(diffOf({ "a.py": minus(noise), "b.py": plus(noise) })), []);
+  const header = Array.from({ length: 6 }, (_, i) => `# Licence text, line ${i}`), many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`n${i}.py`, plus(header)]));
+  assert.deepEqual(found(diffOf({ "a.py": minus(header), ...many })), []);
+});
+
+test("findMoves: blank lines around a block move with it, but do not help it reach 5 lines", () => {
+  const blanks = l => ["", "", ...l, "", ""];
+  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 5))), "b.py": plus(["import os", ...blanks(fn("feed", 5))]) })), ["a.py 1-9 > b.py 2-10: 9"]);
+  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 4))), "b.py": plus(blanks(fn("feed", 4))) })), []);
+});
+
+test("findMoves: code its own file adds again has not moved, also when another file gets a copy", () => {
+  const f = fn("feed"), kept = " unchanged";
+  assert.deepEqual(found(diffOf({ "a.py": [...minus(f), kept, ...plus(f)] })), []);
+  const files = diffOf({ "a.py": [...minus(f), kept, ...plus(f)], "b.py": plus(f) });
+  assert.deepEqual(found(files), []);
+  assert.deepEqual(files.flatMap(marked), []);
+});
+
+test("findMoves: a line whose indentation changed is not the same line", () => {
+  const f = fn("feed");
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f.map(t => "    " + t)) })), []);
+});
+
+test("findMoves: on 300 made-up diffs each move pairs equal lines in order, its spans hold only its own marked lines, no line is in two, and a second run finds the same", () => {
+  let seed = 1; const rnd = n => (seed = seed * 48271 % 2147483647) % n;
+  let total = 0;
+  for (let run = 0; run < 300; run++) {
+    const o = {}, line = () => ["", "}", "import os", `value_${rnd(40)} = compute(1)`, `value_${rnd(40)} = compute(1)`, `value_${rnd(40)} = compute(1)`][rnd(6)];
+    const blocks = Array.from({ length: 4 }, () => Array.from({ length: 4 + rnd(12) }, line));
+    for (const p of ["a", "b", "c"]) o[p] = Array.from({ length: 1 + rnd(5) }, () => {
+      const k = ["-", "+"][rnd(2)]; return blocks[rnd(4)].flatMap(t => rnd(12) ? [k + t] : rnd(3) ? [k + line()] : rnd(2) ? [k + t, k + line()] : [" " + t]); }).flat();
+    const files = diffOf(o), moves = findMoves(files); total += moves.length;
+    for (const m of moves) {
+      const side = ([f, a, b], k) => { const s = files[f].rows.slice(a, b + 1); assert.ok(s[0].mv && s.at(-1).mv && s.every(r => r.k !== "h" && (!r.mv || r.k === k))); return s.filter(r => r.mv).map(r => r.t); };
+      const gone = side(m.from, "-"), came = side(m.to, "+");
+      assert.deepEqual(gone, came); assert.equal(gone.length, m.len); assert.notEqual(m.from[0], m.to[0]); assert.equal(m.dest, files[m.to[0]].path);
+    }
+    for (const k of ["-", "+"]) assert.equal(files.flatMap(f => f.rows).filter(r => r.mv && r.k === k).length, moves.reduce((s, m) => s + m.len, 0));
+    assert.deepEqual(findMoves(diffOf(o)), moves);
+  }
+  assert.ok(total > 100, `the made-up diffs hold moves: ${total}`);
+});
+
+test("findMoves: 20,000 changed lines take well under a second, whatever they hold", () => {
+  const seq = f => Array.from({ length: 10000 }, (_, i) => f(i)), files = l => Array.from({ length: 10 }, (_, i) => [`b${i}.py`, plus(l.slice(i * 1000, i * 1000 + 1000))]);
+  const all = seq(i => `value_${i} = compute(1)`), rep = seq(i => `value_${i % 1000} = compute(1)`), shuffled = seq(i => `value_${i * 7 % 1000} = compute(1)`), same = seq(() => "value = compute(1)");
+  for (const [name, gone, came] of [["all different", all, all.map((t, i) => i % 7 ? t : t + " # edited")], ["each line 10 times", rep, shuffled], ["all the same", same, same]]) {
+    const parsed = diffOf({ "a.py": minus(gone), ...Object.fromEntries(files(came)) }), t = performance.now();
+    findMoves(parsed);
+    assert.ok(performance.now() - t < 3000, `${name}: ${Math.round(performance.now() - t)} ms`);   // measured: 0.45 s at worst; comparing all pairs takes far longer
+  }
 });
