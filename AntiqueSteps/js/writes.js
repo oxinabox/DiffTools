@@ -7,11 +7,11 @@ const ACK_MS=3000;
 // A write that failed may still be in, or land later, and this tab's snapshots hold it while it is out. So failed() keeps showing what was there before (was) until the write is known to be
 // in: a confirmed snapshot after the error has the row (done() is called: the error is over), or the last one before it has and the service is one that marks what is pending (then failed()
 // says true: there was no error). shortcut: a service that marks nothing is believed ACK_MS after the error.
-// snap's p: true (the list holds a write of this page that is still out), null (it is from the cache), false (it holds none), undefined (the service does not say).
+// snap's p: true (the list holds a write of this page that is still out), null (it is from the cache), false (it holds none), undefined (the service does not say). confirmed(): whether the last list is one that says what the db has.
 // hold: a write that got no answer in time (p, still out) has no outcome: it may land last, whatever is written after it. It is held until p is answered or a confirmed snapshot has the row
 // (id undefined: the row is not known, so only the answer counts); the promise returned rejects when it was refused, and resolves when it is in: if that was after a later write of the
 // row was acknowledged, to whether the row is still this tab's. If so the caller (again: it does) writes the later one again. Without `again` such a write stays held: what the db has is not what
-// was asked last. waits(): whether any is held, but for the quiet ones: those Submit need not wait for. No p: the write ended in an error, so only a snapshot can say that it is in after all.
+// was asked last. waits(id): whether any (of that row) is held, but for the quiet ones: those Submit need not wait for. No p: the write ended in an error, so only a snapshot can say that it is in after all.
 // quiet 'first': the first of two attempts (db.js, retried). The second makes the same row, so seeing that row says nothing of the first until a later write has replaced it: not while the last
 // write known to be in made the same row, nor while the later one is answered but in no snapshot yet.
 // making: a click's write is out. Until it is answered, a snapshot with the row it makes says nothing of a held write that makes the same one (a discard, then a second discard): that one may still
@@ -45,7 +45,7 @@ const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Objec
   forget:ids=>{ids.forEach(id=>delete ack[id]);show(merge(false))},
   failed(id,row,was,done){if(marks&&pend===false&&landed(id,row)){took(id,row);return true}
    const f=lost[id]={row,was,done};show(merge(false));later(()=>lost[id]===f);return false},
-  waits:()=>held.some(h=>!h.quiet),unknown:id=>held.some(h=>h.id===id),   // unknown: whether a write of this doc may still land
+  waits:id=>held.some(h=>!h.quiet&&(id===undefined||h.id===id)),confirmed:()=>pend!==true&&pend!==null,unknown:id=>held.some(h=>h.id===id),   // unknown: whether a write of this doc may still land
   hold:(p,id,row,again,quiet)=>new Promise((yes,no)=>{const h={id,row,again,quiet,n:++count,end(ok,x){if(!held.includes(h))return;if(ok&&newer(h)&&!again){h.last=true;return show(merge(false))}
     const late=newer(h)?!h.over&&!!(h.row||top[id])&&(hit(at(id),top[id])||held.some(o=>o.id===id&&hit(at(id),o.row))):undefined;held=held.filter(o=>o!==h);ok?yes(late):no(x);show(merge(false))}};ours(id,row);ours(id,sure[id]);held=[...held,h];
    p?.then(()=>{if(held.includes(h)&&id&&!newer(h))took(id,row,h.n);h.end(true)},x=>h.end(false,x));if(marks&&pend===false)found();later(()=>held.includes(h))})}};

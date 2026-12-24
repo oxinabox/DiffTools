@@ -165,6 +165,41 @@ test("...and while the page writes the last wording again, and is told to wait: 
   s.failWrite(1, "resource_exhausted", "drafts/"); await run(3550); write(p, "Three.", id); await run(9000); assert.deepEqual(s.log.map(w => w.data.body), ["One.", "Two.", "One.", "Two.", "Three."]); assert.deepEqual(bodies(p), ["Three."]);
 });
 
+// Two pages' worth of trouble on one draft: its edit box is open here when the draft goes (n1 saved, then this happens to it, then Save is pressed).
+const GONE = "Your text is still here: Save draft keeps it as ", kept = s => Object.values(s.docs(HOME + "drafts/")).map(d => d.body);
+const editing = async opts => { const o = await open(opts); write(o.p, "One."); await run(4000); const { id } = o.p.left()[0]; return { ...o, id, save: async (body = "Two.") => { if (!o.p.S.compose) write(o.p, body, id); else o.p.saveCompose(); await run(500); } }; };
+
+test("the edit of a draft that is gone: refused once, then the box is a new comment, which says why, and the next Save stores the text", async t => {
+  clock(t);
+  for (const refusalLag of [0, 300]) for (const how of ["deleted", "submitted"]) {
+    const { s, p, id, save } = await editing({ refusalLag }), d = s.docs(HOME + "drafts/")[`${HOME}drafts/${id}`], at = `${how}, refusalLag ${refusalLag}`;
+    if (how === "submitted") { s.put(`review/bx/comments/${id}-${d.at}`, { ...d, batch: "bx" }); s.put("review/bx", { status: "submitted", count: 1, verdicts: 0, author: "u1", at: Date.now(), tips: {} }); await run(100); }
+    s.remove(`${HOME}drafts/${id}`); await run(100); await save();
+    assert.deepEqual([p.S.compose?.edit, p.S.compose?.body, p.S.err], [null, "Two.", `This draft was ${how}. ${GONE}${how === "deleted" ? "a new one." : "a second comment."}`], at);
+    await save(); assert.deepEqual([p.S.compose, p.S.err, kept(s), Object.keys(s.docs(HOME + "drafts/"))[0].endsWith(id)], [null, "", ["Two."], false], at); p.submit(); await run(3000); assert.deepEqual(sent(s, "comments").sort(), how === "deleted" ? ["Two."] : ["One.", "Two."], at);
+  }
+});
+
+test("...a submitted batch that could not be read may hold it: then it says both", async t => {
+  clock(t); const { s, p, id, save } = await editing({ hangRead: "^review/bx/comments" }); s.put("review/bx", { status: "submitted", count: 1, verdicts: 0, author: "u1", at: 5, tips: {} }); s.remove(`${HOME}drafts/${id}`); await run(12000); await save();
+  assert.equal(p.S.err, `This draft was deleted or submitted. ${GONE}a new one.`);
+});
+
+test("...an edit that is refused while the draft is there, or while the list is from the cache, stays an edit", async t => {
+  clock(t);
+  for (const cache of [false, true]) { const { s, p, id, save } = await editing(); if (cache) { s.remove(`${HOME}drafts/${id}`); s.cacheOnly("drafts$"); } else s.failWrite(1, "invalid_argument", "drafts/"); await save(); assert.deepEqual([p.S.compose?.edit, /^Could not save the draft/.test(p.S.err)], [id, true], "cache " + cache); }
+});
+
+test("...an edit of this page that is still out (on a service that does not say so) may be in the end: the box stays an edit until that one is answered", async t => {
+  clock(t); const { s, p, id, save } = await editing({ noPending: true }); lateNext(s, p, "editDraft", null, "no answer", 30000); await save(); await run(20000); assert.match(p.S.err, /^No answer yet/); s.remove(`${HOME}drafts/${id}`); await run(100);
+  await save(); assert.deepEqual([p.S.compose?.edit, /^Could not save the draft/.test(p.S.err)], [id, true]); await run(12000); await save(); assert.deepEqual([p.S.compose?.edit, /^This draft was deleted/.test(p.S.err)], [null, true]);
+});
+
+test("...a delete of this page that lands late, and an edit without an answer (a random run found it): the text is saved in the end", async t => {
+  clock(t); const { s, p, id, save } = await editing(); s.failAfter(1, "timeout", "drafts/", 900); p.inTurn(id, () => p.track(p.DB().dropDraft(id, p.unsure(id, null)), id, null)).catch(() => {}); await run(600); s.failAfter(1, "timeout", "drafts/", 20000); await save(); await run(4000);
+  assert.deepEqual([p.S.compose?.edit, kept(s)], [id, []], "the draft is gone, and nothing has refused the edit yet"); await save(); assert.match(p.S.err, /^This draft was deleted\./); await save(); await run(25000); assert.deepEqual([kept(s), p.S.compose, p.own.waits()], [["Two."], null, false]);
+});
+
 test("a viewed tick that was written twice, or that got no answer: it lands after the tick was taken off, and is taken off again", async t => {
   clock(t);
   for (const [code, ms] of [["unavailable", 6000], ["timeout", 6000]]) {

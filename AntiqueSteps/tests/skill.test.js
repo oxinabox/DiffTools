@@ -41,6 +41,11 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   assert.doesNotMatch(skill, /`drafts\/`/);
 });
 
+test("SKILL.md: what becomes of an open edit whose draft is gone, and what a late delete can remove", () => {
+  assert.match(skill, /If a draft is deleted or submitted elsewhere while its edit box is open.*becomes a new comment/);
+  assert.match(skill, /the draft is gone, with the other tab's wording or a newer one of this tab/);
+});
+
 test("SKILL.md no longer sends the agent to the shell's comment box", () => {
   assert.doesNotMatch(skill, /composer_only|read_comments/);
 });

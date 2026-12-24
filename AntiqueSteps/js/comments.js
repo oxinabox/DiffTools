@@ -83,12 +83,18 @@ const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)
  (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&r.el.querySelector('button.add'))?.focus({preventScroll:true})};
 // ...but only if the reader has not moved on while it was saving: focus on nothing, or still in the composer or a card.
 const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest('.composer,.cmt')};
-const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;set({saving:true});
+// The edit of a draft that is gone (deleted, or submitted elsewhere) is refused, now and at every try. Once a confirmed list lacks the draft too, the box becomes a new comment, so its text can be saved.
+// (refusedEdit: the draft's id. Asked at the refusal and again at every list, since the one that proves it may come later.)
+let refusedEdit=null;
+const editGone=()=>{const id=refusedEdit,c=S.compose;if(!id||S.saving||c?.edit!==id||S.dl!=='ok'||!own.confirmed()||own.waits(id)||own.raw().some(r=>r.id===id))return;
+ const sent=S.subs.some(x=>x.id.startsWith(id+'-'));refusedEdit=newId=null;focusNext=stayed();
+ set({compose:{...c,edit:null},err:`This draft was ${sent?'submitted':S.loading||S.older?'deleted or submitted':'deleted'}. Your text is still here: Save draft keeps it as ${sent?'a second comment':'a new one'}.`})};
+const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;refusedEdit=null;set({saving:true});
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
  try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),...[d?.at??0,...written.get(id)??[]].map(t=>t+1))},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
   addAts(written,id,d?[d.at,now.at]:[now.at]);
   await inTurn(id,()=>c.edit?track(DB.editDraft(id,now,row&&unsure(id,row)),row&&id,row):track(DB.putDraft(id,row,unsure(id,{...row,id})),id,{...row,id}));
-  const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft')}finally{set({saving:false})}};
+  const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft');if(c.edit&&REFUSED.includes(e.code))refusedEdit=c.edit}finally{set({saving:false});editGone()}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id and time, so what it writes again is the same docs with the same data.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds)||own.waits())return;
  // lastAt: a new batch is later than every one this tab tried, since one that failed may still land. `attempt` cannot say so: a Submit that went in ends it.
@@ -116,7 +122,7 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  if(!h.author)return set({db:'none',need});
  const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
  DB=h;set({db:h.canWrite?'ok':'view'});
- if(h.canWrite)h.watchDrafts((l,n,ok,p)=>{skipD=n;set({drafts:own.snap(l,p),skipped:skipD+skipS+skipM,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
+ if(h.canWrite)h.watchDrafts((l,n,ok,p)=>{skipD=n;set({drafts:own.snap(l,p),skipped:skipD+skipS+skipM,dl:ok?'ok':S.dl==='late'?'late':'wait'});editGone()},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
  retryOlder=h.watchShared((l,n,f,v,w,r)=>{skipS=n;
   // a Submit that failed because nothing said whether its marker was in: this list has it
   if(!S.busy&&attempt&&[...l,...v].some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
