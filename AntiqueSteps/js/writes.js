@@ -43,7 +43,7 @@ const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Objec
   forget:ids=>{ids.forEach(id=>delete ack[id]);show(merge(false))},
   failed(id,row,was,done){if(marks&&pend===false&&landed(id,row)){took(id,row);return true}
    const f=lost[id]={row,was,done};show(merge(false));later(()=>lost[id]===f);return false},
-  waits:()=>held.some(h=>!h.quiet),
+  waits:()=>held.some(h=>!h.quiet),unknown:id=>held.some(h=>h.id===id),   // unknown: whether a write of this doc may still land
   hold:(p,id,row,again,quiet)=>new Promise((yes,no)=>{const h={id,row,again,quiet,n:++count,end(ok,x){if(!held.includes(h))return;if(ok&&newer(h)&&!again){h.last=true;return show(merge(false))}
     const late=newer(h)?!h.over&&!!(h.row||top[id])&&(hit(at(id),top[id])||held.some(o=>o.id===id&&hit(at(id),o.row))):undefined;held=held.filter(o=>o!==h);ok?yes(late):no(x);show(merge(false))}};ours(id,row);ours(id,sure[id]);held=[...held,h];
    p?.then(()=>{if(held.includes(h)&&id&&!newer(h))took(id,row,h.n);h.end(true)},x=>h.end(false,x));if(marks&&pend===false)found();later(()=>held.includes(h))})}};

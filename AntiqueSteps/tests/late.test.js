@@ -38,6 +38,21 @@ test("a discard, and Submit's own delete, written twice: the first attempt lands
   }
 });
 
+test("a verdict that could not be saved may still land: pressing the one that shows writes it, although nothing seems to change, and it stands; without such a write nothing is written", async t => {
+  clock(t);
+  for (const code of ["timeout", "unavailable"]) {
+    const { s, p, db } = await open(), verdicts = () => s.log.map(w => w.data.verdict); p.setVerdict("A1", "changes", false); await run(4000); p.setVerdict("A1", "changes", false); await run(500); assert.deepEqual(verdicts(), ["changes"], code);
+    s.failAfter(1, code, "v-A1$", 9000); p.setVerdict("A1", "approve", false); if (code === "unavailable") { await run(100); s.failWrite(1, code, "v-A1$"); } await run(4000); assert.deepEqual([p.curOf("A1").verdict, /Could not save the verdict/.test(p.S.err)], ["changes", true], code);
+    p.setVerdict("A1", "changes", false); await run(500); assert.deepEqual(verdicts(), ["changes", "changes"], code); await run(12000); assert.deepEqual([db(V).verdict, p.curOf("A1").verdict, verdicts()], ["changes", "changes", ["changes", "changes", "approve", "changes"]], code);
+    if (code === "timeout") { p.setVerdict("A1", "changes", false); await run(500); assert.equal(s.log.length, 4, "it landed, so nothing is unknown any more"); }   // unavailable: there were two attempts, and one is still out
+  }
+});
+
+test("...also when the device's clock stood still or was set back meanwhile: the two verdicts are not taken for one version", async t => {
+  clock(t); const { s, p, db } = await open(); p.setVerdict("A1", "changes", false); await run(4000);
+  s.failAfter(1, "timeout", "v-A1$", 9000); p.setVerdict("A1", "approve", false); await run(0); p.setVerdict("A1", "changes", false); await run(15000); assert.deepEqual([db(V).verdict, p.curOf("A1").verdict], ["changes", "changes"]); assert.equal(new Set(s.log.map(w => w.data.at)).size, 3);
+});
+
 // another tab's writes: s.put and s.remove
 const byOther = (verdict, at) => ({ kind: "verdict", node: "A1", verdict, blocking: verdict === "changes", tips: { A1: T1 }, author: "u1", at });
 const noAnswer = p => { const h = p.DB(), { dropDraft } = h; h.dropDraft = async () => { h.dropDraft = dropDraft; await new Promise(r => setTimeout(r, 20000)); throw Object.assign(new Error("no answer"), { out: new Promise(() => {}) }); }; };
