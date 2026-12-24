@@ -1,0 +1,10 @@
+{
+ "title": "Pictures: changed, added, deleted and renamed",
+ "intro": "The picture fixture: P1 changes glow.png, renames hum.png, deletes ring.png and adds shine.png, and moves some code. make_repo.sh builds the repo.",
+ "repo": "repo",
+ "main": "main",
+ "nodes": [
+  {"id": "P0", "title": "Three plots", "branch": "feeds-p0", "parents": [], "summary": "Adds three plots and the script that makes them."},
+  {"id": "P1", "title": "New plots", "branch": "feeds-p1", "parents": ["P0"], "summary": "Plots the stronger glow."}
+ ]
+}

@@ -6,12 +6,22 @@ const sets=[];
 const synLines=Object.create(null);
 const runsOf=(path,blob,line)=>{const runs=entry(entry(D.syntax,path)??{},blob);
  return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
+// A changed picture: Before and After, or the only side there is. D.pictures has a blob's file and size, or why it is left out; a blob that is not in it is no picture.
+// The width and height, in the picture's own pixels, give its exact shape before it loads, so nothing moves under the reader or the ribbons; HIGHEST is the most it takes before it is pressed (ui.js).
+const HIGHEST=420;
+const bytes=n=>n<1e3?`${n} bytes`:n<1e6?`${Math.round(n/1e3)} kB`:`${(n/1e6).toFixed(1)} MB`;
+const figure=(label,alt,blob)=>{const p=D.pictures[blob],k=p?.src&&Math.min(1,HIGHEST/p.h);
+ return `<figure><figcaption>${esc(label)}${k?` · ${p.w} × ${p.h} px · ${bytes(p.size)}</figcaption><button type="button" class="pic" aria-pressed="false" title="Full size"><img src="${p.src}" width="${p.w}" height="${p.h}" style="--fit:${Math.ceil(p.w*k)}px" alt="${esc(alt)}" loading="lazy"></button>`
+  :`</figcaption><p class="empty">${p?esc(p.why):'This side is not a picture that the page can show.'}</p>`}</figure>`};
+const picture=(path,[old,now,was])=>`<div class="pics">${was&&old===now?figure(`Renamed from ${was}, not changed`,path,now)
+ :(old?figure(was?`Before, ${was}`:'Before',`${was??path}, before`,old):'')+(now?figure(was?`After, ${path}`:'After',`${path}, after`,now):'')}</div>`;
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 // blobs: {path: blob id} of the files' new sides; their lines (D.blobs, linesOf) fill in what git left out.
 // generated: paths of generated files, shown collapsed. A move into or out of one is never drawn: it is only counted on its folded line and named inside its box.
 // widths: {path: ch} each box's preferred width from build.py (layout.py); the box's CSS flexes around it.
 // at: {node, tip, commit}: what the diff is of (a node's whole diff, or one commit's), which its comments name (comments.js).
-const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>{
+// pics: {path: [old blob, new blob, old path]} of the changed pictures.
+const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={},pics={})=>{
  const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f)),
   // on copies of the rows, since findMoves marks them
   genMoves=generated.length?findMoves(files.map(f=>({...f,rows:f.rows.map(r=>({...r}))}))).filter(m=>gen(files[m.from[0]])||gen(files[m.to[0]])):[];
@@ -29,6 +39,7 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
  // A deleted generated file is its name only: build.py cut its lines.
  const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
   if(gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
+  if(Object.hasOwn(pics,f.path))return `${box}<h4>${esc(f.path)}<em>${f.tag}</em></h4>${picture(f.path,pics[f.path])}</div>`;
   if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}</h4><p class="empty">${esc(noRows(f))}</p></div>`;
   const p=`${id}-f${fi}`,runs=entry(D.blobs,entry(blobs,f.path)),lines=runs&&linesOf(D.lines,runs);let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
@@ -58,11 +69,11 @@ const fillDesc=n=>{const box=document.querySelector('.desc>div');if(box)box.inne
 const commitId=(n,c)=>`c-${n.id}-${c.sha.slice(0,12)}`;
 // Only the node asked for is built, so the other nodes' diffs cost the page nothing. Switching rebuilds, and drops the old node's ribbons.
 const nodeHtml=n=>{sets.length=0;
- const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths,{node:n.id,tip:n.tip}),loose=notes.filter(x=>!x.shown);
+ const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths,{node:n.id,tip:n.tip},n.pics),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)}${n.state?` · agent says: ${esc(n.state)}`:''}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
 <div class="node-body">${n.desc?`<div class="desc"><h3>Description</h3><div></div></div>`:''}<div class="verdict" id="verdict"><h3 id="vh">Verdict on ${n.id}</h3><div class="vrow"><div class="vbtns" role="group" aria-labelledby="vh"><button type="button" data-v="approve">Approve</button><button type="button" data-v="changes">Changes</button><button type="button" data-v="comment">Comment</button></div>
 <label class="vblock"><input type="checkbox" id="vblock"> Blocking</label></div><p class="vstate" id="vstate" role="status"></p><div class="vacts"><button type="button" id="vconfirm" hidden>Confirm again</button><button type="button" id="vclear" hidden>Discard draft</button></div></div>${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
 <div class="outdated" id="outdated" hidden></div>
-<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths,{node:n.id,tip:c.sha,commit:c.sha})}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths,{node:n.id,tip:c.sha,commit:c.sha},c.pics)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
 <h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`};

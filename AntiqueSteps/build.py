@@ -12,6 +12,7 @@ from urllib.parse import unquote
 
 import describe
 import gitread
+import layout
 import syntax
 from modules import DEFAULT, REFUSED, listing, modules, theme_files
 from stack import validate
@@ -105,6 +106,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     # the whole diffs first, so that they have their pictures if there is no room for all
     for d in built + [c for n in built for c in n["commits"]]:
         d["pics"] = changed_pictures(repo, Path(out_path).parent, d["pics"], pictures)
+        for path, both in d["pics"].items():  # as wide as its pictures side by side, at 8 pixels a character
+            d["widths"][path] = layout.box_width([sum((pictures.get(blob) or {}).get("w", 0) for blob in set(both[:2])) // 8])
         for path, blob in [*d["files"].items(), *d["olds"].values()]:
             # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
             if blob not in data["syntax"].setdefault(path, {}):

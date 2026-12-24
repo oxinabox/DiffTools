@@ -7,6 +7,7 @@ import zlib
 import pytest
 
 import build
+import layout
 import pictures
 from tests.page_data import data_of
 
@@ -103,6 +104,14 @@ def test_a_changed_an_added_a_deleted_and_a_renamed_picture(built, tmp_path):
     assert sorted(f"img/{p.name}" for p in (tmp_path / "img").iterdir()) == sorted(names)
     assert (tmp_path / got["changed.png"][1]["src"]).read_bytes() == b
     assert err == ""
+
+
+def test_a_box_is_as_wide_as_its_pictures_side_by_side(built):
+    data, _, _ = built({"both.png": png(300, 9), "gone.png": png(480, 9), "old.png": png(400, 9), "small.png": png(8, 9), "vast.png": png(3000, 9)},
+                       {"both.png": png(340, 9), "new.png": png(400, 9), "small.png": png(9, 9), "vast.png": png(3001, 9)})
+    want = {"both.png": 80, "gone.png": 60, "new.png": 50, "small.png": layout.MIN, "vast.png": layout.MAX}  # 8 pixels a character; the same picture under a new name shows once
+    for diff in data["nodes"][0], data["nodes"][0]["commits"][0]:
+        assert {path: width - layout.GUTTER for path, width in diff["widths"].items()} == want
 
 
 def test_a_renamed_picture_that_also_changed_names_its_old_file(built):

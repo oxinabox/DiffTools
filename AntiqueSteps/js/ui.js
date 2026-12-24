@@ -47,6 +47,8 @@ review.addEventListener('click',e=>{const g=e.target.closest('pre.gap');if(g)rev
 // A generated file's diff stays folded until asked for.
 review.addEventListener('click',e=>{const b=e.target.closest('.show-gen');if(!b)return;const c=document.getElementById(b.getAttribute('aria-controls'));
  c.hidden=!c.hidden;b.setAttribute('aria-expanded',!c.hidden);b.textContent=b.textContent.replace(/^\w+/,c.hidden?'Show':'Hide');draw()});
+// A changed picture shows at full size, scrolling in its box, and small again.
+review.addEventListener('click',e=>{const b=e.target.closest('.pic');if(b){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')}});
 review.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target.matches('pre.gap')){e.preventDefault();reveal(e.target)}});
 
 wireComments();wireVerdicts();startComments();
