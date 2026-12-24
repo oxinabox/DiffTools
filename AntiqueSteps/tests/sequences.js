@@ -12,12 +12,22 @@
 // be older than what the page already knows). Several browsers share the jobs.
 // Two devices whose clocks differ take three steps (set, draft, submit, and a Submit whose marker is refused, slow, or loses its answer, and that is pressed again); no doc of a batch is ever written again with other data.
 // And a sent draft left behind by a lost delete, its batch behind more than BATCHES newer ones: it is never offered for Submit again.
+// Time in the page is the test's own (CLOCK), so a busy machine makes a run slower, and changes nothing in it.
 // node sequences.js PAGE.html     Exits 1, saying which pair, mode and moment failed.
 const assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
 const { BATCHES } = require("./load.js").load(["BATCHES"], "AntiqueSteps/js/db.js");
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: sequences.js PAGE.html"); process.exit(2); }
-const sleep = ms => new Promise(r => setTimeout(r, ms)), q = JSON.stringify;
+const q = JSON.stringify;
+// In the page, before its scripts: setTimeout and Date.now follow a clock that stands still until __run(ms) moves it, one timer at a time, in order, each with all its promises settled before the next.
+// The page, the db stub and the test's clicks then share one time. (Real sleeps in here raced the page's own timers: a click meant for 300 ms after a press could come after the 700 ms its answer took.)
+const CLOCK = `(() => { const start = Date.now(), timers = new Map(), { port1, port2 } = new MessageChannel(); let now = 0, last = 0, done;
+  port1.onmessage = () => done(); const settled = () => new Promise(r => { done = r; port2.postMessage(0); });   // a message is a new task: every promise is settled by then
+  Date.now = () => start + now; window.clearTimeout = id => { timers.delete(id); };
+  window.setTimeout = (fn, ms) => { timers.set(++last, { fn, at: now + Math.max(0, ms || 0) }); return last; };
+  window.__run = async ms => { const end = now + ms; await settled();
+    for (let t; t = [...timers].filter(([, t]) => t.at <= end).sort(([i, a], [j, b]) => a.at - b.at || i - j)[0]; await settled()) { timers.delete(t[0]); now = t[1].at; t[1].fn(); }
+    now = end; }; })()`;
 const WORKERS = 4, LATE = 3700;
 // per mode: the stub's options, how its writes are slowed (run in the page), the ms between the two actions, and when Submit is pressed (ms after the first action).
 // In "ack before snapshot" the first write's snapshot (older than the second action) arrives `gap` ms before the second's: Submit at its middle is in that window.
@@ -115,7 +125,10 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
     if (process.env.SEQ_ONLY) for (let i = jobs.length; i--;) if (!new RegExp(process.env.SEQ_ONLY).test(label(jobs[i]))) jobs.splice(i, 1);   // SEQ_ONLY=regex: only those runs, to look into one
   const total = jobs.length; let failure = null;
   const worker = async () => {
-    const b = await launch(), ev = b.ev; let script;
+    const b = await launch(), ev = b.ev, sleep = ms => ev(`__run(${ms})`); let script;   // sleep: on the page's clock, like every wait below
+    const until = async (b, expr, what, ms = 3000) => { for (; !await b.ev(`!!(${expr})`); ms -= 50) { if (ms <= 0) throw new Error("timed out waiting for " + what); await sleep(50); } }, fx = { ...require("./commentfx"), until };
+    await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
+    if (process.env.SEQ_THROTTLE) await b.cmd("Emulation.setCPUThrottlingRate", { rate: +process.env.SEQ_THROTTLE });   // SEQ_THROTTLE=20: a processor 20 times slower
     b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
     const quiet = async () => { for (let ok = 0; ok < 4; await sleep(50)) ok = await ev(`__db.inflight()`) === 0 ? ok + 1 : 0; };
     // Devices whose clocks differ: each step is taken once the one before is on the page, so the last verdict set or submitted is the one shown, whatever the clocks say.
@@ -169,15 +182,14 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
       if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
       script = await fx.install(b, { seed, ...(read === "slow" ? { readDelay: { pattern: "^review/b1/", ms: 1500 } } : { hangRead: "^review/b1/verdicts" }) });
       const { identifier } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `new MutationObserver(() => { const s = document.getElementById("submit"); if (s && !s.disabled && /not submitted/.test(document.getElementById("count").textContent)) window.__offered = true; }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });` });
-      const until = async (expr, what, ms) => { for (const end = Date.now() + ms; !await ev(`!!(${expr})`); await sleep(50)) if (Date.now() > end) throw new Error("timed out waiting for " + what); };
       try {
         await b.open(page, 1366);
         if (read === "hung") {
-          await until(`!document.getElementById("older").hidden`, "the read's time limit", 15000);
+          await until(b, `!document.getElementById("older").hidden`, "the read's time limit", 15000);
           assert.equal(await ev(`window.__offered === true`), false, "Submit is not offered while the old batch is not read");
           await ev(`__db.hangRead(null); document.getElementById("retry").click()`);
         }
-        await until(`document.getElementById("count").textContent === ${q(sent ? "No drafts, nothing to submit" : "1 draft, not submitted")} && document.getElementById("submit").disabled === ${sent}`, "everything read", 8000);
+        await until(b, `document.getElementById("count").textContent === ${q(sent ? "No drafts, nothing to submit" : "1 draft, not submitted")} && document.getElementById("submit").disabled === ${sent}`, "everything read", 8000);
         await quiet(); await sleep(200);
         if (sent) assert.equal(await ev(`window.__offered === true`), false, "Submit was never offered for a draft that was already sent");
         assert.deepEqual(await ev(PV), !sent || !older ? ["approve", false] : ["changes", true], "the page shows the newest verdict, or the draft that was never sent");
@@ -203,10 +215,9 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             const r = await ev(`(s => ({ en: !s.disabled, shown: [...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent), v: ${PV}, click: s.disabled || (window.__sent = true, s.click()) }))(document.getElementById("submit"))`);
             if (r.en && !frozen) { frozen = { bodies: [...model.bodies], v: model.v, shownV: [shownV(model).verdict, shownV(model).blocking] }; shown = r; }
           };
-          await Promise.all([
-            (async () => { for (const [i, name] of pair.entries()) { if (i) await sleep(isExt(name) ? 220 : MODES[mode].gap); const a = ALL[name](model, i + 1), took = a && await ev(a.js); if (took) model = { v: model.v, sub: model.sub, ...a.to }; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); } })(),
-            (async () => { await sleep(T); await attempt(); })(),
-          ]);
+          const gap = isExt(pair[1]) ? 220 : MODES[mode].gap;
+          for (const [i, name] of pair.entries()) { if (i) await sleep(gap); const a = ALL[name](model, i + 1), took = a && await ev(a.js); if (took) model = { v: model.v, sub: model.sub, ...a.to }; else if (a?.ext) throw new Error("the other tab's action found no draft in the db (too early): the pair tested nothing"); }
+          await sleep(T - gap); await attempt();
           await quiet();
           if (!frozen) { await attempt(); if (!frozen) { assert.deepEqual(model.bodies, [], "Submit is enabled once the db is quiet, unless no draft is left"); assert.equal(model.v, null, "nor a verdict draft"); } await quiet(); }
           const docs = await ev(`__db.docs("review/")`), batches = Object.entries(docs).filter(([p, d]) => /^review\/[^/]+$/.test(p) && d.author === "u1");
