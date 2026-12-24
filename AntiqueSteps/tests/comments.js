@@ -2,13 +2,13 @@
 // PAGE.html is a built example page. Each scenario opens it fresh with a stub (`claude.use("db")`) holding what the scenario needs, drives the page
 // with clicks and typing, and asserts on the page and on the stub's docs and write log. The real db service is not reached from here.
 // Exits 1, saying which check failed.
-const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), { launch } = require("./cdp"), fx = require("./commentfx");
+const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), { launch } = require("./cdp"), clock = require("./clock"), fx = require("./commentfx");
 const [page] = process.argv.slice(2), stubSource = fs.readFileSync(path.join(__dirname, "dbstub.js"), "utf8");
 if (!page) { console.error("usage: comments.js PAGE.html"); process.exit(2); }
-const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => setTimeout(r, ms)), q = s => JSON.stringify(s);
+const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
 
 (async () => {
-  const b = await launch(); let script;
+  const b = await launch(), sleep = ms => b.pass(ms); let script; await clock.install(b);   // every wait below is on the page's clock (clock.js)
   const ev = b.ev;
   // Leaving a page with drafts asks first (beforeunload); once a real key press has been sent, Chromium shows that question, and the test leaves anyway.
   const dialogs = [];
@@ -19,7 +19,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     ({ identifier: script } = await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `${stubSource};window.__db = makeStub(${JSON.stringify(opts)}); window.claude = __db.claude;` }));
     await b.open(page, width);
   };
-  const until = async (expr, what, ms = 3000) => { for (let i = 0; i < ms / 50; i++) { if (await ev(`!!(${expr})`)) return; await sleep(50); } throw new Error("timed out waiting for " + what); };
+  const until = (expr, what, ms) => fx.until(b, expr, what, ms);
   const click = s => ev(`document.querySelector(${q(s)}).click()`);
   const type = (s, text) => ev(`(e => { e.value = ${q(text)}; e.dispatchEvent(new Event("input", { bubbles: true })); })(document.querySelector(${q(s)}))`);
   const docs = prefix => ev(`__db.docs(${q(prefix)})`), log = () => ev(`__db.log.map(w => w.op + " " + w.path)`);
@@ -631,13 +631,14 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await type(".composer textarea", "a long draft\n".repeat(30)); await click(".composer .save"); await until(`!document.querySelector(".composer")`, "the draft saved");
     await click(`#A1-all-f4-r1 button.add`); await until(`document.querySelector(".composer textarea")`, "composer");
     // how far (px) each ribbon's arrow ends are from the middle of their rows
+    const frames = () => ev(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))`);   // the page redraws them from a ResizeObserver, which runs with the frames and not on the clock
     const astray = `[...document.querySelectorAll("#A1-all path.ribbon")].flatMap(p => { const o = p.closest("svg").getBoundingClientRect().top, r = p.dataset.rows.split(",").map(i => document.getElementById(i).getBoundingClientRect()), d = p.nextElementSibling.getAttribute("d").match(/-?[\\d.]+/g).map(Number);
       return [d[1] - ((r[0].top + r[1].bottom) / 2 - o), d.at(-1) - ((r[2].top + r[3].bottom) / 2 - o)].filter(e => Math.abs(e) > 1); })`;
-    await sleep(300);
+    await frames();
     assert.deepEqual(await ev(astray), [], "the ribbons meet their rows with the composer open");
     const height = () => ev(`document.getElementById("review").offsetHeight`), undragged = await height();
     await ev(`(t => { t.style.height = t.offsetHeight + 120 + "px"; })(document.querySelector(".composer textarea"))`);
-    await sleep(300);
+    await frames();
     assert.equal(await height(), undragged, "the drag leaves the page's height alone, so nothing else redraws the ribbons");
     assert.deepEqual(await ev(astray), [], "the ribbons follow the rows the taller text box pushed down");
 

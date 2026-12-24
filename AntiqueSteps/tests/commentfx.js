@@ -6,7 +6,8 @@ const fs = require("fs"), path = require("path"), stubSource = fs.readFileSync(p
 // every page the browser opens from now on starts with window.claude = a stub (see dbstub.js for opts)
 exports.install = async (b, opts = {}) => (await b.cmd("Page.addScriptToEvaluateOnNewDocument", { source: `${stubSource};window.__db = makeStub(${JSON.stringify(opts)}); window.claude = __db.claude;` })).identifier;
 
-const until = async (b, expr, what) => { for (let i = 0; i < 60; i++) { if (await b.ev(`!!(${expr})`)) return; await sleep(50); } throw new Error("timed out waiting for " + what); };
+// waits on the page's clock if clock.js is installed
+const until = async (b, expr, what, ms = 3000) => { for (; !await b.ev(`!!(${expr})`); ms -= 50) { if (ms <= 0) throw new Error("timed out waiting for " + what); await (b.pass ?? sleep)(50); } };
 const row = (k, n) => `document.querySelectorAll("#A1-all .row.${k}")[${n}]`;
 // Comment on the n-th row of kind k (a added, d removed) of A1's whole diff through the page's own composer; save = false leaves it open with the text in it.
 const comment = async (b, k, n, text, save = true) => {
