@@ -110,6 +110,23 @@ const variant = (name, f) => { const file = path.join(dir, name + ".html"); fs.w
       same(`a file's comment after a ${how} is outdated, and says the new name only of a rename`, [await lost("#outdated"), await under(whole)], [[[how, `On the whole file OLD.md${now}`]], []]);
     }
 
+    // ---- a file that changed type (a link that became a file) is two boxes with one name: only the last, the file as it is now, has the button; the same inside the commit
+    const two = "diff --git a/link b/link\ndeleted file mode 120000\nindex 1111111..0000000\n--- a/link\n+++ /dev/null\n@@ -1 +0,0 @@\n-plain.txt\n\\ No newline at end of file\ndiff --git a/link b/link\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+now a file\n";
+    await fresh({}, 1366, variant("typechange", D => { const n = D.nodes.find(n => n.id === "A1"); for (const x of [n, n.commits[0]]) { x.diff += two; x.files.link = "now a file\n"; } })); await ready();
+    for (const where of ["#A1-all", "#" + cid]) {
+      const boxes = await ev(`[...document.querySelectorAll(${q(where + " .file")})].filter(x => x.querySelector("h4").firstChild.textContent === "link").map(x => [x.querySelector("em").textContent, x.querySelector(".wide")?.id ?? null])`);
+      same(`${where}: a file that changed type has one button, on its last box`, boxes.map(x => [x[0], !!x[1]]), [["deleted", false], ["new", true]]);
+      const btn = boxes.at(-1)?.[1]; if (btn) { await write(btn, "On the link."); same(`${where}: and its comment is under it`, await under(btn), [["On the link."]]); }
+    }
+
+    // ---- the draft whose edit box is open goes in another tab: at Save the box becomes a new comment on the same thing, and the next Save stores it; also in the box of nodes that are gone
+    for (const [k, at] of [...Object.keys(PLACES).map(k => [k, ".cmts"]), ["a node that is gone", "#gone"]]) {
+      const rec = want[k] ?? { scope: "node", node: "ZZ", commit: null, tip: older, key: "k" };
+      await fresh({ seed: { [P + "e"]: { ...rec, body: "Before.", author: "u1", at: 1 } } }); await ready(); await click(`${at} .cmt .edit`); await sleep(20); await type("Reworded."); await ev(`__db.remove(${q(P + "e")})`); await sleep(100);
+      await click(".composer .save"); await sleep(200); same(`${k}: its draft is gone, the text stays in a new comment`, await ev(`[document.querySelector(".composer textarea")?.value, document.querySelector(".composer .where")?.textContent.slice(0, 11), /^This draft was deleted\\. Your text is still here/.test(document.getElementById("err").textContent)]`), ["Reworded.", "New comment", true]);
+      await click(".composer .save"); await sleep(200); same(`${k}: and is saved on the same thing`, (await drafts()).map(d => [d.id === "e", d.body, d.scope, d.node, d.commit ?? null, d.path ?? null]), [[false, "Reworded.", rec.scope, rec.node, rec.commit ?? null, rec.path ?? null]]);
+    }
+
     // ---- a republish with typed text on each kind; then it is saved on the tip of now, or stays with what is gone
     for (const [k, id] of Object.entries(PLACES)) {
       await fresh({ hot: true }); await ready(); if (k === "inCommit") { await click(`#${cid} summary`); await sleep(20); } await ev(`document.getElementById(${q(id)}).click()`); await sleep(20); await type("typed on " + k); const hotData = await ev(`JSON.parse(JSON.stringify(__db.snap()))`);

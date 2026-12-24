@@ -28,7 +28,9 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines.
- const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`,p=`${id}-f${fi}`,head=(h4,more='')=>`${box}<div class="fhead">${h4}${wide(p+'-w',at,f.path)}${more}</div>`;
+ // last: a file that changed type (a link that became a file) is two boxes with one path; a comment on the file goes to the last, the file as it is now, so only that has the button.
+ const last=new Map(files.map((f,i)=>[f.path,i]));
+ const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`,p=`${id}-f${fi}`,head=(h4,more='')=>`${box}<div class="fhead">${h4}${last.get(f.path)===fi?wide(p+'-w',at,f.path):''}${more}</div>`;
   if(gen(f)&&f.tag==='deleted')return head(`<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4>`)+'</div>';
   const lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.

@@ -15,7 +15,7 @@
 html:is([data-db="none"],[data-db="view"]) button.add{display:none}
 /* The button that comments on a whole node, file or commit: as quiet as a line's +, but always there. In a narrow file box, and for a commit on a narrow page, only its + is seen. */
 .wide{padding:3px 9px;border:var(--border);border-radius:var(--radius);background:none;color:inherit;font:600 13px/1.4 var(--font-text);white-space:nowrap;cursor:pointer}
-.wide::before{content:"+ " / ""}
+.wide::before{content:"+ ";content:"+ " / ""}
 .fhead .wide{margin-left:auto;color:var(--ink-soft)}.fhead .wide:last-child{margin-right:14px}.wide+.viewed{margin-left:0}
 .commits li{position:relative}.commits li>.wide{position:absolute;right:4px;top:6px;color:var(--ink-soft)}.commits .wide+details>summary{padding-right:165px}
 @container(max-width:480px){.fhead .wide span{display:none}}
