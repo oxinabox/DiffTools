@@ -196,3 +196,53 @@ test("findMoves: big diffs stay fast, whatever they hold: 20,000 changed lines n
     assert.ok(reads < 2e7, `${name}: ${reads} reads`);
   }
 });
+
+test("findMoves: lines that repeat close together cost no more: twice the lines is about twice the work, not four times", () => {
+  // groups of p different lines, each group k times in a row: doubles are p 1, k 2
+  const lines = (p, k, n) => Array.from({ length: n }, (_, i) => `value_${Math.floor(i / (p * k))}_${i % p} = compute(1)`);
+  const work = l => { let reads = 0; const files = diffOf({ "a.py": minus(l), "b.py": plus(l) });
+    for (const r of files.flatMap(f => f.rows)) for (const p of ["k", "t"]) { const v = r[p]; Object.defineProperty(r, p, { get: () => (reads++, v) }); }
+    const moves = findMoves(files); return [reads, moves.reduce((s, m) => s + m.len, 0)]; };
+  for (const [p, k] of [[1, 2], [1, 3], [1, 10], ...[2, 3, 4, 5, 6, 7, 8, 9].flatMap(p => [[p, 2], [p, 3], [p, 10]])]) {
+    const n = 4 * p * k * 5, [once, len] = work(lines(p, k, n)), [twice] = work(lines(p, k, 2 * n));
+    assert.equal(len, n, `${p} lines ${k} times: the whole block moves`);
+    assert.ok(twice < 2.5 * once, `${p} lines ${k} times: ${once} reads for ${n} lines, ${twice} for ${2 * n}`);
+  }
+});
+
+test("findMoves: text in any script says something: Russian and Chinese lines move too", () => {
+  for (const line of ["строка документа номер", "这是文档的一行内容非常重要请注意"]) {
+    const l = ["а", "б", "в", "г", "д", "е"].map(x => `${line} ${x}`);
+    assert.deepEqual(found(diffOf({ "a.md": minus(l), "b.md": plus(l) })), ["a.md 1-6 > b.md 1-6: 6"]);
+  }
+});
+
+test("findMoves: a licence header is no move, whatever its comment sign, and code after it moves without it", () => {
+  for (const sign of ["#", "//", " *", "--", ";", "%", "<!--"]) {
+    const header = Array.from({ length: 8 }, (_, i) => `${sign} Licensed under the made-up licence, clause ${i}`);
+    assert.deepEqual(found(diffOf({ "a.py": minus(["#!/bin/sh", "", ...header, "", ...fn("gone", 9)]), "b.py": plus([...header, "", ...fn("fresh", 9)]) })), [], sign);
+    assert.deepEqual(found(diffOf({ "a.py": minus([...header, "", ...fn("feed")]), "b.py": plus([...header, "", ...fn("feed")]) })), ["a.py 10-15 > b.py 10-15: 6"], sign);
+  }
+});
+
+test("findMoves: a licence header is no move when another year or a coding line stands above it (optlang 8b4a983c0)", () => {
+  const licence = Array.from({ length: 8 }, (_, i) => `# Licensed under the made-up licence, clause ${i}`);
+  assert.deepEqual(found(diffOf({ "a.py": minus(["# Copyright 2013 Ada Example", ...licence, "", ...fn("gone", 9)]),
+    "b.py": plus(["# -*- coding: utf-8 -*-", "", "# Copyright 2017 Ada Example", ...licence, "", ...fn("fresh", 9)]) })), []);
+});
+
+test("findMoves: a comment that is not at the top of both files moves like code", () => {
+  const note = Array.from({ length: 6 }, (_, i) => `# How the feed works, part ${i}`), move = to => found(diffOf({ "a.py": minus([...fn("gone"), ...note]), "b.py": plus(to) }));
+  assert.deepEqual(move([...fn("fresh"), ...note]), ["a.py 7-12 > b.py 7-12: 6"]);
+  assert.deepEqual(move(note), ["a.py 7-12 > b.py 1-6: 6"]);
+  const later = diffOf({ "a.py": minus(note), "b.py": plus(note) }); for (const r of later.flatMap(f => f.rows)) { if (r.o) r.o += 40; if (r.n) r.n += 40; }   // a hunk at line 41
+  assert.deepEqual(found(later), ["a.py 1-6 > b.py 1-6: 6"]);
+});
+
+test("findMoves: a good stretch stays one block when a badly edited one follows or precedes it", () => {
+  const good = fn("good", 60), bad = fn("bad", 40), edit = (l, n) => l.map((t, i) => i % n === n - 1 ? t + " # edited" : t);
+  const one = (gone, came) => findMoves(diffOf({ "a.py": minus(gone), "b.py": plus(came) })).map(m => m.len);
+  const [after, before] = [one([...good, ...bad], [...edit(good, 6), ...edit(bad, 2)]), one([...bad, ...good], [...edit(bad, 2), ...edit(good, 6)])];
+  assert.ok(after.length === 1 && after[0] >= 50, `${after}`);
+  assert.ok(before.length === 1 && before[0] >= 50, `${before}`);
+});
