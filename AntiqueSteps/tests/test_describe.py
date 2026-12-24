@@ -34,7 +34,7 @@ HOSTILE = r"""
 <javascript:window.__pwn=1> <https://example.com/ok>
 
 ![x" onerror="window.__pwn=1](https://example.com/p.png) ![y](javascript:window.__pwn=1) ![z](data:image/png;base64,AAAA) ![w](../../../../etc/passwd) ![v](//evil.example/t.png)
-![<img src=x onerror=window.__pwn=1>](docs/p.png)
+![<img src=x onerror=window.__pwn=1>](https://example.com/p.png) ![x" onerror="window.__pwn=1](docs/p.png)
 
 | <script>x</script> | <details> |
 |:-:|--|
