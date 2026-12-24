@@ -7,10 +7,10 @@
 //    Confirm again makes a draft with the current tips; a draft is shown on top of a submitted verdict; another tab's submitted verdict arrives at any moment;
 //  - tone: the book's colour comes from the verdict only ("agent says: ..." is text); no db, a failing user capability, and reads that never answer leave the buttons off with a note.
 // Exits 1 and lists every failure.
-const { launch } = require("./cdp"), fx = require("./commentfx");
+const { launch } = require("./cdp"), clock = require("./clock"), fx = require("./commentfx");
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: verdict.js PAGE.html"); process.exit(2); }
-const q = JSON.stringify, sleep = ms => new Promise(r => setTimeout(r, ms)), DR = "data/users/u1/lists/drafts/";
+const q = JSON.stringify, DR = "data/users/u1/lists/drafts/";
 
 const panel = `(() => { const v = document.getElementById("verdict"); if (!v) return null; const bs = [...v.querySelectorAll(".vbtns button")];
   return { pressed: bs.filter(x => x.getAttribute("aria-pressed") === "true").map(x => x.dataset.v), tabs: bs.map(x => x.tabIndex), off: bs.every(x => x.disabled), blocking: v.querySelector("#vblock").checked, blockOff: v.querySelector("#vblock").disabled,
@@ -20,7 +20,7 @@ const key = async (b, k, code, vk, modifiers = 0) => { for (const type of ["keyD
 const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowUp", 38], Down: ["ArrowDown", 40] };   // [key and code, virtual key code]
 
 (async () => {
-  const b = await launch(), fails = new Set(), fail = (...p) => fails.add(p.join(" ")); let script;
+  const b = await launch(), sleep = ms => b.pass(ms), fails = new Set(), fail = (...p) => fails.add(p.join(" ")); let script; await clock.install(b);   // every wait below is on the page's clock (clock.js)
   const same = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(where + `: got ${q(got)}, wanted ${q(want)}`); };
   const ok = (where, c) => { if (!c) fail(where); };
   b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
@@ -28,7 +28,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
     script = await fx.install(b, opts); await b.open(page, width);
   };
-  const upto = async (expr, what, ms = 3000) => { for (let i = 0; i < ms / 50; i++) { if (await b.ev(`!!(${expr})`)) return true; await sleep(50); } fail("timed out waiting for " + what); return false; };
+  const upto = async (expr, what, ms = 3000) => { try { await fx.until(b, expr, what, ms); return true; } catch (e) { fail(e.message); return false; } };
   const ready = () => upto(`document.documentElement.dataset.db === "ok" && document.getElementById("verdict") && !document.querySelector(".vbtns button").disabled`, "the verdict panel, enabled");
   const press = v => b.ev(`document.querySelector('.vbtns button[data-v="${v}"]').click()`);
   const docs = p => b.ev(`__db.docs(${q(p)})`);
