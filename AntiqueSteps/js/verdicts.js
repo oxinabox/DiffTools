@@ -12,12 +12,12 @@ const vclicks=clicks(own);
 const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
 const ask=(node,rec)=>{const id='v-'+node;
  return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,id,rec&&{...rec,id},
-  ()=>track(rec?DB.putDraft(id,rec):DB.dropDraft(id)))};
+  ()=>track(rec?DB.putDraft(id,rec):DB.dropDraft(id),id,rec&&{...rec,id}))};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
 // confirm: the same verdict again on the tips of now (Confirm again, or pressing the verdict that is already pressed while it is stale).
 const setVerdict=(node,verdict,blocking,confirm)=>{
  if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
- const cur=curOf(node);if(cur&&!vclicks.out[node]&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm)return;   // nothing would change (unless a write is still out: then this one settles it)
+ const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm)return;   // nothing would change
  // the versions written over, and this one, are this tab's own past: comments.js, `written`
  const id='v-'+node,over=[draftOf(node)?.at,vclicks.asked[node]?.r?.at].filter(Boolean),
   rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[]].map(t=>t+1))});

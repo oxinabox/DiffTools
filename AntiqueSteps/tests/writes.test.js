@@ -35,3 +35,18 @@ test("a write that fails after one that was answered but is not in a snapshot ye
   const d = start(); d.snap([], false); d.a.took("a", NEW); d.fail(null, NEW); d.snap([], false); assert.deepEqual([d.list, d.done], [[NEW], 0]); d.snap([NEW], false); assert.deepEqual([d.list, d.done], [[NEW], 0]);
   d.snap([], false); assert.deepEqual([d.list, d.done], [[], 1], "then the removal is in");
 });
+
+test("a write without an answer is held until it is answered, or a confirmed snapshot has it; each write of a row has its own outcome", async () => {
+  const o = start(), out = () => { const c = {}; c.p = new Promise((y, n) => { c.yes = y; c.no = n; }); return c; }, state = async p => Promise.race([p.then(() => "in", () => "refused"), new Promise(r => setImmediate(() => r("open")))]);
+  const w1 = out(), w2 = out(), w3 = out(); o.snap([OLD], false); const d1 = o.a.hold(w1.p, "a", NEW), d2 = o.a.hold(w2.p, "a", row("a", 3)), d3 = o.a.hold(w3.p, "a", null);
+  o.snap([NEW], true); o.snap([NEW], null); assert.deepEqual([await state(d1), o.a.waits()], ["open", true], "pending, or from the cache: no outcome");
+  o.snap([row("a", 3)], false); assert.deepEqual([await state(d1), await state(d2), o.a.waits()], ["open", "in", true]);
+  w1.no(new Error("no")); w3.yes(); assert.deepEqual([await state(d1), await state(d3), o.a.waits(), o.list], ["refused", "in", false, []]);
+});
+
+test("a held write a snapshot has: it shows over an older acknowledged write; an acknowledged later one shows first, and the hold lasts until that is settled", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] }); const never = new Promise(() => {}), LAST = row("a", 3);
+  const o = start(); o.a.took("a", OLD); o.a.hold(never, "a", NEW); o.snap([NEW], false); assert.deepEqual([o.list, o.a.waits()], [[NEW], false]);
+  const l = start(); l.a.hold(never, "a", NEW); l.a.took("a", LAST); l.snap([NEW], false); assert.deepEqual([l.list, l.a.waits()], [[LAST], true], "which of the two is in last is not known yet");
+  t.mock.timers.tick(ACK_MS); assert.deepEqual([l.list, l.a.waits()], [[NEW], false]);
+});

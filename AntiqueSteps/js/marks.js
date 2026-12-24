@@ -6,7 +6,7 @@ const byMark=l=>new Map(l.map(r=>[r.id,r])),ownMarks=acks((a,b)=>a.at===b.at,l=>
 const markNow=id=>id in mclicks.asked?mclicks.asked[id].rec:S.marks.get(id);
 let markedAt=0;
 // rec: the row to write, or null to take the mark off
-const putMark=(id,rec,what)=>mclicks.ask(id,{rec},rec?`save the ${what}`:`remove the ${what}`,id,rec&&{...rec,id},()=>DB.putMark(id,rec));
+const putMark=(id,rec,what)=>mclicks.ask(id,{rec},rec?`save the ${what}`:`remove the ${what}`,id,rec&&{...rec,id},async()=>{await DB.putMark(id,rec);ownMarks.took(id,rec&&{...rec,id})});
 // A click takes off a mark that holds; one that is not there, or is stale, is made on what is shown now.
 const toggleMark=(node,path)=>{if(S.ml!=='ok')return;
  const file=path!==undefined,r=markAt(markNow,node,path),now=file?SIDES[node][path]:{tips:{...tipsNow(node)}};   // a copy: the db takes only plain objects, and tipsNow's has no prototype

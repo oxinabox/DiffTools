@@ -16,8 +16,11 @@ const gone=d=>sentIds.has(d.id)&&(!d.kind||sentIds.get(d.id).has(d.at));
 const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d));
 // A verdict is not sent until the submitted ones have all been read: without them it could be ordered below one, or be a leftover draft that was already sent.
 const waitsForVerdicts=ds=>S.vread!=='ok'&&ds.some(d=>d.kind);
-// Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
-const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;if(id)own.took(id,row??null);return r}finally{set({pending:S.pending-1})}};
+// Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them. One without an answer in time (its error's `out`, db.js)
+// is held, and its error gets `done` (writes.js, hold).
+const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;if(id)own.took(id,row??null);return r}catch(x){if(x.out)(x.done=own.hold(x.out,id,row??null)).catch(()=>{});throw x}finally{set({pending:S.pending-1})}};
+// A comment draft's write failed, or has no answer yet: then the message changes with the outcome.
+const tellDraft=(x,did)=>{const err=saidOf(x,did);set({err});x.done?.then(()=>'',y=>saidOf(y,did)).then(now=>{if(S.err===err)set({err:now})})};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
 const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
  {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
@@ -34,13 +37,13 @@ const reveal_=row=>{
 // Put every comment of the shown node where it belongs, the open composer, and the header's counter. Cards are rebuilt only when the node, the
 // drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
 const paintComments=()=>{
- const node=review.querySelector('section.node'),n=left().length,unsure=Object.keys(vclicks.out),out=document.getElementById('outdated'),held=waitsForVerdicts(left());
+ const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated'),held=waitsForVerdicts(left());
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
   (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'')+
   (!held?'':S.vread==='wait'?' (reading the submitted verdicts before a verdict can be sent)':' (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)')+
-  (unsure.length?` (Submit waits: the database has not said whether the last verdict on ${unsure.join(', ')} was saved; set it again to go on)`:'');
- document.getElementById('submit').disabled=!n||held||unsure.length>0||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
+  (own.waits()?' (Submit waits: no answer yet whether your last changes are saved; reload to check)':'');
+ document.getElementById('submit').disabled=!n||held||own.waits()||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
  document.getElementById('oldertext').textContent=`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
@@ -80,9 +83,9 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
  try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),row=c.edit?d&&{...d,body:c.body.trim()}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),body:c.body.trim(),author:DB.author,at:Date.now()};
   if(c.edit)await track(DB.editDraft(id,row?.body??c.body.trim()),row&&id,row);
   else await track(DB.putDraft(id,row),id,{...row,id});
-  const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
+  const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft')}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id and time, so what it writes again is the same docs with the same data.
-const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds)||Object.keys(vclicks.out).length)return;
+const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds)||own.waits())return;
  const key=JSON.stringify(ds.map(d=>[d.id,d.body,d.at,d.verdict,d.blocking]));if(attempt?.key!==key)attempt={key,id:rid(),at:Date.now()};
  // The newest submitted time wins (verdict.js), so a batch with a verdict goes above every other batch's verdict seen, whatever that device's clock says. If that moves a
  // failed try's time, it is a new batch: that try's marker may have landed, and a submitted batch is never rewritten.
@@ -126,7 +129,7 @@ const wireComments=()=>{
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
   else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
-  else if(del)track(DB?.dropDraft(id),id,null).catch(x=>set({err:'Could not delete the draft: '+x.message}));
+  else if(del)track(DB?.dropDraft(id),id,null).catch(x=>tellDraft(x,'delete the draft'));
   else if(e.target.closest('.composer .cancel')){if(!S.saving){const c=S.compose,keep=stayed();newId=null;set({compose:null});if(c&&keep)back(c,c.edit)}}});
  review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
