@@ -36,7 +36,7 @@ def picture(repo, spec, folder, known):
     if not found:
         return blob
     kind, width, height = found
-    if why := pictures.refused(len(data), width, height, sum(p["size"] for p in known.values() if p and "size" in p)):
+    if why := pictures.refused(len(data), width, height, [p["size"] for p in known.values() if p and "size" in p]):
         known[blob] = {"why": why}
         return blob
     name = f"img/{blob}.{kind}"

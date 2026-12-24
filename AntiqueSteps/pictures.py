@@ -2,7 +2,8 @@
 
 import struct
 
-# shortcut: chosen, not documented for artifacts: far over any picture in this repo (0.4 MB), and all of them together (15 MB); raise them when a real page needs it
+# An artifact's `publish_files` takes at most 256 files a call, 32 MiB a file and 64 MiB in all: these leave room for the page itself, which may have 16 MiB.
+COUNT = 200  # pictures of a page
 LARGEST, ALL = 5_000_000, 50_000_000  # bytes: one picture, and all of a page
 PIXELS = 50_000_000  # a file of a few kB can unpack to gigabytes in the reader's browser
 
@@ -18,12 +19,14 @@ def header(data):
 
 
 def refused(size, width, height, taken):
-    """Why a picture is left out of a page whose pictures already take `taken` bytes, as a sentence for its box, or None."""
+    """Why a picture is left out of a page that already has pictures of the sizes `taken`, as a sentence for its box, or None."""
     if size > LARGEST:
         return f"This picture is larger than {LARGEST / 1e6:g} MB, so it is not shown."
     if width * height > PIXELS:
         return f"This picture is {width} × {height} pixels, too many for a browser to unpack, so it is not shown."
-    if taken + size > ALL:
+    if len(taken) >= COUNT:
+        return f"A page may have at most {COUNT} pictures, and this one is over that, so it is not shown."
+    if sum(taken) + size > ALL:
         return f"The pictures of a page may take {ALL / 1e6:g} MB together, and this one no longer fits, so it is not shown."
     return None
 

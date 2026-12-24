@@ -93,7 +93,7 @@ A changed PNG, JPEG, GIF or WebP shows in its box, in the node's whole diff and 
 
 The pictures are read from git and written once per blob to `img/`, like those of descriptions. The branches are under review, so the bytes decide what a file is, not its name: anything else keeps the sentence for binary files, and a generated picture does too. An SVG shows as a text diff only, since an SVG file beside the page could run scripts when opened.
 
-Limits (`pictures.py`): 5 MB and 50 million pixels for one picture, 50 MB for all of a page, descriptions first, then the whole diffs, then the commits. A picture over one is not written; its box says why, and so does the build on stderr. These numbers are ours: no documented limit for an artifact's files is known. The rotation in a JPEG's EXIF is not read, so such a photo may still move what is below it when it loads.
+Limits (`pictures.py`): 5 MB and 50 million pixels for one picture, 200 pictures and 50 MB for all of a page, descriptions first, then the whole diffs, then the commits. A picture over one is not written; its box says why, and so does the build on stderr. They keep a page with its pictures within one call of `publish_files`: at most 256 files, 32 MiB a file and 64 MiB in all. The rotation in a JPEG's EXIF is not read, so such a photo may still move what is below it when it loads.
 
 ### Generated files
 

@@ -134,7 +134,7 @@ def test_a_generated_picture_is_left_out_like_generated_text(built, tmp_path):
     assert (sides(data), out, (tmp_path / "img").exists()) == ({}, "", False)
 
 
-@pytest.mark.parametrize("limit, value, says", [("LARGEST", 2000, "larger than 0.002 MB"), ("PIXELS", 60, "10 × 7 pixels"), ("ALL", 2300, "0.0023 MB together")])
+@pytest.mark.parametrize("limit, value, says", [("COUNT", 1, "at most 1 pictures"), ("LARGEST", 2000, "larger than 0.002 MB"), ("PIXELS", 60, "10 × 7 pixels"), ("ALL", 2300, "0.0023 MB together")])
 def test_a_picture_over_a_limit_says_why_and_is_not_written(built, monkeypatch, tmp_path, limit, value, says):
     monkeypatch.setattr(pictures, limit, value)
     small, big = png(8, 6), png(10, 7, extra=bytes(2200))
