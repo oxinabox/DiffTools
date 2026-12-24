@@ -90,8 +90,25 @@ test("a click written twice, whose first attempt lands after a later click: the 
   const d = line(); await d.ask("sent", R1); await d.snap(R1); await d.dropTwice(); await d.snap(); await d.ask("next", R2); await d.snap(R2); await d.snap(); assert.deepEqual(d.log, ["next"], "Submit's delete was the one written twice");
 });
 
+test("a click that ended in an error lands while the answer to the later one is still believed (its snapshot came first): that one is made again at once", async () => {
+  const o = line(); await o.ask("first", R1, "timeout"); await o.ask("second", R2, "", () => o.own.snap([R2], false)); await o.snap(R1); assert.deepEqual(o.log, ["second"]);
+});
+
 test("both attempts of a click ended in an error, and land one by one, each after a later click: that click is made again each time", async () => {
   const o = line(); await o.ask("first", R1, "unavailable", null, true); await o.snap(R1); await o.ask("second", R2); await o.snap(R2); await o.snap(R1); assert.deepEqual(o.log, ["second"]);
+});
+
+test("a delete in doubt, then the next click, then another tab's row: that row's removal is not taken for the late delete. A row of this tab, or the one the delete was to remove, changes nothing", async () => {
+  const doubt = { error: o => o.drop("timeout"), "first of two attempts": o => o.dropTwice(), "no answer": async o => { o.own.hold(new Promise(() => {}), "a", null, true).then(late => late && o.log.push("next")); } };
+  for (const how in doubt) {
+    const upto = async () => { const o = line(); await o.snap(R1); await doubt[how](o); await o.ask("next", R2); return o; };
+    const a = await upto(); await a.snap(R2); await a.snap(R3); assert.deepEqual(a.own.snap([], true), [], how + ": not shown again either"); await a.snap(); assert.deepEqual([a.log, a.own.now("a"), a.own.waits()], [[], null, false], how);
+    const f = await upto(), R4 = row("a", 4); await f.snap(R2); await f.snap(R3); await f.drop("timeout"); await f.ask("last", R4); await f.snap(R4); await f.snap(); assert.deepEqual(f.log, ["last"], how + ": a second delete in doubt, made after the other tab's row, still counts");
+    const b = await upto(); await b.snap(R3); await b.snap(); assert.deepEqual(b.log, [], how + ": the other tab's row came while the answer to the click was still believed");
+    const c = await upto(); await c.snap(R1); await c.snap(R2); await c.snap(); assert.deepEqual(c.log, ["next"], how + ": the row to remove was still there");
+    const d = line(); await d.snap(R1); await doubt[how](d); await d.ask("next", R2, "", () => d.own.snap([R2], false)); await d.snap(R2); await d.snap(); assert.deepEqual(d.log, ["next"], how + ": this tab's row was in a snapshot before its write was answered");
+    const e = await upto(); e.own.snap([R3], true); e.own.snap([R3], null); await e.snap(R2); await e.snap(); assert.deepEqual(e.log, ["next"], how + ": only a confirmed snapshot counts");
+  }
 });
 
 test("Submit's own delete that lands after the next click: that click is made again; an older click that lands after Submit's delete: the delete is", async () => {

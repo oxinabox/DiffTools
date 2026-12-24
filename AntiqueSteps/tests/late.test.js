@@ -38,6 +38,30 @@ test("a discard, and Submit's own delete, written twice: the first attempt lands
   }
 });
 
+// another tab's writes: s.put and s.remove
+const byOther = (verdict, at) => ({ kind: "verdict", node: "A1", verdict, blocking: verdict === "changes", tips: { A1: T1 }, author: "u1", at });
+const noAnswer = p => { const h = p.DB(), { dropDraft } = h; h.dropDraft = async () => { h.dropDraft = dropDraft; await new Promise(r => setTimeout(r, 20000)); throw Object.assign(new Error("no answer"), { out: new Promise(() => {}) }); }; };
+
+test("a delete in doubt, the next verdict, and then another tab replaces that one and submits or discards its own: nothing is brought back", async t => {
+  clock(t);
+  for (const how of ["submit", "clearVerdict"]) for (const doubt of ["error", "no answer"]) for (const end of ["submits", "discards"]) {
+    const at = [how, doubt, end].join(", "), { s, p, db } = await open(); p.setVerdict("A1", "comment", false); await run(4000); if (doubt === "error") s.failWrite(1, "timeout", "v-A1$"); else noAnswer(p); p[how]("A1"); await run(21000);
+    p.setVerdict("A1", "approve", false); await run(4000); assert.equal(db(V).verdict, "approve", at); const other = byOther("changes", Date.now()); s.put(V, other); await run(4000); assert.deepEqual([p.curOf("A1").source, p.curOf("A1").verdict], ["draft", "changes"], at);
+    if (end === "submits") { const { kind, ...sent } = other; s.put("review/zz/verdicts/A1", { ...sent, batch: "zz", sent: Date.now() }); s.put("review/zz", { status: "submitted", count: 0, verdicts: 1, author: "u1", at: Date.now(), tips: {} }); await run(500); } s.remove(V); const n = s.log.length; await run(10000);
+    assert.deepEqual([db(V), s.log.length, p.left().length], [undefined, n, 0], at); if (end === "submits") assert.deepEqual([p.curOf("A1").source, p.curOf("A1").verdict], ["submitted", "changes"], at);
+  }
+});
+
+test("...accepted: another tab discards the new verdict itself, which looks like the late delete: it comes back, once", async t => {
+  clock(t); const { s, p, db } = await open(); p.setVerdict("A1", "comment", false); await run(4000); s.failWrite(1, "timeout", "v-A1$"); p.clearVerdict("A1"); await run(4000); p.setVerdict("A1", "approve", false); await run(4000);
+  s.remove(V); await run(8000); assert.equal(db(V).verdict, "approve"); s.remove(V); await run(8000); assert.deepEqual([db(V), p.left().length], [undefined, 0]);
+});
+
+test("...the draft to remove was another tab's, and shows again before the delete lands: that is no new row, and the verdict set since is written again", async t => {
+  clock(t); const { s, p, db } = await open(); s.put(V, byOther("comment", 5)); await run(500); s.failAfter(1, "timeout", "v-A1$", 9000); p.clearVerdict("A1"); await run(4000); assert.equal(db(V).verdict, "comment"); p.setVerdict("A1", "approve", false); await run(9000);
+  assert.deepEqual([db(V)?.verdict, p.curOf("A1")?.verdict, s.log.map(w => w.op)], ["approve", "approve", ["set", "delete", "set"]]);
+});
+
 test("a comment draft whose save or edit was written twice: the first attempt lands after a later wording, which is written again and is what Submit sends", async t => {
   clock(t);
   for (const lag of [0, 300]) for (const first of ["save", "edit"]) {

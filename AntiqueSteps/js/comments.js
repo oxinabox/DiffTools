@@ -17,7 +17,7 @@ const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d));
 const waitsForVerdicts=ds=>S.vread!=='ok'&&ds.some(d=>d.kind);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them. One without an answer in time (its error's `out`, db.js)
 // is held, and its error gets `done` (writes.js, hold).
-const track=async(p,id,row,again)=>{set({pending:S.pending+1});try{const r=await p;if(id)own.took(id,row??null);return r}
+const track=async(p,id,row,again)=>{if(id)own.ours(id,row);set({pending:S.pending+1});try{const r=await p;if(id)own.took(id,row??null);return r}
  catch(x){if(x.out)(x.done=own.hold(x.out,id,row??null,again)).catch(()=>{});else if(id&&!again&&!REFUSED.includes(x.code))unsure(id,row??null,true)();throw x}finally{set({pending:S.pending-1})}};
 // A comment draft's writes go one at a time, so that the last one asked for is the last one made.
 const turn=Object.create(null),inTurn=(id,f)=>turn[id]=(turn[id]??Promise.resolve()).then(f,f);

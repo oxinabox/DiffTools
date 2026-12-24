@@ -14,31 +14,38 @@ const ACK_MS=3000;
 // was asked last. waits(): whether any is held, but for the quiet ones: those Submit need not wait for. No p: the write ended in an error, so only a snapshot can say that it is in after all.
 // quiet 'first': the first of two attempts (db.js, retried). The second makes the same row, so seeing that row says nothing of the first until a later write has replaced it: not while the last
 // write known to be in made the same row, nor while the later one is answered but in no snapshot yet.
-const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Object.create(null),lost=Object.create(null),top=Object.create(null);let raw=[],count=0,pend,marks=false,held=[];
+// over: a confirmed snapshot had a row that is not one of `mine`, so another tab has written since, and what that tab does next (submits it: the row goes) looks like a held delete that lands. From
+// then on nothing is written again for the held ones. mine: this tab's rows (ours: from the click on, a snapshot can come before the answer) and the one that was there when a write was held:
+// a delete may be out while the row it is to remove still shows, whoever wrote that.
+const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Object.create(null),lost=Object.create(null),top=Object.create(null),mine=Object.create(null),sure=Object.create(null);let raw=[],count=0,pend,marks=false,held=[];
  const hit=(d,r)=>r===null?!d:!!d&&same(d,r),at=id=>raw.find(d=>d.id===id),put=(m,id,r)=>r===null?m.delete(id):m.set(id,r);
  // `snap`: the list is a snapshot that just arrived; only such a list can say a write is in (an older one may agree with it by chance: add then delete, or edit and back).
  const merge=snap=>{const m=new Map(raw.map(d=>[d.id,d]));
   for(const [id,r] of Object.entries(ack))if(snap&&hit(m.get(id),r))delete ack[id];else put(m,id,r);
   for(const [id,f] of Object.entries(lost))if(hit(m.get(id),f.row))put(m,id,f.was);
   // a snapshot holds this tab's writes that are still out: one with a later write acknowledged since is not what was asked last
-  for(const h of held)if(newer(h)&&!h.last&&hit(m.get(h.id),h.row))put(m,h.id,top[h.id]);
+  for(const h of held)if(newer(h)&&!h.last&&!h.over&&hit(m.get(h.id),h.row))put(m,h.id,top[h.id]);
   return [...m.values()]};
  // a row that is missing proves no removal while the write that made it is answered but in no snapshot yet
  const landed=(id,r)=>hit(at(id),r)&&(r!==null||!(id in ack));
  const newer=h=>nth[h.id]>h.n;   // whether a write made after h is acknowledged (nth: by the order of the writes, not of their answers)
  const found=()=>{for(const id in lost){const f=lost[id];if(landed(id,f.row)){delete lost[id];delete ack[id];f.done()}}
-  for(const h of held)if(h.id&&!landed(h.id,h.row))h.seen=false;else if(h.id&&!h.seen&&!(h.quiet&&(h.id in top&&hit(top[h.id],h.row)||(newer(h)?h.id in ack:h.quiet==='first')))){if(!newer(h)){delete ack[h.id];top[h.id]=h.row;nth[h.id]=h.n}
-   held.forEach(o=>{if(o.id===h.id&&hit(o.row,h.row))o.seen=true});h.end(true)}};   // one landing ends one of two attempts: the other counts once the row has been another one
+  for(const h of held)if(h.id&&!landed(h.id,h.row))h.seen=false;else if(h.id&&!h.seen&&!(h.quiet&&(h.id in top&&hit(top[h.id],h.row)||h.quiet==='first'&&(!newer(h)||h.id in ack)))){if(!newer(h)){delete ack[h.id];top[h.id]=h.row;nth[h.id]=h.n}
+   // one landing ends one of two attempts: the other counts once the row has been another one. One that is over does nothing with it, so it leaves it to the next
+   if(!h.over)held.forEach(o=>{if(o.id===h.id&&hit(o.row,h.row))o.seen=true});h.end(true)}};
+ const ours=(id,r)=>{if(r)(mine[id]??=[]).push(r)};
+ // a confirmed snapshot came; sure: the last row of each doc in one
+ const others=()=>{for(const h of held){const r=at(h.id);if(r&&!mine[h.id]?.some(m=>same(r,m)))h.over=true}raw.forEach(d=>sure[d.id]=d)};
  const later=f=>setTimeout(()=>{if(f()&&pend!==true&&pend!==null){found();show(merge(false))}},ACK_MS);
  const took=(id,row,n=++count)=>{delete lost[id];ack[id]=top[id]=row;nth[id]=n;show(merge(false));setTimeout(()=>{if(!ended()&&nth[id]===n&&id in ack){delete ack[id];if(pend!==true&&pend!==null)found();show(merge(false))}},ACK_MS)};
- return {raw:()=>raw,last:id=>top[id],now:id=>merge(false).find(d=>d.id===id)??null,took,
-  snap(l,p){raw=l;pend=p;marks||=p===true;merge(true);if(p!==true&&p!==null)found();return merge(false)},
+ return {ours,raw:()=>raw,last:id=>top[id],now:id=>merge(false).find(d=>d.id===id)??null,took,
+  snap(l,p){raw=l;pend=p;marks||=p===true;const sent=p!==true&&p!==null;if(sent)others();merge(true);if(sent)found();return merge(false)},
   forget:ids=>{ids.forEach(id=>delete ack[id]);show(merge(false))},
   failed(id,row,was,done){if(marks&&pend===false&&landed(id,row)){took(id,row);return true}
    const f=lost[id]={row,was,done};show(merge(false));later(()=>lost[id]===f);return false},
   waits:()=>held.some(h=>!h.quiet),
   hold:(p,id,row,again,quiet)=>new Promise((yes,no)=>{const h={id,row,again,quiet,n:++count,end(ok,x){if(!held.includes(h))return;if(ok&&newer(h)&&!again){h.last=true;return show(merge(false))}
-    const late=newer(h)?!!(h.row||top[id])&&(hit(at(id),top[id])||held.some(o=>o.id===id&&hit(at(id),o.row))):undefined;held=held.filter(o=>o!==h);ok?yes(late):no(x);show(merge(false))}};held=[...held,h];
+    const late=newer(h)?!h.over&&!!(h.row||top[id])&&(hit(at(id),top[id])||held.some(o=>o.id===id&&hit(at(id),o.row))):undefined;held=held.filter(o=>o!==h);ok?yes(late):no(x);show(merge(false))}};ours(id,row);ours(id,sure[id]);held=[...held,h];
    p?.then(()=>{if(held.includes(h)&&id&&!newer(h))took(id,row,h.n);h.end(true)},x=>h.end(false,x));if(marks&&pend===false)found();later(()=>held.includes(h))})}};
 // What to say of a draft's write that ended with the error x (did: what it was to do).
 const saidOf=(x,did)=>x.done?`No answer yet from the database: it may or may not ${did}. Submit waits for it; reload the page to check.`:`Could not ${did}: ${x.message}`;
@@ -48,7 +55,7 @@ const saidOf=(x,did)=>x.done?`No answer yet from the database: it may or may not
 // A republish must not lose a click whose write is still out: the hot snapshot keeps unwritten(), and the new page writes that again once it has the db (take(); keep() may come before or after).
 // own: the acks of the list the doc is in, `row` what the write makes of the row `key` in it. An error goes when a later write of the same doc is answered, or the failed one turns out to be in.
 // redo(id, e): makes the click e again. The reader's last click wins: a held write that lands after a later click was saved is written over with that one, once for each such write.
-// So is one that ended in an error which does not say it was refused (doubt; write() gets it as unsure, for a first attempt), but nothing waits for it. shortcut: if that one took the doc away, another tab's removal looks the same, and is undone once.
+// So is one that ended in an error which does not say it was refused (doubt; write() gets it as unsure, for a first attempt), but nothing waits for it. shortcut: if that one took the doc away, another tab's removal of the later click's row looks the same, and is undone once.
 const clicks=(own,redo)=>{const asked=Object.create(null),saved=Object.create(null),last=Object.create(null),errs=Object.create(null),open=Object.create(null);let kept=null;
  const calm=id=>{const was=errs[id];delete errs[id];if(was&&S.err===was)set({err:''})},tell=(id,t)=>set({err:errs[id]=t});
  // e's write is in (late: hold's answer)
@@ -57,7 +64,7 @@ const clicks=(own,redo)=>{const asked=Object.create(null),saved=Object.create(nu
  return {asked,
   // Submit's own delete of a doc: in the line of its clicks, but not shown, and a failure is not told. Rejects as the write does.
   drop(id,e,key,write){const p=(last[id]??Promise.resolve()).then(()=>write(()=>doubt(id,e,key,null))).then(()=>{own.took(key,null);own.forget([key]);saved[id]=e},x=>{doubt(id,e,key,null,x);throw x});last[id]=p.catch(()=>{});return p},
-  ask(id,e,what,key,row,write){asked[id]=e;set({});
+  ask(id,e,what,key,row,write){asked[id]=e;own.ours(key,row);set({});
    // the outcome is known (x: the refusal, or null; said: what a held one's error said). After a refusal the latest click still without an outcome shows, if none was saved since; else what the db
    // holds. A held click that is refused after a later one says nothing.
    const end=(x,said,late)=>{if(!x)settled(id,e,late);if(late)return;
