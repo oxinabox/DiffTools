@@ -99,7 +99,7 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
         const r = await b.ev(fit);
         if (r.buttons < 4) fail(`${theme} at ${w}px: the test found only ${r.buttons} card buttons`);
         if (r.bad.length) fail(`${theme} at ${w}px: ${r.bad.join("; ")}`);
-        if (r.width > w + 2) fail(`${theme} at ${w}px: the page scrolls sideways (${r.width}px wide)`);   // the bare page is 2px over at 360
+        if (r.width > w) fail(`${theme} at ${w}px: the page scrolls sideways (${r.width}px wide)`);
         for (const node of ["C1", "A2"]) {   // C1: stale, with Confirm again; A2: a draft, with Discard
           await b.ev(`document.getElementById("book-${node}").click()`); await sleep(60);
           const v = await b.ev(fitV);
@@ -115,7 +115,7 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
       await b.open(page, w); await b.ev(`window.__start({})`); await fx.until(b, `document.documentElement.dataset.db === "ok"`, "the db handle");
       const bare = await b.ev(layout); await populate(b); const full = await b.ev(layout);
       same(`at ${w}px the batch bar and the toggle do not overlap or stick out`, [full.hit, full.out, bare.hit, bare.out], [false, 0, false, 0]);
-      if (full.width > w + 2) fail(`at ${w}px the page scrolls sideways: it is ${full.width}px wide`);   // the bare page is 2px over at 360 (the diagram's scroller), not a comment's doing
+      if (full.width > w) fail(`at ${w}px the page scrolls sideways: it is ${full.width}px wide`);
       if (full.width > bare.width) fail(`at ${w}px the comments widen the page from ${bare.width}px to ${full.width}px`);
     }
 

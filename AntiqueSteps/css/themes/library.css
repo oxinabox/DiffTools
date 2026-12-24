@@ -34,7 +34,8 @@
 --button-bg:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));--button-ink:light-dark(#2b1d0e,#2b1d0e);--button-border:1px solid var(--brass-lo);--seal-radius:50%}
 
 /* A shelf: content resting on a plank. */
-[data-look="library"] .shelf::after{content:"";display:block;height:16px;margin:10px -10px 0;border-radius:2px;background:repeating-linear-gradient(92deg,#0000 0 13px,#00000022 13px 15px),linear-gradient(#a8703a,#6f4521 55%,#3a2210);box-shadow:0 10px 14px #0008}
+/* The board is a little longer than the panel, but never than the page's margin (.wrap: 1.5vw, at least 8px), or the page would scroll sideways. */
+[data-look="library"] .shelf::after{content:"";display:block;height:16px;margin:10px max(-10px,-1.5vw) 0;border-radius:2px;background:repeating-linear-gradient(92deg,#0000 0 13px,#00000022 13px 15px),linear-gradient(#a8703a,#6f4521 55%,#3a2210);box-shadow:0 10px 14px #0008}
 /* The chosen book: a bookmark ribbon hangs over its right band. */
 [data-look="library"] button.book.sel::after{content:"";position:absolute;right:1px;top:0;width:12px;height:34px;background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
 /* The node's id is a brass spine. */

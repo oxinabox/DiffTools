@@ -4,7 +4,7 @@
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
-//  - the move ribbon runs from the removed line's background to the added line's (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 900, 1366 and 1920, and the picker and scheme toggle clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
+//  - the move ribbon runs from the removed line's background to the added line's (the footer says so in every theme); the chosen book differs from an unchosen one; - no horizontal scroll at 320, 360, 600, 900, 1366 and 1920, and the picker and scheme toggle clear of the header text (a long title) at 390 to 900px; - a host forcing data-theme=light|dark on <html> still gets the theme, in that scheme; - a book focused from the keyboard has its halo;
 //  - verdicts (verdictfx.js: an approval, a comment, a blocking change, a stale approval): the seal's label and the verdict panel's text have 4.5:1 like the books', no text of a sealed book is under its seal, the seal's words lie inside its ring,
 //    and a stale verdict has cues that are not colour (a dashed ring, the word, a dashed panel, a dimmed book);
 //  - nothing is drawn just right of a step nothing builds on (a stub leading nowhere); only the example's pending leaf is checked, not a chosen one;
@@ -15,7 +15,7 @@ const fs = require("fs"), path = require("path"), { launch } = require("./cdp"),
 const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
 const only = opt("--theme"), shots = opt("--shots"), [page] = args;
 if (!page) { console.error("usage: themes.js PAGE.html [--theme ID] [--shots DIR]"); process.exit(2); }
-const MIN_CONTRAST = 4.5, MIN_TINT = 8, WIDTHS = [900, 1366, 1920];
+const MIN_CONTRAST = 4.5, MIN_TINT = 8, WIDTHS = [320, 360, 600, 900, 1366, 1920];
 // shortcut: library must look as it did before the themes, and measured in the browser its cream page text on the lamp-lit wood (light scheme), its gilt on
 // the gloss-lit leather books and its add/remove tints are under the floors above. They are pinned here a little under today's values, so a change shows.
 // Upgrade: retint library and accept the visible change, then delete this.
