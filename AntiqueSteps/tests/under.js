@@ -16,6 +16,10 @@ for (const id of ["S1", "M1"]) {
   }
   const hit = (a, b) => a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
   out[id] = { rows, covered, behind: d.querySelectorAll(".ribbon-arrow.behind").length, gradients: [...d.querySelectorAll("path.ribbon")].map(checkGradient), boxes: boxes.length, tops: boxes.map(b => Math.round(b.getBoundingClientRect().top + scrollY)), bottoms: boxes.map(b => Math.round(b.getBoundingClientRect().bottom + scrollY)),
+    // per ribbon: how many rows it spans on each side, and whether those hold the same moved lines, from the first to the last
+    ends: [...d.querySelectorAll("path.ribbon")].map(p => { const all = [...d.querySelectorAll(".row")], [a, b, c, e] = p.dataset.rows.split(",").map(i => all.indexOf(document.getElementById(i)));
+      const [from, to] = [all.slice(a, b + 1), all.slice(c, e + 1)], lines = l => l.filter(r => r.matches(".m")).map(r => r.querySelector("pre").textContent).join("\n");
+      return { spans: [from.length, to.length], ok: lines(from) === lines(to) && [from[0], from.at(-1), to[0], to.at(-1)].every(r => r?.matches(".m")) }; }),
     inTheWay: [...d.querySelectorAll("path.ribbon")].map(p => { const own = new Set(p.dataset.rows.split(",").map(i => document.getElementById(i).closest(".file"))), r = p.getBoundingClientRect();
       return boxes.filter(b => !own.has(b) && hit(r, b.getBoundingClientRect())).length; }) };
 }

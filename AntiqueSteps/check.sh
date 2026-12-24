@@ -390,6 +390,8 @@ for w in (900, 1366, 1920, 2400):
     for node, u in U.items():
         wrong = [g for g in u["gradients"] if not g["ok"]]
         expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from the removed colour at its source to the added colour at its destination: {wrong}")
+        expect(all(e["ok"] for e in u["ends"]), f"at {w}px both ends of each ribbon in {node} hold the same moved lines: {u['ends']}")
+    expect([9, 11] in [e["spans"] for e in U["S1"]["ends"]], f"at {w}px the block that gained two lines on its way to delta.py is one ribbon, 9 rows to 11: {U['S1']['ends']}")
     for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
         rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
         gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
