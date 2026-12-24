@@ -65,5 +65,5 @@ Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git 
 
 ```bash
 node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout, which node shows first
-cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, file box widths, theme files, no network, linguist, syntax
+cd AntiqueSteps && poetry install && poetry run pytest            # stack checks, page assembly, file box widths, theme files, no network, linguist, syntax
 ```

@@ -108,6 +108,7 @@ It needs git and [Poetry](https://python-poetry.org) 2, which manages the Python
 
 ```bash
 poetry install && poetry run python build.py stack.json index.html
+poetry install && poetry run pytest    # the Python tests
 ```
 
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.
