@@ -30,7 +30,7 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
   const see = () => b.ev(view), docs = async () => Object.fromEntries(Object.entries(await b.ev(`__db.docs("")`)).map(([p, d]) => [p.replace(M, ""), d]));
   const tick = p => b.ev(`[...document.querySelectorAll(".viewed input")].find(i => i.dataset.path === ${q(p)}).click()`), mark = () => b.ev(`document.getElementById("readnode").click()`);
   const select = async id => { await b.ev(`document.getElementById("book-${id}").click()`); await upto(`document.getElementById("node-${id}")`, id); };
-  const warns = () => b.ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`);
+  const asks = `(() => { const e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()`, warns = () => b.ev(asks);
   try {
     // ---- markup, names, what every book says
     await fresh(); await ready();
@@ -75,6 +75,9 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     await b.ev(`document.querySelector(".viewed input").focus()`); await key(b, " ", "Space", 32); await sleep(150);
     same("Space on a box ticks it, the focus stays", [(await see()).head, await b.ev(`document.activeElement.checked`)], [says(1), true]);
     await key(b, " ", "Space", 32); await sleep(150); same("and again: off", (await see()).head, says(0));
+    // on this page without drafts, which would make it ask as well
+    await b.ev(`__db.slow("marks/", 1500)`); await tick(f); await sleep(50); same("leaving while a mark is being saved asks", [await b.ev(`document.getElementById("count").textContent`), await warns()], ["No drafts, nothing to submit", true]);
+    await upto(`!${asks}`, "leaving not to ask, once the mark is saved", 10000); ok("and it is saved", fileMark("A1", f) in await docs());
 
     // ---- next to comments and verdicts: nothing moves, Submit is not held and sends no mark
     await fresh(); await ready(); await fx.comment(b, "a", 1, "Stays."); await b.ev(`document.querySelector('.vbtns [data-v=changes]').click()`); await sleep(200);
@@ -83,7 +86,6 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     same("marking moves no comment, verdict, selection or scroll, and is not counted as a draft", await b.ev(around), was);
     await b.ev(`__db.slow("marks/", 1500)`); await tick(A[1]); await sleep(50);
     same("while a mark is being saved Submit is on", [await b.ev(`document.getElementById("submit").disabled`), await b.ev(`document.getElementById("count").textContent`)], [false, "2 drafts, not submitted"]);
-    ok("leaving while a mark is being saved asks", await warns());
     await b.ev(`document.getElementById("submit").click()`); await upto(`document.querySelector(".cmt.sent")`, "sent"); same("Submit sent the comment and the verdict, no mark", Object.keys(await b.ev(`__db.docs("review/")`)).map(p => p.split("/")[2] ?? "marker").sort(), ["comments", "marker", "verdicts"]);
 
     // ---- stale: remembered, said in words, not counted; one click makes it fresh, the next takes it off
