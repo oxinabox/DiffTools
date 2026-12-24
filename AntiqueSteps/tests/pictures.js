@@ -1,7 +1,7 @@
 // Changed pictures in the diffs: node pictures.js PAGE.html [OUTDIR]. PAGE is built from example/pictures-stack.json with --node P1.
 //  - each box has the sides there are, with label, pixels, bytes and alt text, in the whole diff and in the commit's;
 //  - at 1366px Before and After sit side by side, at 360px one under the other, and the page never scrolls sideways;
-//  - nothing moves when the pictures arrive: every box and ribbon is where it was while they were still loading;
+//  - nothing moves when the pictures arrive, also when one has another shape than its header said (a rotated photo): every box and ribbon is where it was while they were still loading;
 //  - a press, by mouse or by Enter, shows a picture at full size inside its box, a second one makes it small again, and the ribbons follow.
 // OUTDIR gets p1-WIDTH.png and p1-full.png, to look at.
 const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), { launch } = require("./cdp");
@@ -23,7 +23,7 @@ const OFF = `(() => { const p = document.querySelector("#P1-all path.ribbon"), r
     let held = [], hold = true;
     b.on("Fetch.requestPaused", ({ requestId }) => { if (hold) held.push(requestId); else b.cmd("Fetch.continueRequest", { requestId }); });
     await b.cmd("Fetch.enable", { patterns: [{ urlPattern: "*/img/*" }] });
-    for (const width of [1366, 360]) {
+    for (const [width, square] of [[1366, true], [1366], [360]]) {
       hold = true; held = [];
       // the window is as high as the page, so that no picture waits for a scroll; not through open(), which waits for the pictures
       await b.cmd("Emulation.setDeviceMetricsOverride", { width, height: 9000, deviceScaleFactor: 1, mobile: false });
@@ -33,11 +33,14 @@ const OFF = `(() => { const p = document.querySelector("#P1-all path.ribbon"), r
       await sleep(300);
       assert.ok(held.length >= 4 && await b.ev(`${PICS}.every(i => !i.naturalWidth)`), `at ${width}px the pictures are held back (${held.length})`);
       const before = await b.ev(facts);
-      hold = false; for (const requestId of held) await b.cmd("Fetch.continueRequest", { requestId });
+      hold = false; for (const requestId of held) {
+        if (square) await b.cmd("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/gif" }], body: "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" });  // 1 × 1
+        else await b.cmd("Fetch.continueRequest", { requestId }); }
       await until(`${PICS}.every(i => i.naturalWidth)`, "every picture to load"); await sleep(300);
       const after = await b.ev(facts);
-      assert.deepEqual(after, before, `at ${width}px nothing moves when the pictures load`);
-      assert.ok(after.ribbons.length === 1 && await b.ev(OFF) < 1, `at ${width}px the ribbon is on its rows`);
+      assert.deepEqual(after, before, `at ${width}px nothing moves when the pictures load${square ? ", each in another shape than expected" : ""}`);
+      if (square) assert.deepEqual(await b.ev(`(i => { const fit = getComputedStyle(i).objectFit; i.parentElement.click(); const r = i.getBoundingClientRect(); return [fit, r.width, r.height]; })(${PICS}[0])`), ["contain", 1, 1], "it is not stretched, and a press shows its true shape");
+      else assert.ok(after.ribbons.length === 1 && await b.ev(OFF) < 1, `at ${width}px the ribbon is on its rows`);
       assert.ok(after.wide <= 0, `at ${width}px the page scrolls sideways by ${after.wide}px`);
       const [glowOld, glowNew] = after.figures;
       if (width === 1366) assert.ok(glowOld[1] === glowNew[1] && glowOld[0] + glowOld[2] < glowNew[0], `Before and After are side by side: ${JSON.stringify([glowOld, glowNew])}`);

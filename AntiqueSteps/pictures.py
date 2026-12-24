@@ -10,7 +10,7 @@ PIXELS = 50_000_000  # a file of a few kB can unpack to gigabytes in the reader'
 
 def header(data):
     """(kind, width, height) of a PNG, JPEG, GIF or WebP file from its first bytes, else None. Not SVG: it can hold scripts, which run when the file is opened."""
-    # shortcut: a JPEG's EXIF rotation is not read, so the page keeps a space of the wrong shape for it until it loads; read tag 0x0112 if photos matter
+    # shortcut: a JPEG's EXIF rotation is not read, so the page gives such a photo's sides the wrong way round and shows it small until it is pressed; read tag 0x0112 if photos matter
     try:
         kind, width, height = _header(data)
     except (struct.error, IndexError):  # cut off

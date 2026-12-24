@@ -47,8 +47,8 @@ section.node>header p{color:var(--node-head-ink-soft);margin:4px 0 0}
 .pics figure{flex:1 1 260px;margin:0;overflow-x:auto}.pics figure:has([aria-pressed=true]){flex-basis:100%}
 .pics figcaption{font:600 14px var(--font-text);margin-bottom:6px;overflow-wrap:anywhere}.pics .empty{margin:0;font:16px/1.45 var(--font-text)}
 .pic{display:block;max-width:100%;padding:0;border:var(--border);color-scheme:light;background:repeating-conic-gradient(#c8c8c8 0 25%,#949494 0 50%) 0 0/16px 16px;cursor:zoom-in}.pic:focus-visible{outline-offset:-3px;box-shadow:none}
-.pic img{display:block;width:var(--fit);max-width:100%;height:auto}
-.pic[aria-pressed=true]{max-width:none;cursor:zoom-out}.pic[aria-pressed=true] img{max-width:none;width:auto}
+.pic img{display:block;width:var(--fit);max-width:100%;aspect-ratio:var(--shape);object-fit:contain}
+.pic[aria-pressed=true]{max-width:none;cursor:zoom-out}.pic[aria-pressed=true] img{max-width:none;width:auto;aspect-ratio:auto}
 /* A folded generated file: its counts and a button to show its diff. */
 .file h4 .counts{font-weight:400;color:var(--ink-soft);margin-left:8px}
 .show-gen{margin-left:12px;padding:2px 12px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:600 14px var(--font-text);cursor:pointer}

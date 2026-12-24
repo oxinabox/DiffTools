@@ -7,11 +7,11 @@ const synLines=Object.create(null);
 const runsOf=(path,blob,line)=>{const runs=entry(entry(D.syntax,path)??{},blob);
  return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
 // A changed picture: Before and After, or the only side there is. D.pictures has a blob's file and size, or why it is left out; a blob that is not in it is no picture.
-// The width and height, in the picture's own pixels, give its exact shape before it loads, so nothing moves under the reader or the ribbons; HIGHEST is the most it takes before it is pressed (ui.js).
+// --shape is kept whatever the browser makes of the file (it turns a rotated photo), so nothing moves under the reader or the ribbons when it loads; HIGHEST is the most it takes before it is pressed (ui.js).
 const HIGHEST=420;
 const bytes=n=>n<1e3?`${n} bytes`:n<1e6?`${Math.round(n/1e3)} kB`:`${(n/1e6).toFixed(1)} MB`;
 const figure=(label,alt,blob)=>{const p=D.pictures[blob],k=p?.src&&Math.min(1,HIGHEST/p.h);
- return `<figure><figcaption>${esc(label)}${k?` · ${p.w} × ${p.h} px · ${bytes(p.size)}</figcaption><button type="button" class="pic" aria-pressed="false" title="Full size"><img src="${p.src}" width="${p.w}" height="${p.h}" style="--fit:${Math.ceil(p.w*k)}px" alt="${esc(alt)}" loading="lazy"></button>`
+ return `<figure><figcaption>${esc(label)}${k?` · ${p.w} × ${p.h} px · ${bytes(p.size)}</figcaption><button type="button" class="pic" aria-pressed="false" title="Full size"><img src="${p.src}" style="--fit:${Math.ceil(p.w*k)}px;--shape:${p.w}/${p.h}" alt="${esc(alt)}" loading="lazy"></button>`
   :`</figcaption><p class="empty">${p?esc(p.why):'This side is not a picture that the page can show.'}</p>`}</figure>`};
 const picture=(path,[old,now,was])=>`<div class="pics">${was&&old===now?figure(`Renamed from ${was}, not changed`,path,now)
  :(old?figure(was?`Before, ${was}`:'Before',`${was??path}, before`,old):'')+(now?figure(was?`After, ${path}`:'After',`${path}, after`,now):'')}</div>`;
