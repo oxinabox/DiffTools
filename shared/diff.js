@@ -4,7 +4,7 @@ const parse=t=>{const files=[];let f,o=0,n=0;
   if(!f||/^index /.test(l)||!f.rows.length&&/^(--- |\+\+\+ )/.test(l))continue;// the file's own headers, not a '-- x' or '++x' line
   if(l.startsWith('new file')){f.tag='new';continue}
   if(l.startsWith('deleted file')){f.tag='deleted';continue}
-  if(l.startsWith('Binary files ')){f.binary=true;continue}
+  if(l.startsWith('Binary files ')||l==='GIT binary patch'){f.binary=true;continue}// the patch's own lines start with a letter, so none is a row
   const was=l.match(/^(rename from|old mode|new mode) (.*)/);
   if(was){f[was[1]]=was[2];continue}
   const h=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);

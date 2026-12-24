@@ -31,6 +31,48 @@ test("parse: a binary file has no rows and says so; a line of text that reads th
   assert.deepEqual(files.map(f => [f.path, !!f.binary, f.rows.length]), [["p.png", true, 0], ["t", false, 2]]);
 });
 
+test("parse: `git diff --binary` has a patch in letters for a binary file, which is not rows; a line of text that reads the same is", () => {
+  const files = parse(String.raw`diff --git a/added.bin b/added.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b241867a13f12ff9b02a463c1965d3d045356a0
+GIT binary patch
+literal 9
+QcmYe#$uDQfOD*RD01&zZ4gdfE
+
+literal 0
+HcmV?d00001
+
+diff --git a/changed.bin b/changed.bin
+index cb4fa590cbc5ecb730d34c122d2561a9172bd8ed..eeb8064d702030aaa20cac4a7db822ca9448850a 100644
+GIT binary patch
+literal 20
+bcmYe#$uDQfE~+dj$<NCyNmVE*&*uUFQho=Q
+
+literal 20
+bcmYe#$uDQfE~+dj$<NCyNma<tOXUIpQacBK
+
+diff --git a/deleted.bin b/deleted.bin
+deleted file mode 100644
+index 7fed15488562aa2edca43ff3f13b525a9aaadf3d..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 10
+RcmYe#$uDO}&(BNc0ss_p18o2R
+
+diff --git a/text b/text
+index 5626abf..bf86697 100644
+--- a/text
++++ b/text
+@@ -1 +1,2 @@
+-one
++GIT binary patch
++literal 3
+`);
+  assert.deepEqual(files.map(f => [f.path, f.tag, !!f.binary, f.rows.length]), [["added.bin", "new", true, 0], ["changed.bin", "edit", true, 0], ["deleted.bin", "deleted", true, 0], ["text", "edit", false, 4]]);
+});
+
 test("noRows: a file without rows says what happened to it", () => {
   const says = (...lines) => { const [f] = parse(["diff --git a/old b/new", ...lines].join("\n")); assert.equal(f.rows.length, 0); return noRows(f); };
   const renamed = ["similarity index 100%", "rename from old", "rename to new"], mode = ["old mode 100644", "new mode 100755"];
