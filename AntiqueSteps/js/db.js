@@ -28,7 +28,8 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   // only the known fields are kept, so a row cannot carry a flag the page reads as its own (draft: true, status: ...)
   ids=s=>{const all=s.docs.map(d=>{const x=d.data();return {...Object.fromEntries(FIELDS.filter(k=>k in x).map(k=>[k,x[k]])),id:d.id}}),ok=all.filter(rowOk);return [ok,all.length-ok.length]};
  // own: the batch whose marker write is out ({id}, and said(landed) once its answer was an error). recheck and again are watchShared's: ask for the marker list anew, and take the last one again.
- let own=null,recheck=()=>own.said(false),again=()=>{};
+ // doubt: the batches whose marker write ended in an error and was not read back. One may still be in our snapshots though it was refused, so it counts only in a list with nothing pending.
+ const doubt=new Set();let own=null,recheck=()=>own.said(false),again=()=>{};
  return {author,canWrite:can!==false,   // false only when the service says this reader may not write; null: it cannot say
   // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
@@ -50,7 +51,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
     live.set(id,{t,off:db.collection(`review/${id}/comments`).onSnapshot(c=>{got_(id,c);if(!cached(c)){have.add(id);clearTimeout(t);failed.delete(id)}emit()},err)})};
    const markers=()=>{let got=false;const mine=++attempt,t=setTimeout(()=>{if(!got&&mine===attempt){failed.add('*');emit()}},ms);   // an older attempt's timer or error must not undo a Retry that worked
     const take=s=>{again=()=>take(s);if(!cached(s)){got=true;clearTimeout(t);failed.delete('*');judge(s)}
-     const sent=s.docs.filter(d=>d.data().status==='submitted'&&(d.id!==own?.id||seen.has(d.id))).sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
+     const sent=s.docs.filter(d=>d.data().status==='submitted'&&(seen.has(d.id)||d.id!==own?.id&&(!doubt.has(d.id)||s.metadata?.hasPendingWrites===false))).sort((a,b)=>(b.data().at??0)-(a.data().at??0)),keep=sent.slice(0,BATCHES);
      for(const [id,l] of live)if(!keep.some(d=>d.id===id)){drop(l.off);clearTimeout(l.t);live.delete(id);failed.delete(id);if(!have.has(id))later.push(id)}   // pushed out of the newest: its rows stay shown
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);if(keep.includes(d))goLive(d.id);else later.push(d.id)}
      pump();emit()};
@@ -68,9 +69,9 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   async submit({rows,marker}){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
    const id=marker.path.split('/')[1];let answered=true;own={id};
    try{await retried(()=>db.doc(marker.path).set(marker.data))}
-   catch(e){answered=false;const landed=new Promise(said=>{own={id,said}});recheck();if(!await within(landed,ms,'').catch(()=>false))throw e}
+   catch(e){answered=false;const landed=new Promise(said=>{own={id,said}});recheck();if(!await within(landed,ms,'').catch(()=>false)){doubt.add(id);throw e}}
    finally{own=null}
-   again();return answered}}};
+   doubt.delete(id);again();return answered}}};
 // What Submit writes for these drafts: {rows: [{path, data}], marker: {path, data}}. The marker names the nodes' tips the whole-diff comments were made on.
 const planSubmit=(drafts,author,batch,now)=>({
  rows:drafts.map(({id,...d})=>({path:`review/${batch}/comments/${rowIdOf({id,...d})}`,data:{...d,batch,author}})),
