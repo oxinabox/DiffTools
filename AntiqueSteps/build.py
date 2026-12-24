@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build an AntiqueSteps page: `build.py stack.json out.html [--notes notes.json] [--node A1]`.
-Commits and diffs come from git (gitread.py); the diff parser and move finder are shared/diff.js, as in BrightFlow."""
+Commits and diffs come from git (gitread.py); the diff parser and move finder are shared/diff.js."""
 
 import argparse
 import html
