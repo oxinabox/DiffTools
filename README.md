@@ -48,6 +48,13 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
 
+It needs git and [Poetry](https://python-poetry.org) 2, which manages its Python environment. To build a page:
+
+```bash
+cd AntiqueSteps
+poetry install && poetry run python build.py stack.json index.html
+```
+
 How it is laid out:
 
 - `build.py` assembles the page and runs the build; `stack.py` checks `stack.json`; `gitread.py` reads git; `syntax.py` highlights with Pygments; `layout.py` works out each file box's preferred width.

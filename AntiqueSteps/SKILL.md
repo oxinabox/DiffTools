@@ -7,7 +7,7 @@ description: Use when a user wants to review a stack of git branches (each branc
 
 One page for a stack of branches: a diagram of the stack whose books (one per branch, carrying its title, state and summary) pick the branch to read, and for that one branch its own commits and its whole diff against its parent branch.
 
-Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it. Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`) and, to read the reviewer's comments, `db_query`, `db_list` and `db_get`.
+Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it. Paths below are relative to this folder. Needs `git`, [Poetry](https://python-poetry.org) 2 and Python 3.9 or later (the Python packages are in `pyproject.toml`, locked in `poetry.lock`); `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`) and, to read the reviewer's comments, `db_query`, `db_list` and `db_get`.
 
 | File | Use |
 |---|---|
@@ -53,8 +53,10 @@ Optional `notes.json`, plain text, shown as pinned notes under their lines in th
 ## 2. Build
 
 ```bash
-python3 build.py stack.json index.html [--notes notes.json] [--node A1]
+poetry install && poetry run python build.py stack.json index.html [--notes notes.json] [--node A1]
 ```
+
+Run it from this folder. `poetry install` makes the environment the first time, outside the repo, and does nothing after that. Without it `build.py` stops and says so: it never writes a page without syntax colours.
 
 The page is self-contained: local fonts only (a Palatino-style serif stack), no network requests.
 
@@ -74,7 +76,7 @@ In a block of removed then added lines, lines are paired (index by index when th
 
 ### Syntax highlighting
 
-build.py highlights each changed file with [Pygments](https://pygments.org) (BSD-2-Clause; install with `pip install pygments`; without it the page is plain and build.py says so). It lexes the whole old and new file, so a string or `#= =#` comment over several lines is coloured right on deleted, added and hidden lines alike, and stores only a class letter and length per run; unknown extensions stay plain, as does a file whose lexer raises (build.py names it on stderr). `.dyad` files use Pygments' Modelica lexer with Dyad's `#` comments and its keywords that Modelica lacks (`component`, `variable`, `relations` and a few more) added: `DyadLexer` in syntax.py. Why Pygments:
+build.py highlights each changed file with [Pygments](https://pygments.org) (BSD-2-Clause; `poetry install` brings the locked version). It lexes the whole old and new file, so a string or `#= =#` comment over several lines is coloured right on deleted, added and hidden lines alike, and stores only a class letter and length per run; unknown extensions stay plain, as does a file whose lexer raises (build.py names it on stderr). `.dyad` files use Pygments' Modelica lexer with Dyad's `#` comments and its keywords that Modelica lacks (`component`, `variable`, `relations` and a few more) added: `DyadLexer` in syntax.py. Why Pygments:
 - Highlight.js or Prism would add tens of KB of script, highlight at load, and need every changed file's old text in the page for deleted lines.
 - Shiki has the best grammars (VS Code's) but needs hundreds of KB of WebAssembly and grammars in the page, or Node at build.
 - Pygments runs at build, so the page has no library and no highlighting work at load; no Pygments code or file is copied into DiffTools or the page, so there is no licence file to vendor.
@@ -155,7 +157,7 @@ A theme is one file, `css/themes/<id>.css`, and the only file you add or edit (`
 
 ## Limits
 
-- A node with several parents is diffed against `git merge-tree` of their branches, which runs the merge drivers defined in git config (`merge.<name>.driver`, picked by a `merge=<name>` attribute); the repo's files can pick a driver but not define one. To see if any are defined, run `git -C REPO config --get-regexp '^merge\..*\.driver$'`. `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 python3 build.py ...` skips global and system ones, but not ones in the repo's own `.git/config`; remove those, or build from a fresh clone.
+- A node with several parents is diffed against `git merge-tree` of their branches, which runs the merge drivers defined in git config (`merge.<name>.driver`, picked by a `merge=<name>` attribute); the repo's files can pick a driver but not define one. To see if any are defined, run `git -C REPO config --get-regexp '^merge\..*\.driver$'`. `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 poetry run python build.py ...` skips global and system ones, but not ones in the repo's own `.git/config`; remove those, or build from a fresh clone.
 - The repo may be a worktree, a bare repo, SHA-1 or SHA-256. A shallow clone needs history back to each node's merge base, or the build stops with git's "no merge base" error (run `git fetch --unshallow`). A partial clone fetches the blobs it lacks, so its remote must be reachable; if it is not, the build stops with git's error.
 - A file that is not UTF-8 (Latin-1, say) is read with U+FFFD for each bad byte, so the page shows it with that character. A lone CR in a file is read as a line break, so the rest of that line is missing from the diff's rows.
 - Verdicts: one draft per node (setting it again replaces it), one shared row per node per batch; the current verdict is the newest submitted batch's, whoever wrote it (with several reviewers the newest wins, and `author` says who). The page keeps the newest 30 submitted batches listened to live (a comments and a verdicts collection each, to stay under the 64 subscriptions a page may hold) and reads older ones once. A pending step (no branch) takes no verdict.

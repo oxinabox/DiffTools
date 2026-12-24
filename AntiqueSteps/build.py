@@ -5,7 +5,6 @@ Commits and diffs come from git (gitread.py); the diff parser and move finder ar
 import argparse
 import html
 import json
-import sys
 from pathlib import Path
 
 import gitread
@@ -52,14 +51,11 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
             "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
             "blobs": blobs, "syntax": {}}
-    if syntax.pygments is None:
-        print("build.py: Pygments is not installed, so the page has no syntax highlighting (pip install pygments)", file=sys.stderr)
-    else:
-        for d in built + [c for n in built for c in n["commits"]]:
-            for path, blob in [*d["files"].items(), *d["olds"].values()]:
-                # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
-                if blob not in data["syntax"].setdefault(path, {}):
-                    data["syntax"][path][blob] = syntax.highlight(path, blobs[blob] if blob in blobs else gitread.git(repo, "cat-file", "blob", blob))
+    for d in built + [c for n in built for c in n["commits"]]:
+        for path, blob in [*d["files"].items(), *d["olds"].values()]:
+            # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
+            if blob not in data["syntax"].setdefault(path, {}):
+                data["syntax"][path][blob] = syntax.highlight(path, blobs[blob] if blob in blobs else gitread.git(repo, "cat-file", "blob", blob))
     Path(out_path).write_text(assemble(data))
 
 
