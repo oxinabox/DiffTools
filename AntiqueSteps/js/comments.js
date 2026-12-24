@@ -2,7 +2,7 @@
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
 // The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card (unless their node is gone).
-// A draft on a node that is not in the stack any more is still sent, so it is listed in a box of its own (#gone), whichever node is shown.
+// A draft on a node that is not in the stack any more is still sent, so it is listed in a box of its own (#gone), whichever node is shown; submitted comments on one are there too, folded.
 let newId=null,retryOlder=null,DB=null,attempt=null,lastAt=0,focusNext=false,painted=null,paintedGone=null,skipD=0,skipS=0,skipM=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees (writes.js): Submit must not send a
@@ -66,9 +66,11 @@ const paintComments=()=>{
  document.getElementById('older').hidden=document.getElementById('retry').hidden=!S.older;
  say(document.getElementById('oldertext'),`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`);
  say(document.getElementById('note'),S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'');
- const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at).map(withNewer),gsig=JSON.stringify(away);
- if(paintedGone!==gsig){paintedGone=gsig;empty(gone);
-  if(away.length)put(gone,'afterbegin',html`<h3>Drafts on branches that are not in the stack any more</h3><p class="empty">Submit review sends these too. Delete the ones you do not want to send.</p>${away.map(d=>d.kind?verdictCard(d,DB?.author):card({...d,draft:true,gone:true},DB?.author))}`)}
+ const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at).map(withNewer),goneSubs=S.subs.filter(c=>!Object.hasOwn(NODES,c.node)).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),gsig=JSON.stringify([away,goneSubs]);
+ if(paintedGone!==gsig){paintedGone=gsig;const was=gone.querySelector('details'),open=was?.open,held=was?.contains(document.activeElement);empty(gone);
+  if(away.length||goneSubs.length)put(gone,'afterbegin',html`<h3>On branches that are not in the stack any more</h3>${away.length?html`<p class="empty">Submit review sends these drafts too. Delete the ones you do not want to send.</p>`:''}${
+   away.map(d=>d.kind?verdictCard(d,DB?.author):card({...d,draft:true,gone:true},DB?.author))}${goneSubs.length?html`<details><summary>${goneSubs.length} submitted comment${goneSubs.length>1?'s':''}</summary>${goneSubs.map(c=>card({...c,gone:true},DB?.author))}</details>`:''}`);
+  const now=gone.querySelector('details');if(now){now.open=!!open;if(held)now.querySelector('summary').focus({preventScroll:true})}}
  const need=new Set(),sig=JSON.stringify([S.sel,left().filter(d=>!d.kind),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(node&&painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
  if(node&&(painted?.node!==node||painted.sig!==sig)){painted={node,sig};

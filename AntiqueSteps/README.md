@@ -46,7 +46,9 @@ Every code line has a **+**, left of its number, that opens the page's own compo
 
 ![The box of drafts on a branch that left the stack, in the Nocturne theme](docs/comments-gone.png)
 
-*In the Nocturne theme, dark: drafts on a branch that is not in the stack any more are listed above the node; Submit review sends them too.*
+*In the Nocturne theme, dark: drafts on a branch that is not in the stack any more are listed above the node; Submit review sends them too. Submitted comments on it are in the same box, folded.*
+
+![A verdict draft that is dated before the submitted verdict says so, and offers Discard](docs/old-drafts.png)
 
 ## Verdicts
 
