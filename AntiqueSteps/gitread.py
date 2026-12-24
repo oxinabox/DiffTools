@@ -19,6 +19,22 @@ def git(repo, *args):
     return run.stdout
 
 
+def picture(repo, spec, folder):
+    """Write the PNG, JPEG, GIF or WebP at `spec` (TIP:PATH) to `folder`/img/, named by its blob id; its address from `folder`, or None if there is none.
+    The bytes decide, not the name: an SVG or HTML file beside the page could run scripts there, and a Git LFS pointer is no picture."""
+    run = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", spec], capture_output=True, text=True)
+    blob = run.stdout.strip()
+    data = subprocess.run(["git", "-C", repo, "cat-file", "blob", blob], capture_output=True).stdout if blob else b""
+    kind = "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else next(
+        (kind for magic, kind in ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF8", "gif")) if data.startswith(magic)), None)
+    if not kind:
+        return None
+    name = f"img/{blob}.{kind}"
+    (folder / "img").mkdir(exist_ok=True)
+    (folder / name).write_bytes(data)
+    return name
+
+
 def parseable(diff, where):
     # shared/diff.js parse reads the path after the first " b/" of an unquoted header
     if re.search(r'^diff --git (".*|.* b/.* b/.*)$', diff, re.M):
