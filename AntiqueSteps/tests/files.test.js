@@ -37,3 +37,11 @@ test("fileOrder: files that code moves between sit together, heaviest pair first
   assert.deepEqual(fileOrder(5, [mv(0, 4, 9), mv(4, 2, 3)], false), [1, 3, 0, 4, 2]);
   assert.deepEqual(fileOrder(5, [mv(0, 4, 9)], true), [0, 1, 2, 3, 4]);
 });
+
+test("fileOrder: of a file split into many, or many merged into one, the piece with the most moved lines sits nearest", () => {
+  const mv = (from, to, len) => ({ from: [from, 0], to: [to, 0], len });
+  assert.deepEqual(fileOrder(4, [mv(0, 1, 3), mv(0, 2, 9), mv(0, 3, 6)], false), [0, 2, 3, 1]);
+  assert.deepEqual(fileOrder(4, [mv(0, 3, 3), mv(1, 3, 9), mv(2, 3, 6)], false), [0, 2, 1, 3]);
+  // a lighter piece goes past the heavier ones, not past what they are linked to
+  assert.deepEqual(fileOrder(4, [mv(0, 1, 9), mv(1, 2, 6), mv(0, 3, 3)], false), [0, 1, 3, 2]);
+});
