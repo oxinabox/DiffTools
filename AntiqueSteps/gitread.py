@@ -97,7 +97,7 @@ def diff(repo, blobs, where, old_side, new_side):
 
 
 def merged_tree(repo, branches):
-    """The tree a merge of `branches` would have, conflict markers included; merged two at a time."""
+    """The tree a merge of `branches` (or commits) would have, conflict markers included; merged two at a time."""
     merged = branches[0]
     for i, branch in enumerate(branches[1:], 1):
         base = git(repo, "merge-base", branch, *branches[:i]).strip()
@@ -111,6 +111,11 @@ def merged_tree(repo, branches):
             merged = git(repo, "-c", "user.name=AntiqueSteps", "-c", "user.email=antiquesteps@invalid", "commit-tree", "--no-gpg-sign", tree,
                          *[a for b in branches[:i + 1] for a in ("-p", b)], "-m", "AntiqueSteps merge").strip()
     return tree
+
+
+def also_in(repo, branch, base, shown):
+    """How many of the commits `shown` on `branch` are in `base` too, as a commit of another id with the same changes: rebased, or cherry-picked."""
+    return len({line[2:] for line in git(repo, "cherry", base, branch).splitlines() if line.startswith("-")} & shown)
 
 
 def commits(repo, blobs, node_id, branch, bases):

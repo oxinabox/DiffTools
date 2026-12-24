@@ -31,7 +31,7 @@ const variant = (name, f) => { const file = path.join(dir, name + ".html"); fs.w
 
   try {
     await fresh(); await ready();
-    const N = await ev(`Object.fromEntries(JSON.parse(document.getElementById("data").textContent).nodes.filter(n => !n.pending).map(n => [n.id, { tip: n.tip, files: Object.keys(n.files), commits: n.commits.map(c => ({ sha: c.sha, subject: c.subject })) }]))`);
+    const N = await ev(`Object.fromEntries(JSON.parse(document.getElementById("data").textContent).nodes.filter(n => !n.pending).map(n => [n.id, { branch: n.branch, tip: n.tip, files: Object.keys(n.files), commits: n.commits.map(c => ({ sha: c.sha, subject: c.subject })) }]))`);
     const c = N.A1.commits[0], cid = `c-A1-${c.sha.slice(0, 12)}`, btns = `[...document.querySelectorAll("#node-A1 button.wide")]`;
     const f = await ev(`document.querySelector("#A1-all .fhead .wide").dataset.path`), whole = await ev(`document.querySelector("#A1-all .fhead .wide").id`), part = await ev(`document.querySelector("#${cid} .fhead .wide").id`), g = await ev(`document.getElementById(${q(part)}).dataset.path`);
     const PLACES = { node: "w-A1", file: whole, inCommit: part, commit: cid + "-w" }, short = c.sha.slice(0, 9);
@@ -194,6 +194,11 @@ const variant = (name, f) => { const file = path.join(dir, name + ".html"); fs.w
     // every step pending: no node is shown, the box is
     await fresh({ seed: Z }, 1366, variant("pending", D => { D.nodes.forEach(n => { n.pending = true; }); })); await ready(); same("every step pending: the box has them all", [await ev(`!!document.querySelector("section.node")`), await box()], [false, ["here", "line there", "file there", "Verdict on ZZ: changes, blocking"]]);
     await click("#gone .edit"); await sleep(20); await type("still editable"); await click("#gone .save"); await sleep(200); same("and they can be edited", (await box())[0], "still editable");
+
+    // ---- a node that shows commits its parent has too says so once, in its header, as text; the others say nothing
+    await fresh({}, 390, variant("also", D => { const n = D.nodes.find(n => n.id === "A1"); n.also = [["main", 1], ["foo<i>" + "o".repeat(80), 2]]; })); await ready();
+    same("the header says which commits are in the parents too", await ev(`[...document.querySelectorAll("section.node > header #also")].map(p => [p.textContent.replace(/of these \\d+/g, "of these N"), p.children.length, p.scrollWidth <= p.clientWidth && p.getBoundingClientRect().right <= innerWidth])`), [["1 of these N commits is in main too; 2 of these N commits are in foo<i>" + "o".repeat(80) + " too, with another id. So some of the changes below are not this branch's own. A rebase of " + N.A1.branch + " leaves them out.", 0, true]]);
+    await select("B1"); same("another node says nothing", await ev(`!!document.querySelector("#also")`), false);
 
     // ---- widths: nothing sticks out, a file's name keeps its room, the cards are in their boxes
     for (const w of [320, 360, 768, 1366]) for (const n of ["A1", "B1", "C1"]) {

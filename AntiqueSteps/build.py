@@ -41,13 +41,22 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["pending"] = "branch" not in n  # a step with no branch yet: drawn, nothing to review
         if n["pending"]:
             continue
-        # a node with several parents (a merge) diffs against the merge of their branches
+        # diffed against its parent as it was when the branch last took it in, or, with several parents (a merge), the merge of them as they were
+        # then: what a parent got since is not something this node removed
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
         n["base"] = " + ".join(bases)
         n["tip"] = gitread.git(repo, "rev-parse", n["branch"]).strip()
-        old_side = gitread.merged_tree(repo, bases) if len(bases) > 1 else gitread.git(repo, "merge-base", bases[0], n["tip"]).strip()
+        left_at = [gitread.git(repo, "merge-base", b, n["tip"]).strip() for b in bases]
+        # by name while the parent has not moved: conflict markers show what git is given
+        named = [b if gitread.git(repo, "rev-parse", b + "^{commit}").strip() == at else at for b, at in zip(bases, left_at)]
+        old_side = gitread.merged_tree(repo, named) if len(bases) > 1 else left_at[0]
         n["diff"], n["files"], n["olds"], n["generated"], n["widths"] = gitread.diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
+        shown = {c["sha"] for c in n["commits"]}
+        n["also"] = [[b, k] for b in bases if (k := gitread.also_in(repo, n["tip"], b, shown))]
+        for b, k in n["also"]:
+            print(f"build.py: node {n['id']}: {k} of its {len(shown)} commits {'is' if k == 1 else 'are'} in {b} too, with another id, so the page shows changes that are not its own. "
+                  f"If {b} was rewritten (a rebase, say), rebase {n['branch']} on it{f"; or give that parent's node, as its branch, the commit {n['branch']} was made from" if n.get('parents') else ''}.", file=sys.stderr)
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
             "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
