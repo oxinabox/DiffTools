@@ -633,10 +633,10 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     await until(`!document.getElementById("older").hidden`, "the note about the older batch", 14000);
     assert.match(await text("#oldertext"), /^Some submitted comments or verdicts could not be loaded \(1 read got no answer\)\.$/);
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 44`, "and the others after it", 3000);
-    await draft("a", 0, "A save later."); assert.equal(await ev(`document.getElementById("older").hidden`), false, "a save does not clear it");
+    await draft("a", 0, "A save later."); assert.deepEqual(await ev(`["older", "retry"].map(i => document.getElementById(i).checkVisibility())`), [true, true], "a save does not clear it, and Retry can be pressed");
     await ev(`__db.hangRead(null)`); await click("#retry");
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "the batch after Retry", 4000);
-    assert.equal(await ev(`document.getElementById("older").hidden`), true);
+    assert.deepEqual(await ev(`["older", "retry"].map(i => document.getElementById(i).checkVisibility())`), [false, false], "both go when it is read");
 
     // ---- the drafts list has not answered yet: the header does not say "No drafts" (a draft may be there), and when it never answers, it says so
     await fresh({ readDelay: { pattern: "drafts$", ms: 700 } }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
