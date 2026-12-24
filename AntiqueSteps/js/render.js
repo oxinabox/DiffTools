@@ -48,13 +48,16 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   breaks=new Set(ORIGINAL_ORDER?[]:order.filter((i,k)=>k&&moves.some(m=>m.from[0]===i||m.to[0]===i)&&!link.has(order[k-1]+' '+i)&&link.has(i+' '+order[k+1])));
  return `<div class="diffset${moves.length?' moves':''}" id="${id}" data-node="${at.node}" data-tip="${at.tip}"${at.commit?` data-commit="${at.commit}"`:''}><svg aria-hidden="true"></svg><div class="files">${order.map(i=>(breaks.has(i)?'<div class="brk"></div>':'')+file(files[i],i)).join('')}</div></div>`};
 
+// The shown node's description goes in once the node is in the page, parsed by itself: someone else wrote it, and joined into the node's markup, tags nested badly enough
+// would stay open past its box, with the page's own buttons inside its link.
+const fillDesc=n=>{const box=document.querySelector('.desc>div');if(box)box.innerHTML=n.desc};
 const commitId=(n,c)=>`c-${n.id}-${c.sha.slice(0,12)}`;
 // Only the node asked for is built, so the other nodes' diffs cost the page nothing. Switching rebuilds, and drops the old node's ribbons.
 const nodeHtml=n=>{sets.length=0;
  const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths,{node:n.id,tip:n.tip}),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)}${n.state?` · agent says: ${esc(n.state)}`:''}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
-<div class="node-body">${n.desc?`<div class="desc"><h3>Description</h3>${n.desc}</div>`:''}<div class="verdict" id="verdict"><h3 id="vh">Verdict on ${n.id}</h3><div class="vrow"><div class="vbtns" role="group" aria-labelledby="vh"><button type="button" data-v="approve">Approve</button><button type="button" data-v="changes">Changes</button><button type="button" data-v="comment">Comment</button></div>
+<div class="node-body">${n.desc?`<div class="desc"><h3>Description</h3><div></div></div>`:''}<div class="verdict" id="verdict"><h3 id="vh">Verdict on ${n.id}</h3><div class="vrow"><div class="vbtns" role="group" aria-labelledby="vh"><button type="button" data-v="approve">Approve</button><button type="button" data-v="changes">Changes</button><button type="button" data-v="comment">Comment</button></div>
 <label class="vblock"><input type="checkbox" id="vblock"> Blocking</label></div><p class="vstate" id="vstate" role="status"></p><div class="vacts"><button type="button" id="vconfirm" hidden>Confirm again</button><button type="button" id="vclear" hidden>Discard draft</button></div></div>${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
 <div class="outdated" id="outdated" hidden></div>
 <h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths,{node:n.id,tip:c.sha,commit:c.sha})}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>

@@ -44,6 +44,8 @@ HOSTILE = r"""
 </code></pre><script>window.__pwn=1</script>
 ```
 
+[<details>x<details><details><details><details><details><details><details><details><details><details><details><details>](https://example.com/leak) **<details>x<details><details><details><details><details><details><details><details><details><details><details><details>**
+
 <details><details><summary>never closed
 """
 
@@ -88,6 +90,12 @@ class Markup(unittest.TestCase):
         self.assertIn('<pre><code class="language-py">x &lt; 1\n</code></pre>', out)
         self.assertRegex(out, r'<details id="desc-A1-0"><summary>More</summary>[\s\S]*<strong>bold</strong> <code>code</code>[\s\S]*</details>')
 
+    def test_a_fold_out_starts_on_a_line_of_its_own_and_never_inside_a_link_or_bold_text(self):
+        out = describe.markup("[<details>x<summary>y](https://example.com) **<details>z**", "A1", lambda src: None)
+        self.assertEqual(tags(out, "details") + tags(out, "summary"), [])
+        out = describe.markup("Text\n<details>\n<summary>More</summary>\n\ninside</details>\n\nafter", "A1", lambda src: None)
+        self.assertRegex(out, r'<details id="desc-A1-0">\s*<summary>More</summary>\s*<p>inside</details></p>\s*<p>after</p>')
+
     def test_a_picture_that_cannot_be_shown_is_a_link_and_none_is_a_link_inside_a_link(self):
         show = lambda text, found=None: describe.markup(text, "A1", lambda src: found)
         self.assertEqual(show("![CI](https://example.com/ci.svg)"), '<p><a href="https://example.com/ci.svg">CI</a></p>\n')
@@ -115,9 +123,10 @@ class Build(unittest.TestCase):
     def build(self, **node):
         stack = {"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "topic", **node}, {"id": "P", "description": "later", "desc": "<b>x</b>"}]}
         (self.tmp / "stack.json").write_text(json.dumps(stack))
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
             build.build(self.tmp / "stack.json", self.tmp / "out.html")
+        self.out = out.getvalue()
         return data_of(self.tmp / "out.html")["nodes"], err.getvalue()
 
     def test_pictures_come_from_the_branch_as_files_beside_the_page(self):
@@ -129,11 +138,18 @@ class Build(unittest.TestCase):
         self.assertEqual((self.tmp / shown[0]["src"]).read_bytes(), PNG)
 
     def test_what_is_not_a_picture_in_the_branch_is_not_copied(self):
-        (a1, _), err = self.build(description=f"![fake](docs/fake.png) ![gone]({WEB}docs/gone.png) ![other](https://example.com/foo/blob/main/x.png) ![out](../stack.json)", pictures=[WEB])
+        (a1, _), err = self.build(description=f"![fake](docs/fake.png) ![gone]({WEB}docs/gone.png) ![other](https://example.com/foo/blob/main/x.png) ![out](../stack.json) ![nul](docs/a%00b.png)", pictures=[WEB])
         self.assertEqual(tags(a1["desc"], "img"), [])
         self.assertFalse((self.tmp / "img").exists())
         self.assertIn("docs/fake.png", err)
         self.assertIn("docs/gone.png", err)
+        self.assertIn("docs/a%00b.png", err)
+
+    def test_the_build_names_the_pictures_of_this_page_only(self):
+        (a1, _), _ = self.build(description="![one](docs/a%20glow.png) ![two](docs/a%20glow.png)")
+        self.assertEqual(self.out, tags(a1["desc"], "img")[0]["src"] + "\n")
+        self.build(description="The picture is gone.")
+        self.assertEqual(self.out, "", "the file of the build before is still in img/, but it is not of this page")
 
     def test_the_page_never_takes_html_from_stack_json(self):
         nodes, _ = self.build(desc="<script>window.__pwn=1</script>")
@@ -141,7 +157,8 @@ class Build(unittest.TestCase):
 
     def test_the_description_is_at_the_top_of_the_node(self):
         render = (Path(build.__file__).parent / "js" / "render.js").read_text()
-        self.assertRegex(render, r'<div class="node-body">\$\{n\.desc\?`<div class="desc"><h3>Description</h3>\$\{n\.desc\}</div>`:\'\'\}<div class="verdict"')
+        self.assertRegex(render, r'<div class="node-body">\$\{n\.desc\?`<div class="desc"><h3>Description</h3><div></div></div>`:\'\'\}<div class="verdict"')
+        self.assertNotIn("${n.desc}", render, "a description is never joined into the page's own markup, where its nesting could get out (tests/describe.js)")
 
     def test_a_page_over_the_artifact_limit_is_warned_about(self):
         _, err = self.build()

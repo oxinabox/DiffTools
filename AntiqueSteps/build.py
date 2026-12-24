@@ -36,8 +36,8 @@ def assemble(data, css=CSS, js=JS):
     return page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
 
 
-def picture(repo, node, addresses, src, folder):
-    """The file for a picture in a node's description: a path in the repo, or a web address under one of `addresses`; read at the node's tip."""
+def picture(repo, node, addresses, src, folder, found):
+    """The file for a picture in a node's description, also added to `found`: a path in the repo, or a web address under one of `addresses`; read at the node's tip."""
     path = re.split(r"[?#]", src)[0]
     path = next((path[len(a):] for a in addresses if path.startswith(a)), path)
     if re.match(r"[a-zA-Z][\w+.-]*:|/", path):
@@ -45,6 +45,8 @@ def picture(repo, node, addresses, src, folder):
     name = gitread.picture(repo, f"{node['tip']}:{unquote(path)}", folder)
     if not name:
         print(f"build.py: node {node['id']}: {path} is not a PNG, JPEG, GIF or WebP in {node['branch']}, so the description does not show it", file=sys.stderr)
+    else:
+        found.add(name)
     return name
 
 
@@ -52,7 +54,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     stack_path = Path(stack_path)
     stack = json.loads(stack_path.read_text())
     validate(stack, selected, [t["id"] for t in listing()])
-    repo, nodes, blobs = str(stack_path.parent / stack["repo"]), {n["id"]: n for n in stack["nodes"]}, {}
+    repo, nodes, blobs, pictures = str(stack_path.parent / stack["repo"]), {n["id"]: n for n in stack["nodes"]}, {}, set()
     for n in stack["nodes"]:
         n["pending"] = "branch" not in n  # a step with no branch yet: drawn, nothing to review
         description, addresses = n.pop("description", ""), n.pop("pictures", [])
@@ -66,7 +68,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         old_side = gitread.merged_tree(repo, bases) if len(bases) > 1 else gitread.git(repo, "merge-base", bases[0], n["tip"]).strip()
         n["diff"], n["files"], n["olds"], n["generated"], n["widths"] = gitread.diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
-        n["desc"] = describe.markup(description, n["id"], lambda src: picture(repo, n, addresses, src, Path(out_path).parent))
+        n["desc"] = describe.markup(description, n["id"], lambda src: picture(repo, n, addresses, src, Path(out_path).parent, pictures))
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
             "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
@@ -80,6 +82,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
                 if blob not in data["syntax"].setdefault(path, {}):
                     data["syntax"][path][blob] = syntax.highlight(path, blobs[blob] if blob in blobs else gitread.git(repo, "cat-file", "blob", blob))
     Path(out_path).write_text(assemble(data))
+    for name in sorted(pictures):
+        print(name)  # what to publish beside the page: img/ may also hold pictures of an earlier build
     if (size := Path(out_path).stat().st_size) > LIMIT:
         print(f"build.py: {out_path} is {size / 2**20:.1f} MiB, over the {LIMIT / 2**20:.0f} MiB an artifact page may be: put fewer nodes in a page", file=sys.stderr)
 

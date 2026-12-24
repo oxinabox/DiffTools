@@ -1,5 +1,6 @@
 """A node's description: Markdown, often written by someone else, into HTML that is safe to put in the page.
-What markdown-it writes itself is safe (it escapes all text). The rules below are the three ways round it: raw HTML, addresses and pictures."""
+What markdown-it writes itself is safe (it escapes all text). The rules below are the three ways round it: raw HTML, addresses and pictures.
+The tags may still be nested wrongly, so the page parses each description by itself (render.js, fillDesc)."""
 
 import html
 import itertools
@@ -38,7 +39,10 @@ def markup(text, node_id, picture):
 
     md = MarkdownIt("commonmark", {"html": True, "breaks": True}).enable("table")
     md.renderer.rules.update({
-        "html_block": raw, "html_inline": raw, "link_open": link, "image": image,
+        "html_block": raw,
+        # inside a line, so perhaps inside a link: only the end of a fold-out, as in `last words</details>`
+        "html_inline": lambda tokens, i, *_: tokens[i].content if tokens[i].content in ("</details>", "</summary>") else html.escape(tokens[i].content),
+        "link_open": link, "image": image,
         # the page has its own h1 to h3, and a wide table scrolls in its box
         "heading_open": lambda *_: "<h4>", "heading_close": lambda *_: "</h4>\n",
         "table_open": lambda *_: '<div class="tbl"><table>\n', "table_close": lambda *_: "</table></div>\n"})

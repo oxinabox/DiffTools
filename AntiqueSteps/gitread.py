@@ -22,6 +22,8 @@ def git(repo, *args):
 def picture(repo, spec, folder):
     """Write the PNG, JPEG, GIF or WebP at `spec` (TIP:PATH) to `folder`/img/, named by its blob id; its address from `folder`, or None if there is none.
     The bytes decide, not the name: an SVG or HTML file beside the page could run scripts there, and a Git LFS pointer is no picture."""
+    if "\0" in spec:  # no file has such a name, and no command takes it
+        return None
     run = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", spec], capture_output=True, text=True)
     blob = run.stdout.strip()
     data = subprocess.run(["git", "-C", repo, "cat-file", "blob", blob], capture_output=True).stdout if blob else b""
