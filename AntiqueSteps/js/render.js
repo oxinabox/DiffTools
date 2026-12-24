@@ -38,9 +38,9 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths=[],at={},pi
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines. A file with rows always shows them.
- const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[fi]}ch">`;
+ const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[fi]}ch">`,mode=modeToo(f)&&` <span class="counts">${modeToo(f)}</span>`;
   if(!f.rows.length&&gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
-  if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}</h4>${pics[fi]?picture(f,pics[fi]):`<p class="empty">${esc(noRows(f))}</p>`}</div>`;
+  if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}${mode}</h4>${pics[fi]?picture(f,pics[fi]):`<p class="empty">${esc(noRows(f))}</p>`}</div>`;
   const p=`${id}-f${fi}`,runs=f.tag!=='deleted'&&entry(D.blobs,entry(blobs,f.path)),lines=runs&&linesOf(D.lines,runs);let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
   const open=g=>{const rows=Array.from({length:g.b-g.a+1},(_,i)=>row(f,fi,{k:' ',t:lines[g.a+i-1],o:g.a+i+g.off,n:g.a+i},`${p}-x${g.a+i}`)).join('');
@@ -50,10 +50,10 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths=[],at={},pi
   f.rows.forEach((r,ri)=>{const g=gaps.get(ri);html+=(g?g.html:'')+row(f,fi,r,`${p}-r${ri}`,ri,g,'above')});
   const below=gaps.get(f.rows.length);
   if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
-  if(!gen(f))return `${box}<h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${html}</div></div>`;
+  if(!gen(f))return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${mode}</h4><div class="code">${html}</div></div>`;
   const count=k=>f.rows.filter(r=>r.k===k).length,n=count('+')+count('-'),
    held=[[html.split('<aside class="note"').length-1,'note'],[genMoves.filter(m=>m.from[0]===fi||m.to[0]===fi).length,'move']].filter(([k])=>k).map(([k,what])=>`${k} ${what}${k>1?'s':''}`).join(', ');
-  return `${box}<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>${held&&` ${held} inside`}
+  return `${box}<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em>${mode} <span class="counts">+${count('+')} −${count('-')}</span>${held&&` ${held} inside`}
 <button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4><div class="code" id="${p}-code" hidden>${html}</div></div>`};
  moves.forEach(m=>m.ids=[m.from,m.to].flatMap(([f,...ends])=>ends.map(r=>`${id}-f${f}-r${r}`)));
  if(moves.length)sets.push({id,moves});

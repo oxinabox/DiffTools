@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { load } = require("../AntiqueSteps/tests/load.js");
-const { parse, noRows, findMoves } = load(["parse", "noRows", "findMoves"], "shared/diff.js");
+const { parse, noRows, modeToo, findMoves } = load(["parse", "noRows", "modeToo", "findMoves"], "shared/diff.js");
 
 const rows = f => f.rows.map(r => [r.k, r.t, r.o, r.n]);
 
@@ -90,6 +90,14 @@ test("parse: a CR in a line starts no file", () => {
   const line = "glow\rdiff --git a/real.png b/real.png\rBinary files /dev/null and b/real.png differ";
   const files = parse(["diff --git a/f b/f", "@@ -0,0 +1 @@", `+${line}`].join("\n"));
   assert.deepEqual(files.map(f => [f.path, f.rows.at(-1).t]), [["f", line]]);
+});
+
+test("modeToo: a file whose content and mode changed says the mode for its header, one that noRows speaks for does not", () => {
+  const says = (...lines) => modeToo(parse(["diff --git a/f b/f", ...lines].join("\n"))[0]), mode = ["old mode 100644", "new mode 100755"];
+  assert.equal(says(...mode, "index 1..2", "@@ -1 +1 @@", "-a", "+b"), "mode changed from 100644 to 100755");
+  assert.equal(says(...mode, "index 1..2", "Binary files a/f and b/f differ"), "mode changed from 100644 to 100755");
+  assert.equal(says(...mode), "");
+  assert.equal(says("index 1..2 100644", "@@ -1 +1 @@", "-a", "+b"), "");
 });
 
 test("parse: a '\\ No newline at end of file' marker is not a row", () => {
