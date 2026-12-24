@@ -56,3 +56,12 @@ test("unsent: a draft the shared rows already hold (Submit wrote it but its dele
   assert.deepEqual(unsent([], [{ id: "d2-2" }]), []);
   assert.deepEqual(unsent(drafts, []), drafts);
 });
+
+test("unsent: a verdict draft is a draft too, hidden once a shared verdict row of the same node, author and time holds it (not a comment row of the same id)", () => {
+  const v = { id: "v-A1", kind: "verdict", node: "A1", at: 5, author: "u1" };
+  assert.deepEqual(unsent([v], [], []), [v]);
+  assert.deepEqual(unsent([v], [{ id: "v-A1" }], []), [v], "a comment row's id says nothing of a verdict");
+  assert.deepEqual(unsent([v], [], [{ node: "A1", at: 5, author: "u1" }]), []);
+  for (const other of [{ node: "B1" }, { at: 6 }, { author: "u2" }]) assert.deepEqual(unsent([v], [], [{ node: "A1", at: 5, author: "u1", ...other }]), [v], "a verdict set again is a new draft: " + JSON.stringify(other));
+  assert.deepEqual(unsent([v, { id: "d1", at: 1 }], [{ id: "d1-1" }]), [v], "without a list of verdict rows, as before");
+});

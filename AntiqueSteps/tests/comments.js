@@ -117,7 +117,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     ;(await ev(`__db.failWrite(2)`));
     await click("#submit");
     await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "a visible error");
-    assert.match(await text("#err"), /may or may not have been written.*if you change nothing before that, it reuses the same batch, so nothing is sent twice/, "a failed write does not claim nothing was written, and promises no more than the retry keeps");
+    assert.match(await text("#err"), /may or may not have been written.*if you change nothing before that, nothing is applied twice/, "a failed write does not claim nothing was written, and promises no more than the retry keeps");
     assert.equal(await ev(`document.getElementById("err").getAttribute("role")`), "alert");
     assert.equal((await keysOf("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 0, "no marker after a failure midway: nothing is submitted");
     assert.equal((await draftsOf()).length, 2, "the drafts are all kept");
@@ -301,12 +301,12 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     assert.equal(await ev(`[...document.querySelectorAll(".cmt .who")].filter(w => w.textContent.includes(__BIG)).length`), 1, "and an author");
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .quote")].filter(q => q.textContent === __BIG).length`), 2, "and the quoted line (of the text row and of the hostile draft)");
     assert.equal(await ev(`[...document.querySelectorAll(".cmt")].some(c => c.dataset.id === __BIGID)`), true, "a hostile doc id is kept as text in an attribute");
-    assert.match(await text("#note"), /^3 comment rows .*unexpected shape/, "the three rows of the wrong shape are not shown, and the reader is told");
+    assert.match(await text("#note"), /^3 comment or verdict rows .*unexpected shape/, "the three rows of the wrong shape are not shown, and the reader is told");
     await click(".cmt.draft .edit"); await until(`document.querySelector(".composer")`, "the hostile draft opens to edit", 20000);
     assert.equal(await ev(`document.querySelectorAll(".composer img,.composer svg,.composer script").length`), 0);
     assert.equal(await ev(`document.querySelector(".composer .where").textContent.includes(__BIG)`), true);
     assert.equal(await ev(`window.__pwn`), undefined); await click(".composer .cancel");
-    await draft("d", 0, "A save later."); assert.match(await text("#note"), /^3 comment rows/, "a successful save does not wipe the note");
+    await draft("d", 0, "A save later."); assert.match(await text("#note"), /^3 comment or verdict rows/, "a successful save does not wipe the note");
 
     // ---- Edit, Delete and Submit do not race: nothing changes under a running Submit, and a draft being edited is not sent as it was
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -575,8 +575,8 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     assert.equal(await ev(`document.getElementById("older").hidden`), true);
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .cmt p")].some(p => p.textContent === "old batch 1")`), true, "the oldest batch is there");
     assert.equal(await text("#err"), "", "and no error");
-    assert.match(await text("#note"), /^1 comment row /);
-    await draft("a", 0, "The 46th batch."); assert.match(await text("#note"), /^1 comment row /, "a save does not clear the note"); await click("#submit");
+    assert.match(await text("#note"), /^1 comment or verdict row /);
+    await draft("a", 0, "The 46th batch."); assert.match(await text("#note"), /^1 comment or verdict row /, "a save does not clear the note"); await click("#submit");
     await until(`document.querySelectorAll(".cmt.sent").length === 46`, "the new batch is added to the 45", 6000);
     assert.equal(await ev(`document.querySelector(".cmts .cmt.sent p")?.textContent`), "The 46th batch.");
 
@@ -585,7 +585,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     await until(`document.querySelectorAll("#outdated .cmt.sent").length >= 42`, "the batches read before the one that hangs", 6000);
     assert.equal(await ev(`document.getElementById("older").hidden`), true, "no complaint before the 10 s are over");
     await until(`!document.getElementById("older").hidden`, "the note about the older batch", 14000);
-    assert.match(await text("#oldertext"), /^Some submitted comments could not be loaded \(1 read got no answer\)\.$/);
+    assert.match(await text("#oldertext"), /^Some submitted comments or verdicts could not be loaded \(1 read got no answer\)\.$/);
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 44`, "and the others after it", 3000);
     await draft("a", 0, "A save later."); assert.equal(await ev(`document.getElementById("older").hidden`), false, "a save does not clear it");
     await ev(`__db.hangRead(null)`); await click("#retry");
