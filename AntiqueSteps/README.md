@@ -16,7 +16,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 ## Comments
 
-Every code line has a **+**, left of its number, that opens the page's own composer. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3). The count and the button are in a bar at the bottom of the window, always in sight.
+Every code line has a **+**, left of its number, that opens the page's own composer. **Comment on node**, **Comment on file** and **Comment on commit**, in the headings, do the same for the whole thing. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3). The count and the button are in a bar at the bottom of the window, always in sight.
 
 ![The bar at the bottom of the window, with two comments and a verdict to submit, in the Library theme](docs/submit-bar.png)
 
@@ -37,6 +37,16 @@ Every code line has a **+**, left of its number, that opens the page's own compo
 ![The outdated comments box in the Ocean theme](docs/comments-outdated-ocean.png)
 
 *In the Ocean theme, dark: a comment whose line changed or is gone after new commits is listed with the line as it was, never dropped.*
+
+![Comments on a whole node, on a commit and on a file in that commit, each under its heading, in the Library theme](docs/comments-wide.png)
+
+*In the Library theme: comments on the whole node, on a commit, and on a file in that commit.*
+
+![A whole file's comment under the file's header, in the node's diff](docs/comments-wide-file.png)
+
+![The box of drafts on a branch that left the stack, in the Nocturne theme](docs/comments-gone.png)
+
+*In the Nocturne theme, dark: drafts on a branch that is not in the stack any more are listed above the node; Submit review sends them too.*
 
 ## Verdicts
 
