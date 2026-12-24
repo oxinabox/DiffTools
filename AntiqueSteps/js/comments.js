@@ -1,4 +1,4 @@
-// Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
+// Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the bar at the window's bottom counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
 // The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card.
@@ -39,20 +39,22 @@ const reveal_=row=>{
  const g=row.closest('.gaprows[hidden]');if(g){g.hidden=false;document.querySelector(`[aria-controls="${g.id}"]`)?.setAttribute('aria-expanded','true')}
  const c=row.closest('.code[hidden]');if(c){c.hidden=false;const b=document.querySelector(`[aria-controls="${c.id}"]`);b?.setAttribute('aria-expanded','true');if(b)b.textContent=b.textContent.replace(/^\w+/,'Hide')}
  const d=row.closest('details');return d&&!d.open?d.id:null};
-// Put every comment of the shown node where it belongs, the open composer, and the header's counter. Cards are rebuilt only when the node, the
+// Put every comment of the shown node where it belongs, the open composer, and the bar's count and messages. Cards are rebuilt only when the node, the
 // drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
 const paintComments=()=>{
- const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated'),held=waitsForVerdicts(left());
+ const node=review.querySelector('section.node'),drafts=left(),n=drafts.length,nv=drafts.filter(d=>d.kind).length,out=document.getElementById('outdated'),held=waitsForVerdicts(drafts),bar=document.getElementById('batch');
+ const kinds=[[n-nv,'comment'],[nv,'verdict']].filter(([k])=>k).map(([k,what])=>`${k} ${what}${k>1?'s':''}`).join(', ');
  document.documentElement.dataset.db=S.db;
- document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
-  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':S.compose?.body.trim()?' (a comment is typed but not saved)':'')+(S.pending?' (saving...)':'')+
+ bar.classList.toggle('quiet',!n&&!S.err&&!S.older&&S.dl!=='ended'&&S.dl!=='late');
+ say(document.getElementById('count'),S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
+  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${kinds}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':S.compose?.body.trim()?' (a comment is typed but not saved)':'')+(S.pending?' (saving...)':'')+
   (!held?'':S.vread==='wait'?' (reading the submitted verdicts before a verdict can be sent)':' (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)')+
-  (own.waits()?' (Submit waits: no answer yet whether your last changes are saved; reload to check)':'');
+  (own.waits()?' (Submit waits: no answer yet whether your last changes are saved; reload to check)':''));
  document.getElementById('submit').disabled=!n||held||own.waits()||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
- document.getElementById('err').textContent=S.err;
- document.getElementById('older').hidden=!S.older;
- document.getElementById('oldertext').textContent=`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
- document.getElementById('note').textContent=S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
+ say(document.getElementById('err'),S.err);
+ document.getElementById('older').hidden=document.getElementById('retry').hidden=!S.older;
+ say(document.getElementById('oldertext'),`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`);
+ say(document.getElementById('note'),S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'');
  if(!node)return;
  const need=new Set(),sig=JSON.stringify([S.sel,left().filter(d=>!d.kind),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
@@ -71,7 +73,7 @@ const paintComments=()=>{
  if(form&&(!c||form.dataset.at!==where||r&&form.previousElementSibling!==anchor)){form.remove();form=null}
  if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
   form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;redraw.observe(form.querySelector('textarea'));
-  if(focusNext){form.querySelector('textarea').focus();focusNext=false}}
+  if(focusNext){form.querySelector('textarea').focus();form.scrollIntoView({block:'nearest'});focusNext=false}}
  if(form){form.querySelector('.save').disabled=!c.body.trim()||S.db!=='ok'||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
  out.hidden=!out.children.length;
  need.delete(null);if(need.size)set({open:[...new Set([...S.open,...need])]})};
@@ -149,6 +151,11 @@ const wireComments=()=>{
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
  document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
+ // The bar's height follows its text. When it grows over what has the focus (its whole composer, if it is in one), that is scrolled clear of it.
+ const bar=document.getElementById('batch');
+ new ResizeObserver(()=>{document.documentElement.style.scrollPaddingBottom=bar.offsetHeight+parseFloat(getComputedStyle(bar).bottom)+4+'px';
+  const a=document.activeElement,f=a?.closest('.composer')??a,r=f?.getBoundingClientRect();
+  if(f&&f!==document.body&&!bar.contains(f)&&r.top<innerHeight&&r.bottom>bar.getBoundingClientRect().top)f.scrollIntoView({block:'nearest'})}).observe(bar);
  // Leaving with drafts not submitted, a write still out, or text typed and not saved, asks first; with none, not.
  addEventListener('beforeunload',e=>{if(left().length||S.pending||own.waits()||S.compose?.body.trim()){e.preventDefault();e.returnValue=''}});
  };

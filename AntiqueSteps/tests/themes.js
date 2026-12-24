@@ -23,7 +23,7 @@ const PINNED = { library: { "page text": 2.5, heading: 3.5, picker: 3.5, book: 3
 // [name, container selector]: every piece of text inside a container is measured (at most CAP containers of each name, spread over the page).
 const GROUPS = [["added line", ".row.a"], ["removed line", ".row.d"], ["context line", ".row:not(.a):not(.d):not(.h)"], ["hunk header", ".row.h"], ["note", ".note"],
   ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#controls"], ["button", ".row button,.show-gen,#submit,.cmt button,.composer button"], ["chip", ".spine,.tag,.file h4 em"],
-  ["seal", ".seal"], ["verdict", ".verdict"], ["file name", ".file h4"], ["progress label", "#diagram .prog"], ["read mark", ".read"], ["viewed box", ".viewed"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer,#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
+  ["seal", ".seal"], ["verdict", ".verdict"], ["file name", ".file h4"], ["progress label", "#diagram .prog"], ["read mark", ".read"], ["viewed box", ".viewed"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer"], ["bar", "#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
 const CAP = 20;
 
 // In the page: the text to measure (colour and the line boxes it occupies), before its colour is hidden.

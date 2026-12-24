@@ -4,7 +4,8 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{color:var(--page-ink);font:18px/1.55 var(--font-text);font-variant-numeric:lining-nums;overflow-x:clip;background:var(--page-bg)}
+/* The page reaches under a phone's rounded corners and home bar (viewport-fit=cover), or it is not told how big they are: its sides stay clear here, the bar's foot in comments.css. */
+body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left);color:var(--page-ink);font:18px/1.55 var(--font-text);font-variant-numeric:lining-nums;overflow-x:clip;background:var(--page-bg)}
 h1,h2,h3{font-family:var(--font-head);font-weight:700;line-height:1.1;margin:0}
 h1{font-size:clamp(34px,5vw,56px)}
 h2{font-size:30px}
@@ -16,7 +17,7 @@ code,pre,.mono{font-family:var(--font-code)}
 body>header{padding:clamp(26px,4vw,52px) 0 18px}
 .eyebrow{font:600 14px var(--font-code);letter-spacing:.14em;text-transform:uppercase;color:var(--page-accent)}
 /* The theme picker and the colour-scheme toggle sit side by side at the page's top right, in the header's top padding, above the title, out of the flow, so they move nothing. */
-#controls{position:absolute;right:clamp(8px,1.5vw,24px);top:calc(clamp(26px,4vw,52px) - 12px);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 18px;font:600 14px var(--font-text);color:var(--page-ink-soft)}
+#controls{position:absolute;right:calc(clamp(8px,1.5vw,24px) + env(safe-area-inset-right));top:calc(clamp(26px,4vw,52px) - 12px);display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 18px;font:600 14px var(--font-text);color:var(--page-ink-soft)}
 #picker select{font:inherit;margin-left:6px;padding:1px 6px;color:var(--button-ink);background:var(--button-bg);border:var(--button-border);border-radius:var(--radius)}
 #picker option{color:var(--ink);background:var(--surface)}
 #scheme{display:flex;gap:4px}
