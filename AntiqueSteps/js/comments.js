@@ -151,11 +151,12 @@ const wireComments=()=>{
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
  document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
- // The bar's height follows its text. When it grows over what has the focus (its whole composer, if it is in one), that is scrolled clear of it.
- const bar=document.getElementById('batch');
+ // The bar's height follows its text. When it grows over what has the focus (its whole composer, if it is in one), that is scrolled clear of it;
+ // not if it was partly behind the bar before, where the reader had scrolled it: the page would jump.
+ const bar=document.getElementById('batch');let tall=bar.offsetHeight;
  new ResizeObserver(()=>{document.documentElement.style.scrollPaddingBottom=bar.offsetHeight+parseFloat(getComputedStyle(bar).bottom)+4+'px';
-  const a=document.activeElement,f=a?.closest('.composer')??a,r=f?.getBoundingClientRect();
-  if(f&&f!==document.body&&!bar.contains(f)&&r.top<innerHeight&&r.bottom>bar.getBoundingClientRect().top)f.scrollIntoView({block:'nearest'})}).observe(bar);
+  const a=document.activeElement,f=a?.closest('.composer')??a,end=f?.getBoundingClientRect().bottom,box=bar.getBoundingClientRect(),was=box.bottom-tall;tall=bar.offsetHeight;
+  if(f&&f!==document.body&&!bar.contains(f)&&end>box.top&&end<=was+1)f.scrollIntoView({block:'nearest'})}).observe(bar);
  // Leaving with drafts not submitted, a write still out, or text typed and not saved, asks first; with none, not.
  addEventListener('beforeunload',e=>{if(left().length||S.pending||own.waits()||S.compose?.body.trim()){e.preventDefault();e.returnValue=''}});
  };
