@@ -154,6 +154,7 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     same("the bar says it too, whichever node is shown", [await countOf(), (await select("B1"), await sleep(50), await countOf())], Array(2).fill("1 verdict, not submitted (dated before what you submitted: A1)"));
     await select("A1"); await sleep(50); await b.ev(`document.getElementById("vclear").click()`); await sleep(300); same("discarded: the submitted one shows", [(await b.ev(panel)).pressed, (await b.ev(panel)).state, await countOf()], [["changes"], "Submitted by you.", "No drafts, nothing to submit"]);
     await press("approve"); await sleep(300); same("a verdict set now is no older draft", [(await b.ev(panel)).state, await countOf()], ["Draft, not submitted.", "1 verdict, not submitted"]);
+    await fresh({ seed: mineAt(50) }); await ready(); await press("approve"); await sleep(300); same("nor is the same one pressed again", [(await b.ev(panel)).pressed, (await b.ev(panel)).state, await countOf()], [["approve"], "Draft, not submitted.", "1 verdict, not submitted"]);
     for (const [why, seed] of [["submitted before the draft was made", mineAt(20)], ["another reviewer's", mineAt(50, "u2")]]) { await fresh({ seed }); await ready(); same("nothing is said of one " + why, [/already submitted/.test((await b.ev(panel)).state), await countOf()], [false, "1 verdict, not submitted"]); }
 
     // ---- tone: only the person's verdict colours a book (the example's A1 says 'verified', tone ok, in its stack.json)
