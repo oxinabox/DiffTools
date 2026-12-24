@@ -85,7 +85,7 @@ const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)
 const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest('.composer,.cmt')};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;set({saving:true});
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
- try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),(d?.at??0)+1)},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),...[d?.at??0,...written.get(id)??[]].map(t=>t+1))},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
   addAts(written,id,d?[d.at,now.at]:[now.at]);
   await inTurn(id,()=>c.edit?track(DB.editDraft(id,now,row&&unsure(id,row)),row&&id,row):track(DB.putDraft(id,row,unsure(id,{...row,id})),id,{...row,id}));
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft')}finally{set({saving:false})}};

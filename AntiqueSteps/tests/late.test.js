@@ -80,6 +80,14 @@ test("...the same with Submit's delete as one of the two", async t => {
   }
 });
 
+test("two wordings of a comment never have the same `at`, a failed one included: an edit of a draft from a device whose clock is ahead, and a new comment while the clock stands still", async t => {
+  clock(t);
+  for (const edit of [true, false]) {
+    const { s, p } = await open(); if (edit) { s.put(HOME + "drafts/c1", { node: "A1", commit: null, tip: T1, path: "f", side: "new", line: 1, text: "y", key: "k", body: "One.", author: "u1", at: Date.now() + 60000 }); await run(500); }
+    s.failAfter(1, "internal", "drafts/", 6000); write(p, "Two.", edit ? "c1" : null); await run(edit ? 1500 : 0); assert.match(p.S.err, /Could not save the draft/); write(p, "Three.", edit ? "c1" : null); await run(15000);
+    assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body)], [["Three."], ["Three."]], "edit " + edit); p.submit(); await run(3000); assert.deepEqual(sent(s, "comments"), ["Three."]);
+  }
+});
 
 // another tab's writes: s.put and s.remove
 const byOther = (verdict, at) => ({ kind: "verdict", node: "A1", verdict, blocking: verdict === "changes", tips: { A1: T1 }, author: "u1", at });
