@@ -6,7 +6,7 @@ The one list of what every theme file (`css/themes/<id>.css`) must declare, in `
 - **colour**: written `light-dark(#rrggbb, #rrggbb)` (light scheme, dark scheme), six hex digits each, so the contrast tests can read it.
 - **any**: any CSS value of the kind named; it may use `light-dark()`, gradients, other tokens (`var(--ink)`) and the theme's own `--helpers`.
 
-A structural file (`base.css`, `diagram.css`, `review.css`) paints only with these tokens and holds no colour, shadow, radius or font of its own.
+A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`) paints only with these tokens and holds no colour, shadow, radius or font of its own.
 
 | token | kind | what it paints |
 |---|---|---|

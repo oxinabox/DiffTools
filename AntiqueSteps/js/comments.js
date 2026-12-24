@@ -1,0 +1,137 @@
+// Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the header counts the drafts
+// and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
+// snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
+let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
+const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+// The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
+// before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between.
+// A draft's versions are told apart by `at` (an edit gives it a new one), compared for equality only: another device's clock may be ahead or behind. `written` (id -> versions,
+// in order) is what this tab wrote or wrote over; `sentIds` (id -> versions) what it submitted and what that was written over, hidden even before the submitted rows show up,
+// so a second Submit cannot send them again. A version written later, here or in another tab, is a draft like any other.
+const ack={},ackN={},sentIds=new Map(),written=new Map(),ACK_MS=3000;let rawD=[],ackCount=0;
+const addAts=(m,id,ats)=>m.set(id,new Set([...m.get(id)??[],...ats])),gone=d=>!!sentIds.get(d.id)?.has(d.at);
+const markSent=d=>{const w=[...written.get(d.id)??[]];addAts(sentIds,d.id,[...w.slice(0,w.indexOf(d.at)+1),d.at])};
+// `snap`: l is a snapshot that just arrived; only such a list can say a write is in (an older list may agree with it by chance: add then delete, or edit and back).
+const merge=(l,snap)=>{const m=new Map(l.map(d=>[d.id,d]));
+ for(const [id,r] of Object.entries(ack)){const d=m.get(id);if(snap&&(r===null?!d:d&&d.at===r.at))delete ack[id];else r===null?m.delete(id):m.set(id,r)}
+ return [...m.values()]};
+const left=()=>unsent(S.drafts,S.subs).filter(d=>!gone(d));
+// Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them.
+// An acknowledgement ends when a snapshot has the write, or after ACK_MS: a snapshot may have come before the answer (so no later one need follow), and then
+// what another tab does to the draft would be hidden for good. If the drafts' listener has ended, no snapshot will come, and the acknowledgement stays. shortcut: a service that lags more than ACK_MS behind its answers shows the old draft again; raise it then.
+const track=async(p,id,row)=>{set({pending:S.pending+1});try{const r=await p;
+ if(id){ack[id]=row===undefined?null:row;const n=ackN[id]=++ackCount;set({drafts:merge(rawD,false)});
+  setTimeout(()=>{if(S.dl!=='ended'&&ackN[id]===n&&id in ack){delete ack[id];set({drafts:merge(rawD,false)})}},ACK_MS)}
+ return r}finally{set({pending:S.pending-1})}};
+// A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
+const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
+ {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
+const diffsetOf=(node,commit)=>[...document.querySelectorAll('.diffset[data-node]')].find(d=>d.dataset.node===node&&(d.dataset.commit||null)===commit);
+const rowsIn=ds=>[...ds.querySelectorAll('.row[data-line]')].map(el=>({el,path:el.dataset.path,side:el.dataset.side,line:+el.dataset.line,text:el.querySelector('pre').textContent}));
+// the one place markup enters the page (html`` output only: line.js)
+const put=(el,where,h)=>el.insertAdjacentHTML(where,markup(h));
+// A row that is out of sight is brought into it, so a comment never is: unchanged lines git left out (open the gap), a folded generated file (show it),
+// a closed commit (returns its id, for the caller to add to S.open: the page mirrors S, and would close it again).
+const reveal_=row=>{
+ const g=row.closest('.gaprows[hidden]');if(g){g.hidden=false;document.querySelector(`[aria-controls="${g.id}"]`)?.setAttribute('aria-expanded','true')}
+ const c=row.closest('.code[hidden]');if(c){c.hidden=false;const b=document.querySelector(`[aria-controls="${c.id}"]`);b?.setAttribute('aria-expanded','true');if(b)b.textContent=b.textContent.replace(/^\w+/,'Hide')}
+ const d=row.closest('details');return d&&!d.open?d.id:null};
+// Put every comment of the shown node where it belongs, the open composer, and the header's counter. Cards are rebuilt only when the node, the
+// drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
+const paintComments=()=>{
+ const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
+ document.documentElement.dataset.db=S.db;
+ document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
+  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':S.compose?.body.trim()?' (a comment is typed but not saved)':'')+(S.pending?' (saving...)':'');
+ document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
+ document.getElementById('err').textContent=S.err;
+ document.getElementById('older').hidden=!S.older;
+ document.getElementById('oldertext').textContent=`Some submitted comments could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`;
+ document.getElementById('note').textContent=S.skipped?`${S.skipped} comment row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'';
+ if(!node)return;
+ const need=new Set(),sig=JSON.stringify([S.sel,left(),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
+ if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
+ if(painted?.node!==node||painted.sig!==sig){painted={node,sig};
+  document.querySelectorAll('.cmts').forEach(x=>x.remove());
+  const keep=out.querySelector('.composer');out.replaceChildren(...(keep?[keep]:[]));
+  const mine=[...left().map(d=>({...d,draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
+  for(const c of mine){const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
+   if(r)at.set(r.el,[...at.get(r.el)??[],c]);else lost.push({...c,outdated:true})}
+  at.forEach((cs,row)=>{put(row,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);if(cs.some(c=>!revealed.has(c.id+'|'+row.id)))need.add(reveal_(row));cs.forEach(c=>revealed.add(c.id+'|'+row.id))});   // opened once: a reader who then closes it keeps it closed
+  if(lost.length)put(out,'afterbegin',html`<h3>Outdated comments</h3><p class="empty">The line these were made on has changed or is gone in this version.</p>${lost.map(c=>card(c,DB?.author))}`)}
+ // the open composer: under its row (after the row's comments), or at the end of the outdated box when its line is gone
+ const c=S.compose?.node===S.sel?S.compose:null,ds=c&&diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
+ let form=document.querySelector('.composer');
+ const anchor=r&&(r.el.nextElementSibling?.classList.contains('cmts')?r.el.nextElementSibling:r.el),where=c&&(r?r.el.id:'out')+'|'+c.edit;
+ if(form&&(!c||form.dataset.at!==where||r&&form.previousElementSibling!==anchor)){form.remove();form=null}
+ if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
+  form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;redraw.observe(form.querySelector('textarea'));
+  if(focusNext){form.querySelector('textarea').focus();focusNext=false}}
+ if(form){form.querySelector('.save').disabled=!c.body.trim()||S.db!=='ok'||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
+ out.hidden=!out.children.length;
+ need.delete(null);if(need.size)set({open:[...new Set([...S.open,...need])]})};
+// Where the comment really is in the diff now (a composer restored after a republish may carry an old tip and line): its row's line and text, the diff's tip.
+const anchorOf=c=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)),a=r?{tip:ds.dataset.tip,line:r.line,text:r.text}:{tip:c.tip,line:c.line,text:c.text};
+ return {...a,key:anchorKey({...a,path:c.path,side:c.side})}};
+// Where keyboard focus goes when the composer closes: the + of its row (an edited draft: that card's Edit), so a screen reader keeps its place.
+const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds));
+ (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&r.el.querySelector('button.add'))?.focus({preventScroll:true})};
+// ...but only if the reader has not moved on while it was saving: focus on nothing, or still in the composer or a card.
+const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest('.composer,.cmt')};
+const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;set({saving:true});
+ if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),(d?.at??0)+1)},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
+  addAts(written,id,d?[d.at,now.at]:[now.at]);
+  if(c.edit)await track(DB.editDraft(id,now),row&&id,row);
+  else await track(DB.putDraft(id,row),id,{...row,id});
+  const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
+// Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id, so the rows it rewrites are the same docs.
+const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit)return;
+ const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid()};
+ if(ds.some(d=>d.id===newId))newId=null;   // the composer may still hold this draft's id (a lost save answer): what is saved while this Submit runs is a new draft
+ set({busy:true,err:''});
+ // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
+ const slow=setTimeout(()=>set({err:'Still waiting for the database to confirm the submit. Your drafts are saved and stay until it does; if you reload, check whether they show as submitted.'}),15000);let answered;
+ try{answered=await DB.submit(planSubmit(ds,DB.author,attempt.id,Date.now()));clearTimeout(slow);ds.forEach(d=>{markSent(d);delete ack[d.id]});attempt=null;
+  set({drafts:merge(rawD,false),err:!answered?"Submitted, but the database's answer was lost. Reload to check.":S.err.startsWith('Still waiting')?'':S.err})}
+ catch(e){clearTimeout(slow);set({busy:false,err:`Submit failed (${e.message}). Your drafts are kept, but the batch may or may not have been written. Press Submit to try again: if you change nothing before that, it reuses the same batch, so nothing is sent twice.`});return}
+ // the drafts' deletes, only once the marker's own write was answered: a list that has the marker can still be wrong. One not deleted is hidden anyway, since the submitted row has its id (unsent)
+ // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
+ // A version another tab wrote is not ours to delete. shortcut: only the last snapshot says so, a write it has not shown yet is deleted; the db has no delete-if.
+ if(answered)for(const d of ds){const x=rawD.find(r=>r.id===d.id);if(x&&!gone(x))continue;try{await DB.dropDraft(d.id)}catch(e){if(!e?.code)break}}
+ set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
+const startComments=async()=>{let h;const need='to know who you are, and this page cannot tell';
+ try{h=await openDb(window.claude)}catch(e){return set({db:'none',need,err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
+ if(!h)return set({db:'none'});
+ if(!h.author)return set({db:'none',need});
+ const fail=e=>set({err:'The comment database reported: '+(e?.message??e)});
+ DB=h;set({db:h.canWrite?'ok':'view'});
+ if(h.canWrite)h.watchDrafts((l,n,ok)=>{skipD=n;rawD=l;set({drafts:merge(l,true),skipped:skipD+skipS,dl:ok?'ok':S.dl==='late'?'late':'wait'})},e=>{fail(e);set({dl:'ended'})},()=>set({dl:'late'}));
+ retryOlder=h.watchShared((l,n,f)=>{skipS=n;
+  // a Submit that failed because nothing said whether its marker was in: this list has it
+  if(!S.busy&&attempt&&l.some(r=>r.batch===attempt.id)){attempt=null;if(S.err.startsWith('Submit failed'))set({err:''})}
+  set({subs:l,skipped:skipD+skipS,older:f})},fail).retry};
+// Called once by ui.js, after it has made `review`.
+const wireComments=()=>{
+ review.addEventListener('click',e=>{
+  const add=e.target.closest('.row button.add'),on_=e.target.closest('.cmt'),id=on_?.dataset.id;
+  const edit=e.target.closest('.cmt .edit'),del=e.target.closest('.cmt .del');
+  if((edit||del)&&S.busy)return set({err:'A submit is running: wait for it to finish before editing or deleting a draft.'});
+  // finish or cancel the open composer first: it is shown (focus it), or it is on another node (go there), or its node is gone (drop it)
+  if((add||edit)&&S.compose?.body.trim()&&S.compose.edit!==id){
+   if(document.querySelector('.composer'))return document.querySelector('.composer textarea').focus();
+   if(R.some(n=>n.id===S.compose.node)){focusNext=true;return set({sel:S.compose.node})}
+   set({compose:null})}
+  if(add){newId=null;
+   const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
+   set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
+  else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
+  else if(del)track(DB?.dropDraft(id),id,null).catch(x=>set({err:'Could not delete the draft: '+x.message}));
+  else if(e.target.closest('.composer .cancel')){if(!S.saving){const c=S.compose,keep=stayed();newId=null;set({compose:null});if(c&&keep)back(c,c.edit)}}});
+ review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
+ review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
+ document.getElementById('submit').addEventListener('click',submit);
+ document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
+ // Leaving with drafts not submitted, or text typed and not saved, asks first; with neither, not.
+ addEventListener('beforeunload',e=>{if(left().length||S.compose?.body.trim()){e.preventDefault();e.returnValue=''}});
+ };

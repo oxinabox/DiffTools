@@ -4,7 +4,8 @@
 // is not its own, and where each file box sits. The window is tall (check.sh), so every row is on screen.
 const style = document.createElement("style"); style.textContent = ".diffset>svg, .diffset>svg *{pointer-events:auto !important}"; document.head.append(style);
 const out = {};
-for (const id of ["M1", "S1"]) {
+// S1 first: the page opens on M1, and only a switch of node redraws the ribbons after boxes.js has un-hidden the + buttons (taller rows).
+for (const id of ["S1", "M1"]) {
   document.getElementById("book-" + id).click();
   const d = document.querySelector(`#${id}-all`), boxes = [...d.querySelectorAll(".file")];
   let rows = 0; const covered = [];

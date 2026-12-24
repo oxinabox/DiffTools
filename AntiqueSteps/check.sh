@@ -2,7 +2,8 @@
 # Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
-# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js), hidden lines, pending steps, that
+# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js, with comments on the page),
+# the comments (composer, drafts, Submit, anchors, outdated box, tests/comments.js against a stub of the db; tests/sequences.js: Submit sends what was made, with slow writes), hidden lines, pending steps, that
 # book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
@@ -196,6 +197,8 @@ PY
 node tests/keys.js "$tmp/index.html"
 # The System / Light / Dark toggle beside the picker: markup, attribute, every theme painted in the forced scheme whatever the OS prefers, keys, layout, independence.
 node tests/scheme.js "$tmp/index.html"
+# The toggle and the comments on one page (the db stub): toggling leaves cards and the open composer alone, both are in the viewer's snapshot, layout, Submit.
+node tests/coexist.js "$tmp/index.html"
 # Every theme in css/themes/, light and dark: contrast, add/remove tints, signs, the chosen book, no sideways scroll, no network, reduced motion.
 node tests/themes.js "$tmp/index.html"
 # The picker shows the theme the stack.json names (the saved-snapshot source is in hotprobe.js, below).
@@ -205,6 +208,10 @@ python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
 ! node tests/themes.js "$tmp/index.html" --theme no-such-theme 2>/dev/null || { echo "AntiqueSteps check failed: themes.js accepted an unknown --theme" >&2; exit 1; }
 ! node tests/picker.js "$tmp/themed.html" library Library 2>/dev/null || { echo "AntiqueSteps check failed: picker.js accepted the wrong theme" >&2; exit 1; }
 node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
+# Comments, against a stub of the artifact database: composer, drafts, counter, no-db note (and more as it grows; see the header of tests/comments.js).
+node tests/comments.js "$tmp/index.html"
+# Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
+node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
 left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
 [ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
@@ -222,7 +229,7 @@ dom, hot = open(sys.argv[1]).read(), json.loads(html.unescape(re.search(r'<pre i
 def expect(got, want, what):
     if got != want:
         sys.exit(f"AntiqueSteps check failed: {what}: {got} != {want}")
-state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme, "scheme": "system"}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
+state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme, "scheme": "system", "compose": None}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
                                                             "attr": theme, "picked": theme}
 expect(re.findall(r'<section [^>]*id="(node-[\w-]+)"', dom), ["node-B1"], "--node B1 builds only B1 into the page")
 expect(re.findall(r'id="(book-[\w-]+)"[^>]*aria-pressed="true"', dom), ["book-B1"], "--node B1 presses only B1's book")
@@ -238,7 +245,7 @@ expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a com
 expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
 expect(hot["themed"], state("A1", [], [], "paperink"), "a saved theme comes back: on the page root, in the picker and in the snapshot")
 expect(hot["picked"], state("A1", [], [], "library"), "choosing a theme in the picker changes the page root and the snapshot")
-expect([hot["schemed"], hot["schemedAttr"], hot["schemedPressed"]], [{"sel": "A1", "open": [], "theme": "paperink", "scheme": "dark"}, "dark", ["dark"]], "a saved colour scheme comes back: on the page root, on the toggle and in the snapshot")
+expect([hot["schemed"], hot["schemedAttr"], hot["schemedPressed"]], [{"sel": "A1", "open": [], "theme": "paperink", "scheme": "dark", "compose": None}, "dark", ["dark"]], "a saved colour scheme comes back: on the page root, on the toggle and in the snapshot")
 expect([hot["noScheme"], hot["noSchemeAttr"], hot["noSchemePressed"], hot["badScheme"]], ["system", None, ["system"], "system"], "a snapshot without a scheme, or with an unknown one, means System, which sets no data-theme")
 expect([hot["clickedScheme"], hot["clickedAttr"]], ["light", "light"], "pressing Light changes the snapshot and the page root")
 PY

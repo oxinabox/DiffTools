@@ -24,6 +24,7 @@ const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(i
   return `<linearGradient id="rg-${id}-${i}" gradientUnits="userSpaceOnUse" x1="${across?xa:0}" y1="${across?0:ym}" x2="${across?xb:0}" y2="${across?0:yn}"><stop offset="0" style="stop-color:var(--del-bg)"/><stop offset="1" style="stop-color:var(--add-bg)"/></linearGradient>`+
    `<path class="ribbon" data-rows="${m.ids}" fill="url(#rg-${id}-${i})" d="${band}"/><path class="ribbon-arrow${behind?' behind':''}" d="M${xa} ${ym}C${gm} ${ym} ${gm} ${yn} ${hx} ${yn}" marker-end="url(#mv-${id})"/><circle class="ribbon-dot" cx="${xa}" cy="${ym}" r="5"/>`}).join('');
  el.dataset.arrows=Math.round(total)}};
-new ResizeObserver(draw).observe(document.getElementById('review'));
+// Also watches the composer's text box (comments.js): dragged taller in the shorter of two boxes, it moves rows but not the page's height.
+const redraw=new ResizeObserver(draw);redraw.observe(document.getElementById('review'));
 document.fonts?.ready.then(draw);
 
