@@ -6,9 +6,12 @@
 # the comments (composer, drafts, Submit, anchors, outdated box, tests/comments.js against a stub of the db; tests/sequences.js: Submit sends what was made, with slow writes), hidden lines, pending steps, that
 # book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
-# Needs git, python3, node 22 and chromium ($CHROMIUM).
+# Needs git, Poetry, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
+# Python is the Poetry environment's (pyproject.toml, poetry.lock): every python3 below is its interpreter.
+poetry install --quiet
+PATH="$(poetry env info --path)/bin:$PATH"
 # Unit tests first: the pure JS (node) and the Python parts.
 node --test --test-reporter=dot 'tests/*.test.js' '../shared/*.test.js'
 python3 -B -m unittest discover -s tests
@@ -179,6 +182,12 @@ git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-e
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
 fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
+# Without Pygments the build stops and names the command to run; it never writes a page without syntax colours.
+# (-S: Python without site-packages, so Pygments cannot be imported.)
+if python3 -S build.py "$tmp/stack.json" "$tmp/uncoloured.html" 2>"$tmp/bad.err" || [ -e "$tmp/uncoloured.html" ] ||
+    ! grep -qF 'poetry install && poetry run python build.py' "$tmp/bad.err"; then
+    echo "AntiqueSteps check failed: without Pygments the build must stop and say what to run: $(cat "$tmp/bad.err")" >&2; exit 1
+fi
 
 # A Latin-1 file ("café", the é as the single byte E9) is not UTF-8: the build goes on, with U+FFFD where the bytes do not decode.
 git -C "$tmp" init -q -b main latin1 && git -C "$tmp/latin1" commit -q --allow-empty -m start && git -C "$tmp/latin1" checkout -qb l

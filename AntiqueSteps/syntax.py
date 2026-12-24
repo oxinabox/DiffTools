@@ -1,26 +1,30 @@
-"""Syntax highlighting at build time with Pygments (optional: without it `pygments` is None and the page is plain)."""
+"""Syntax highlighting at build time with Pygments, which comes from the Poetry environment (pyproject.toml)."""
 
 import sys
+from pathlib import Path
 
 try:
     import pygments.lexers
     import pygments.util
     from pygments.lexer import inherit
     from pygments.token import Comment, Keyword, Token
+except ImportError as error:  # never a page without colours that nobody noticed
+    sys.exit(f"build.py: Pygments cannot be imported ({error}). In {Path(__file__).resolve().parent} run: "
+             "poetry install && poetry run python build.py STACK.json OUT.html")
 
-    class DyadLexer(pygments.lexers.ModelicaLexer):
-        """Modelica, plus Dyad's # comments and the Dyad keywords Modelica lacks."""
-        tokens = {"whitespace": [(r"#[^\n]*", Comment.Single), inherit],
-                  "root": [(r"(analysis|case|component|enum|metadata|potential|relations|structural|switch|variable)\b", Keyword.Reserved),
-                           inherit]}
-except ImportError:
-    pygments = None
+
+class DyadLexer(pygments.lexers.ModelicaLexer):
+    """Modelica, plus Dyad's # comments and the Dyad keywords Modelica lacks."""
+    tokens = {"whitespace": [(r"#[^\n]*", Comment.Single), inherit],
+              "root": [(r"(analysis|case|component|enum|metadata|potential|relations|structural|switch|variable)\b", Keyword.Reserved),
+                       inherit]}
+
 
 # Pygments token types, most specific first, and the page's class letter for each; other tokens are plain.
 SYNTAX = [(Token.Comment, "c"), (Token.Literal.String, "s"), (Token.Literal.Number, "n"), (Token.Keyword.Constant, "n"),
           (Token.Name.Constant, "n"), (Token.Keyword.Type, "b"), (Token.Keyword, "k"), (Token.Name.Builtin, "b"),
           (Token.Name.Class, "b"), (Token.Name.Attribute, "b"), (Token.Name.Tag, "k"), (Token.Name.Function, "f"),
-          (Token.Name.Decorator, "f")] if pygments else []
+          (Token.Name.Decorator, "f")]
 
 
 def highlight(path, text):

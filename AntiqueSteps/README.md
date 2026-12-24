@@ -102,4 +102,12 @@ Beside the theme picker is a three-way toggle: System (the default) is whatever 
 
 *Library and Ocean on a computer set to dark: System is dark, Light forces light, Dark forces dark (the pressed button has a check mark and is underlined).*
 
+## Running it
+
+It needs git and [Poetry](https://python-poetry.org) 2, which manages the Python environment (`pyproject.toml`, `poetry.lock`). From this folder:
+
+```bash
+poetry install && poetry run python build.py stack.json index.html
+```
+
 Agents start from [`SKILL.md`](SKILL.md). Run `check.sh` to check it works.
