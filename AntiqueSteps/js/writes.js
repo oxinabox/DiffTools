@@ -15,7 +15,7 @@ const ACK_MS=3000;
 // quiet 'first': the first of two attempts (db.js, retried). The second makes the same row, so seeing that row says nothing of the first until a later write has replaced it: not while the last
 // write known to be in made the same row, nor while the later one is answered but in no snapshot yet.
 // over: a confirmed snapshot had a row that is not one of `mine`, so another tab has written since, and what that tab does next (submits it: the row goes) looks like a held delete that lands. From
-// then on nothing is written again for the held ones. mine: this tab's rows (ours: from the click on, a snapshot can come before the answer) and the one that was there when a write was held:
+// then on nothing is written again for that delete. (A held write of a row is known by its row when it lands, whoever wrote since.) mine: this tab's rows (ours: from the click on, a snapshot can come before the answer) and the one that was there when a write was held:
 // a delete may be out while the row it is to remove still shows, whoever wrote that.
 const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Object.create(null),lost=Object.create(null),top=Object.create(null),mine=Object.create(null),sure=Object.create(null);let raw=[],count=0,pend,marks=false,held=[];
  const hit=(d,r)=>r===null?!d:!!d&&same(d,r),at=id=>raw.find(d=>d.id===id),put=(m,id,r)=>r===null?m.delete(id):m.set(id,r);
@@ -35,7 +35,7 @@ const acks=(same,show,ended=()=>false)=>{const ack=Object.create(null),nth=Objec
    if(!h.over)held.forEach(o=>{if(o.id===h.id&&hit(o.row,h.row))o.seen=true});h.end(true)}};
  const ours=(id,r)=>{if(r)(mine[id]??=[]).push(r)};
  // a confirmed snapshot came; sure: the last row of each doc in one
- const others=()=>{for(const h of held){const r=at(h.id);if(r&&!mine[h.id]?.some(m=>same(r,m)))h.over=true}raw.forEach(d=>sure[d.id]=d)};
+ const others=()=>{for(const h of held){const r=h.row===null&&at(h.id);if(r&&!mine[h.id]?.some(m=>same(r,m)))h.over=true}raw.forEach(d=>sure[d.id]=d)};
  const later=f=>setTimeout(()=>{if(f()&&pend!==true&&pend!==null){found();show(merge(false))}},ACK_MS);
  const took=(id,row,n=++count)=>{delete lost[id];ack[id]=top[id]=row;nth[id]=n;show(merge(false));setTimeout(()=>{if(!ended()&&nth[id]===n&&id in ack){delete ack[id];if(pend!==true&&pend!==null)found();show(merge(false))}},ACK_MS)};
  return {ours,raw:()=>raw,last:id=>top[id],now:id=>merge(false).find(d=>d.id===id)??null,took,

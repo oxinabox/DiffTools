@@ -67,6 +67,14 @@ test("a delete in doubt, the next verdict, and then another tab replaces that on
   }
 });
 
+test("...a verdict in doubt is known by its time: when it lands over another tab's, this tab's last click is written over it, not left at the old one", async t => {
+  clock(t);
+  for (const code of ["timeout", "unavailable"]) {
+    const { s, p, db } = await open(); s.failAfter(1, code, "v-A1$", 15000); p.setVerdict("A1", "approve", false); await run(4000); p.setVerdict("A1", "changes", false); await run(4000); s.put(V, byOther("comment", Date.now())); await run(4000); assert.equal(p.curOf("A1").verdict, "comment", code);
+    const n = s.log.length; await run(12000); assert.deepEqual([db(V).verdict, p.curOf("A1").verdict, s.log.slice(n).map(w => w.data.verdict)], ["changes", "changes", ["approve", "changes"]], code);
+  }
+});
+
 test("...accepted: another tab discards the new verdict itself, which looks like the late delete: it comes back, once", async t => {
   clock(t); const { s, p, db } = await open(); p.setVerdict("A1", "comment", false); await run(4000); s.failWrite(1, "timeout", "v-A1$"); p.clearVerdict("A1"); await run(4000); p.setVerdict("A1", "approve", false); await run(4000);
   s.remove(V); await run(8000); assert.equal(db(V).verdict, "approve"); s.remove(V); await run(8000); assert.deepEqual([db(V), p.left().length], [undefined, 0]);
