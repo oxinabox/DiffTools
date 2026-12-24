@@ -44,9 +44,11 @@ test("a write without an answer is held until it is answered, or a confirmed sna
   w1.no(new Error("no")); w3.yes(); assert.deepEqual([await state(d1), await state(d3), o.a.waits(), o.list], ["refused", "in", false, []]);
 });
 
-test("a held write a snapshot has: it shows over an older acknowledged write; an acknowledged later one shows first, and the hold lasts until that is settled", t => {
+test("a held write a snapshot has: it shows over an older acknowledged write; with a later one acknowledged it is told so, and a draft that is not written again stays held", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] }); const never = new Promise(() => {}), LAST = row("a", 3);
   const o = start(); o.a.took("a", OLD); o.a.hold(never, "a", NEW); o.snap([NEW], false); assert.deepEqual([o.list, o.a.waits()], [[NEW], false]);
-  const l = start(); l.a.hold(never, "a", NEW); l.a.took("a", LAST); l.snap([NEW], false); assert.deepEqual([l.list, l.a.waits()], [[LAST], true], "which of the two is in last is not known yet");
-  t.mock.timers.tick(ACK_MS); assert.deepEqual([l.list, l.a.waits()], [[NEW], false]);
+  let told; const l = start(); l.a.hold(never, "a", NEW, true).then(x => { told = x; }); assert.equal(l.a.waits(), true); l.a.took("a", LAST); assert.equal(l.a.waits(), false, "the last one is in");
+  l.snap([NEW], true); t.mock.timers.tick(ACK_MS); assert.deepEqual([l.list, told], [[LAST], undefined], "pending: the last one shows, however long it takes"); l.a.took("a", LAST);
+  l.snap([NEW], false); await null; assert.deepEqual([l.list, told], [[LAST], true]);
+  const c = start(); c.a.hold(never, "a", NEW); c.a.took("a", LAST); c.snap([NEW], false); t.mock.timers.tick(ACK_MS); assert.deepEqual([c.list, c.a.waits()], [[NEW], true]);
 });

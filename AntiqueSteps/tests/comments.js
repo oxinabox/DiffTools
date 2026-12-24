@@ -355,12 +355,14 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
 
     // a draft's write without an answer in time (20 s, here 300 ms): Submit waits for it, so an older text, or a deleted draft, is never sent
     const NOANSWER = "No answer yet from the database: it may or may not ", WAITS = ". Submit waits for it; reload the page to check.", held = () => ev(`[document.getElementById("submit").disabled, /Submit waits: no answer yet/.test(document.getElementById("count").textContent), document.getElementById("err").textContent]`);
-    const unanswered = async (change, after = "") => { await fresh({ snapshotLag: 400 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await draft("a", 0, "First text."); await sleep(900); await ev(`(t => { window.setTimeout = (f, ms, ...a) => t(f, ms === 20000 ? 300 : ms, ...a); })(setTimeout); __db.slow("^data/", 1200); ${after}`); await change(); await sleep(600); };
+    const unanswered = async (change, after = "") => { await fresh({ snapshotLag: 400 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await draft("a", 0, "First text."); await sleep(900); await ev(`(t => { window.setTimeout = (f, ms, ...a) => t(f, ms === 20000 ? 300 : ms === 1200 ? window.slowFor ?? ms : ms, ...a); })(setTimeout); __db.slow("^data/", 1200); ${after}`); await change(); await sleep(600); };
     const edit = async () => { await click(".cmt .edit"); await until(`document.querySelector(".composer textarea")`, "editing"); await type(".composer textarea", "Second text."); await click(".composer .save"); };
     await unanswered(edit); assert.deepEqual(await held(), [true, true, NOANSWER + "save the draft" + WAITS]);
     await click(".composer .cancel"); assert.deepEqual((await held()).slice(0, 2), [true, true], "the edit is cancelled, but its write is still out");
     await until(`!document.getElementById("submit").disabled`, "Submit on once the edit is in"); assert.deepEqual(await held(), [false, false, ""]);
     await click("#submit"); await sleep(1700); assert.deepEqual(Object.values(await docs("review/")).filter(d => d.body).map(d => d.body), ["Second text."], "the last text saved is what is sent");
+    await unanswered(edit); await ev(`window.slowFor = 0`); await type(".composer textarea", "Third text."); await click(".composer .save"); await sleep(3600);
+    assert.deepEqual([await text(".cmt.draft p"), (await held())[0]], ["Second text.", true], "an older save that lands after a newer one is not sent: Submit stays off, and the page says to reload");
     await unanswered(() => click(".cmt .del")); assert.deepEqual(await held(), [true, true, NOANSWER + "delete the draft" + WAITS]);
     await sleep(900); assert.deepEqual([await ev(`document.querySelectorAll(".cmt").length`), (await held())[2]], [0, ""], "the deletion is in");
     await unanswered(edit, `__db.failWrite(1)`); await sleep(900); await click(".composer .cancel"); assert.deepEqual(await held(), [false, false, "Could not save the draft: stub: write refused"], "refused in the end");

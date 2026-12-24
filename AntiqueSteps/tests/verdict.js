@@ -318,11 +318,25 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await giveUp({ snapshotLag: 700 }, ""); await upto(`!document.getElementById("submit").disabled`, "Submit on once it is answered"); same("answered before its snapshot: Changes shows", await shownNow(), [["changes"], ""]);
     await giveUp({}, `__db.failWrite(1)`); await sleep(900); same("refused in the end: back to Approve with the error, and Submit is on", [await shownNow(), await wait()], [[["approve"], "Could not save the verdict on A1: stub: write refused"], [false, false]]);
     await giveUp({}, `__db.failAfter(1, "never")`); await sleep(900); same("never answered, but a snapshot has it: that is enough", [await shownNow(), await wait()], [[["changes"], ""], [false, false]]);
-    await giveUp({}, ""); await b.ev(`window.slowFor = 0`); await press("approve"); await sleep(200); same("a second click is saved while the first is still out: it shows, and Submit still waits", [await shownNow(), await wait()], [[["approve"], ""], [true, true]]);
-    await sleep(700); same("the first lands last: it is what the db holds, so it is what shows", [await shownNow(), await wait()], [[["changes"], ""], [false, false]]);
-    await submit(); await sleep(400); same("and what is sent", await sentRows(), [["changes", false]]);
+    // the reader's last click wins: it is saved, so Submit is on; an older write that lands after it (its answer comes first, or only a snapshot has it) is written over with it, once
+    const leaving = () => b.ev(`(e => { window.dispatchEvent(e); return e.defaultPrevented; })(new Event("beforeunload", { cancelable: true }))`), held = async () => Object.values(await docs(DR)).map(d => d.verdict);
+    const writes = () => b.ev(`__db.log.filter(w => /v-A1$/.test(w.path)).map(w => w.data?.verdict ?? w.op)`);
+    for (const [older, last, how] of [["approve", "changes", ""], ["changes", "approve", ""], ["approve", "changes", `__db.failAfter(2, "never")`]]) {
+      const at = `${older} late${how && ", only a snapshot says so"}, ${last} last: `;
+      await fresh(); await ready(); await b.ev(`${quick}; __db.slow("v-A1$", 1200); ${how}`); await press(older); await sleep(600); ok(at + "leaving asks", await leaving());
+      await b.ev(`window.slowFor = 0`); await press(last); await sleep(200); same(at + "saved, Submit is on", [await shownNow(), await wait()], [[[last], ""], [false, false]]);
+      await b.ev(`window.slowFor = 400`); await sleep(600); same(at + "the older one landed: the last one shows, and Submit is off until it is written again", [await shownNow(), (await wait())[0], await held()], [[[last], ""], true, [older]]);
+      await sleep(500); same(at + "written again, once", [await shownNow(), await wait(), await held(), await writes()], [[[last], ""], [false, false], [last], [last, older, last]]);
+      await submit(); await sleep(1500); same(at + "and sent", await sentRows(), [[last, false]]);
+    }
+    await giveUp({}, ""); await b.ev(`window.slowFor = 0`); await press("approve"); await sleep(200); await submit(); await sleep(1000);
+    same("the older one lands after the last was submitted: no draft is left, and the submitted one shows", [await held(), (await b.ev(panel)).state.split(".")[0], await sentRows()], [[], "Submitted by you", [["approve", false]]]);
+    await giveUp({}, `window.slowFor = 60000`); await b.ev(`window.slowFor = 0`); await press("approve"); await sleep(3400);   // (3 s: how long an answer is believed over the snapshots, which still hold the older write)
+    same("the older one stays out for long: the last click still shows, and is what is sent", [await shownNow(), await wait()], [[["approve"], ""], [false, false]]); await submit(); await sleep(400); same("sent", await sentRows(), [["approve", false]]);
+    await giveUp({}, `__db.failWrite(2)`); await b.ev(`window.slowFor = 0`); await press("approve"); await sleep(200); await b.ev(`(([p, d]) => __db.put(p, { ...d, verdict: "comment", at: d.at + 5 }))(Object.entries(__db.docs(${q(DR)}))[0])`); await sleep(3200);
+    same("another tab's newer verdict is not ours to write over", [(await shownNow())[0], await held(), await writes()], [["comment"], ["comment"], ["approve", "approve"]]);
     await giveUp({}, ""); await b.ev(`window.slowFor = 0; __db.failWrite(1)`); await press("comment"); await sleep(200); same("a second click is refused: back to the first, still without an answer", [await shownNow(), await wait()], [[["changes"], "Could not save the verdict on A1: stub: write refused"], [true, true]]);
-    await giveUp({}, ""); await b.ev(`window.slowFor = 0`); await press("approve"); await sleep(50); await b.ev(`__db.failWrite(1)`); await press("comment"); await sleep(100); same("a third is refused after a second was saved: the second shows, not the first", [(await shownNow())[0], await wait()], [["approve"], [true, true]]);
+    await giveUp({}, ""); await b.ev(`window.slowFor = 0`); await press("approve"); await sleep(50); await b.ev(`__db.failWrite(1)`); await press("comment"); await sleep(100); same("a third is refused after a second was saved: the second shows, not the first", [(await shownNow())[0], await wait()], [["approve"], [false, false]]);
     await giveUp({}, ""); await press("approve"); await sleep(900); same("two without an answer, the first has landed: the second shows, and Submit waits for it", [(await shownNow())[0], await wait()], [["approve"], [true, true]]);
     await sleep(700); same("both are in: the last click stands", [await shownNow(), await wait()], [[["approve"], ""], [false, false]]);
     await giveUp({ hot: true }, `window.slowFor = 60000`); { const hotData = await b.ev(`JSON.parse(JSON.stringify(__db.snap()))`), seed = await docs(""); await fresh({ hot: true, hotData, seed }); await ready(); await sleep(200); }
