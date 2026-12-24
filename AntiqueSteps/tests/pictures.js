@@ -43,6 +43,7 @@ const OFF = `(() => { const p = document.querySelector("#P1-all path.ribbon"), r
       if (width === 1366) assert.ok(glowOld[1] === glowNew[1] && glowOld[0] + glowOld[2] < glowNew[0], `Before and After are side by side: ${JSON.stringify([glowOld, glowNew])}`);
       else assert.ok(glowOld[0] === glowNew[0] && glowOld[1] + glowOld[3] < glowNew[1], `Before is above After: ${JSON.stringify([glowOld, glowNew])}`);
       assert.ok(after.pics.every(([x, , w, h]) => x >= 0 && x + w <= width && h <= 421 && w > 60), `every picture is in the window: ${JSON.stringify(after.pics)}`);
+      assert.match(await b.ev(`getComputedStyle(document.querySelector("#P1-all .pic")).backgroundImage`), /^repeating-conic-gradient/, "squares behind a picture that is see-through");
       await shot(`p1-${width}.png`);
     }
 

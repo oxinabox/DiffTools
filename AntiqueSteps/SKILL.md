@@ -89,7 +89,7 @@ build.py highlights each changed file with [Pygments](https://pygments.org) (BSD
 
 ### Changed pictures
 
-A changed PNG, JPEG, GIF or WebP shows in its box, in the node's whole diff and in each commit's: Before and After side by side, one under the other where the box is too narrow, each with its size in pixels and bytes. An added one has only After, a deleted one only Before, and a renamed one names its old file (once, if nothing else changed). At most 420px high; a press shows it at full size, scrolling in its box. The page knows every size beforehand, so nothing moves when a picture loads.
+A changed PNG, JPEG, GIF or WebP shows in its box, in the node's whole diff and in each commit's: Before and After side by side, one under the other where the box is too narrow, each with its size in pixels and bytes. An added one has only After, a deleted one only Before, and a renamed one names its old file (once, if nothing else changed). At most 420px high; a press shows it at full size, scrolling in its box. Grey squares show through where it is transparent. The page knows every size beforehand, so nothing moves when a picture loads.
 
 The pictures are read from git and written once per blob to `img/`, like those of descriptions. The branches are under review, so the bytes decide what a file is, not its name: anything else keeps the sentence for binary files, and a generated picture does too. An SVG shows as a text diff only, since an SVG file beside the page could run scripts when opened.
 
