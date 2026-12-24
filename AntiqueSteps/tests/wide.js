@@ -197,7 +197,7 @@ const variant = (name, f) => { const file = path.join(dir, name + ".html"); fs.w
 
     // ---- a node that shows commits its parent has too says so once, in its header, as text; the others say nothing
     await fresh({}, 390, variant("also", D => { const n = D.nodes.find(n => n.id === "A1"); n.also = [["main", 1], ["foo<i>" + "o".repeat(80), 2]]; })); await ready();
-    same("the header says which commits are in the parents too", await ev(`[...document.querySelectorAll("section.node > header #also")].map(p => [p.textContent.replace(/of these \\d+/g, "of these N"), p.children.length, p.scrollWidth <= p.clientWidth && p.getBoundingClientRect().right <= innerWidth])`), [["1 of these N commits is in main too; 2 of these N commits are in foo<i>" + "o".repeat(80) + " too, with another id. So some of the changes below are not this branch's own. A rebase of " + N.A1.branch + " leaves them out.", 0, true]]);
+    same("the header says which commits are in the parents too", await ev(`[...document.querySelectorAll("section.node > header #also")].map(p => [p.textContent.replace(/of these \\d+/g, "of these N"), p.children.length, p.scrollWidth <= p.clientWidth && p.getBoundingClientRect().right <= innerWidth])`), [["1 of these N commits seems to be in main too; 2 of these N commits seem to be in foo<i>" + "o".repeat(80) + " too, with another id. So some of the changes below may not be this branch's own. A rebase of " + N.A1.branch + " leaves those commits out: check the result.", 0, true]]);
     await select("B1"); same("another node says nothing", await ev(`!!document.querySelector("#also")`), false);
 
     // ---- widths: nothing sticks out, a file's name keeps its room, the cards are in their boxes

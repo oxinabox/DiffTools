@@ -18,6 +18,7 @@ ENV = {"GIT_AUTHOR_NAME": "Ada", "GIT_AUTHOR_EMAIL": "a@example.com", "GIT_COMMI
 
 class Drift(unittest.TestCase):
     def setUp(self):
+        self.env = dict(ENV)
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.home = Path(self.dir.name)
@@ -29,7 +30,7 @@ class Drift(unittest.TestCase):
             self.commit(f"{name}.txt", "one")
 
     def git(self, *args):
-        subprocess.run(["git", "-C", self.home / "r", *args], check=True, env=ENV, capture_output=True)
+        subprocess.run(["git", "-C", self.home / "r", *args], check=True, env=self.env, capture_output=True)
 
     def commit(self, path, text, *flags):
         (self.home / "r" / path).write_text(text + "\n")
@@ -42,7 +43,7 @@ class Drift(unittest.TestCase):
         (self.home / "stack.json").write_text(json.dumps({"title": "t", "repo": "r", "main": "main", "nodes": nodes}))
         with contextlib.redirect_stderr(io.StringIO()) as err:
             build.build(self.home / "stack.json", self.home / "page.html")
-        self.said = [line for line in err.getvalue().splitlines() if " too, " in line]
+        self.said = [line for line in err.getvalue().splitlines() if " too, with another id" in line]
         data = json.loads(re.search(r'<script[^>]*id="data"[^>]*>(.*?)</script>', (self.home / "page.html").read_text(), re.S)[1])
         n = next(n for n in data["nodes"] if n["id"] == "n")
         self.also = n["also"]
@@ -82,6 +83,26 @@ class Drift(unittest.TestCase):
         self.commit("latest.txt", "not in n")
         self.assertEqual(self.node("a", "b")[0], ["n.txt"])
 
+    def test_parents_that_were_merged_with_each_other_later(self):
+        for newer in "a", "b":  # git names the newer one first when there are two best merge bases
+            with self.subTest(newer=newer):
+                self.doCleanups()
+                self.setUp()
+                self.env["GIT_COMMITTER_DATE"] = "2026-01-02T00:00:00Z"
+                self.git("checkout", "-q", newer)
+                self.commit(f"{newer}.txt", "two")
+                self.on_a_and_b()
+                self.git("checkout", "-q", "a")
+                self.git("merge", "-q", "--no-edit", "b")
+                self.commit("later.txt", "not in n")
+                self.assertEqual(self.node("a", "b")[0], ["n.txt"], "a.txt is a's, and b.txt is b's")
+
+    def test_one_parent_and_the_node_merged_the_same_branch(self):
+        self.on_a_and_b()
+        self.git("checkout", "-q", "a")
+        self.git("merge", "-q", "--no-edit", "b")
+        self.assertEqual(self.node("a")[0], ["n.txt"])
+
     def test_parents_that_conflict_where_the_node_left_them(self):
         for name in "a", "b":
             self.git("checkout", "-q", name)
@@ -108,7 +129,7 @@ class Drift(unittest.TestCase):
         self.assertEqual(self.node("a"), (["a.txt", "n.txt"], ["a.txt: one", "n.txt: mine"]), "nothing is left out on a guess")
         self.assertEqual(self.also, [["a", 1]])
         self.assertEqual(len(self.said), 1)
-        self.assertRegex(self.said[0], r"node n: 1 of its 2 commits is in a too, .*rebase n on it; or give that parent's node")
+        self.assertRegex(self.said[0], r"node n: 1 of its 2 commits seems to be in a too, .*rebase n on it and check the result; or give that parent's node")
 
     def test_a_commit_that_main_has_too(self):
         self.git("checkout", "-q", "-b", "n", "main")
@@ -119,7 +140,15 @@ class Drift(unittest.TestCase):
         self.git("cherry-pick", "n~1", "n~2")
         self.assertEqual(len(self.node()[1]), 3)
         self.assertEqual(self.also, [["main", 2]])
-        self.assertRegex(self.said[0], r"2 of its 3 commits are in main too, .*rebase n on it\.$")
+        self.assertRegex(self.said[0], r"2 of its 3 commits seem to be in main too, .*rebase n on it and check the result\.$")
+
+    def test_empty_commits_are_no_copies_of_each_other(self):
+        self.git("checkout", "-q", "-b", "n", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "n's note")
+        self.git("checkout", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "main's note")
+        self.node()
+        self.assertEqual((self.also, self.said), ([], []))
 
     def test_two_parents_only_count_the_commits_that_are_shown(self):
         self.on_a_and_b()

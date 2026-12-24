@@ -114,7 +114,8 @@ def merged_tree(repo, branches):
 
 
 def also_in(repo, branch, base, shown):
-    """How many of the commits `shown` on `branch` are in `base` too, as a commit of another id with the same changes: rebased, or cherry-picked."""
+    """How many of the commits `shown` on `branch` are in `base` too, as a commit of another id with the same changes: rebased, or cherry-picked.
+    A hint, no proof: git compares them without whitespace, and `base` may have reverted its one since."""
     return len({line[2:] for line in git(repo, "cherry", base, branch).splitlines() if line.startswith("-")} & shown)
 
 
