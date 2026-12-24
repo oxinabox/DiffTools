@@ -278,9 +278,25 @@ test("a marker that lands only after its error, and after the list was read back
   }
 });
 
-test("a batch that is shown already stays listened to while it is submitted again", async () => {
-  const { h, s } = await opened({}), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); await h.submit(plan); await wait(20); await h.submit(plan);
-  s.put("review/b1/comments/d2", { ...draft(2), batch: "b1" }); await wait(20); assert.deepEqual(got.ids(), ["d1-101", "d2"]);
+test("a refused marker that is still in our snapshots after the error is not shown when another batch's marker arrives, nor when another Submit is answered", async () => {
+  const { h, s } = await opened({ refusalLag: 300 }, 50), got = seen_(h); await tick(); s.failWrite(1, "invalid_argument", MARKER);
+  await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /refused/);
+  s.put("review/b2", { status: "submitted", count: 0, at: 5 }); await h.submit(planSubmit([draft(3)], "u1", "b3", 1)); await wait(400);
+  assert.ok(got.log.every(n => n <= 1), "not for a moment"); assert.deepEqual(got.ids(), ["d3-103"]);
+});
+
+test("a marker that lands after its error, while another marker of ours is still out, is shown once nothing is pending", async () => {
+  const { h, s } = await opened({}), got = seen_(h); await tick(); s.failAfter(1, "timeout", MARKER, 40);
+  await assert.rejects(h.submit(planSubmit([draft(1)], "u1", "b1", 1)), /answer was lost/);
+  s.slow("^review/b2$", 100); await h.submit(planSubmit([draft(2)], "u1", "b2", 1)); await wait(20); assert.deepEqual(got.ids(), ["d1-101", "d2-102"]);
+});
+
+test("a batch that is shown already stays listened to while it is submitted again, also when that gives an error", async () => {
+  for (const lost of [false, true]) {
+    const { h, s } = await opened({ noPending: true }, 50), got = seen_(h), plan = planSubmit([draft(1)], "u1", "b1", 1); await tick(); await h.submit(plan); await wait(20);
+    if (lost) { s.failAfter(1, "timeout", MARKER); await assert.rejects(h.submit(plan), /answer was lost/); s.put("review/b2", { status: "submitted", count: 0, at: 5 }); await wait(20); } else await h.submit(plan);
+    s.put("review/b1/comments/d2", { ...draft(2), batch: "b1" }); await wait(20); assert.deepEqual(got.ids(), ["d1-101", "d2"], String(lost));
+  }
 });
 
 test("a write is tried once more after resource_exhausted or unavailable, after a short wait; not twice, and not after any other error", async () => {
