@@ -8,7 +8,7 @@
 // A doc anyone with write access can put there is data, never markup: a row of the wrong shape is ignored, and the page told how many (the second argument of the watchers' callbacks).
 // This page's own writes are in its snapshots at once, before they are answered, and go again if they are refused; so a marker in a snapshot does not yet mean submitted (submit, below).
 // The newest BATCHES submitted batches are listened to live (a comments and a verdicts collection each), older ones read once (a page may hold 64 subscriptions, and one too many ends another: 28 x 2, the marker list, an older batch's read, the drafts and the marks are 60); a batch whose marker is later deleted stays shown until reload.
-const BATCHES=28,FIELDS=['node','commit','tip','path','side','line','text','key','body','author','at','batch'],VFIELDS=['kind','node','verdict','blocking','tips','author','at','batch','sent'],MFIELDS=['node','path','old','new','tips','at'];
+const BATCHES=28,FIELDS=['scope','node','commit','subject','tip','path','side','line','text','key','body','author','at','batch'],VFIELDS=['kind','node','verdict','blocking','tips','author','at','batch','sent'],MFIELDS=['node','path','old','new','tips','at'];
 const cached=c=>(c.metadata?.fromCache??c.fromCache)===true;   // a snapshot that may be empty or old: the service says so when it is offline
 // Whether a snapshot holds a write of this page's own that is still out: true or false, undefined when the service does not say, null for one from the cache, which confirms nothing.
 const pending=s=>cached(s)?null:s.metadata?.hasPendingWrites;
@@ -22,8 +22,11 @@ const REFUSED=['invalid_argument','resource_exhausted','quota_exceeded','revoked
 const retried=async(f,unsure)=>{try{return await f()}catch(e){if(e?.code!=='resource_exhausted'&&e?.code!=='unavailable')throw e;if(e.code==='unavailable')unsure?.();await wait(300+Math.random()*500);return f()}};
 // The handle the page uses, or null when there is no db capability (not declared, signed out) or it does not answer in `ms`.
 // `ms` is how long the db, the user and a comment row's write may take; the marker's write is waited for however long it takes (see submit).
-const rowOk=d=>['node','path','text','body','tip','key'].every(k=>typeof d[k]==='string')&&(d.commit===null||typeof d.commit==='string')&&(d.side==='old'||d.side==='new')&&
- Number.isInteger(d.line)&&(d.author==null||typeof d.author==='string')&&typeof d.at==='number';
+// A comment's record. scope: 'node', 'file' (of the node's diff, or of a commit's) or 'commit', for a comment on the whole of it; a line's has none. subject: the commit's, to know it by once its sha is gone.
+const strs=(d,...ks)=>ks.every(k=>typeof d[k]==='string');
+const rowOk=d=>strs(d,'node','body','tip','key')&&(d.commit===null||strs(d,'commit'))&&(d.author==null||strs(d,'author'))&&typeof d.at==='number'&&
+ (d.scope===undefined?strs(d,'path','text')&&(d.side==='old'||d.side==='new')&&Number.isInteger(d.line):
+  d.scope==='node'?d.commit===null:d.scope==='file'?strs(d,'path')&&(d.commit===null||strs(d,'subject')):d.scope==='commit'&&strs(d,'commit','subject'));
 // a verdict's record (verdict.js) and, in a shared row, the batch it was sent in and when
 const rowV=d=>verdictOk(d)&&typeof d.batch==='string'&&typeof d.sent==='number';
 const openDb=async(api,ms=10000,writeMs=2*ms)=>{

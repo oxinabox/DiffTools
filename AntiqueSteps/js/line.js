@@ -32,11 +32,13 @@ const code=(t,runs,marks=[])=>{let seg=[],at=0;
  let html='';at=0;for(const [a,b] of marks){html+=paint(at,a)+`<span class="w">${paint(a,b)}</span>`;at=b}return html+paint(at,t.length)};
 // Comment anchors. A row is named by its diff's tip (a node's, or a commit's), file, side (old or new), line number and line text, never by an
 // element id, which shifts when a file is added ahead of it. JSON keeps the parts apart whatever characters they hold.
-const anchorKey=({tip,path,side,line,text})=>JSON.stringify([tip,path,side,line,text]);
+// A comment on a whole node, file or commit (scope) is named by that and its file.
+const anchorKey=({scope,tip,path,side,line,text})=>JSON.stringify(scope?[tip,scope,path??null]:[tip,path,side,line,text]);
 // The row (of {path, side, line, text}) a comment belongs on after the diff changed, or null when it is outdated: the same file and side,
 // the same text, on the nearest line (the line itself when it is still there; the earlier of two equally near).
 // shortcut: a common line such as "}" moved far may land on another "}"; upgrade by also matching the lines around it.
-const place=(c,rows)=>rows.filter(r=>r.path===c.path&&r.side===c.side&&r.text===c.text)
+// With a scope, `rows` are the headings {scope, commit, path} instead: the one of that very node, file or commit. Nothing is guessed: a renamed file or a rebased commit is outdated.
+const place=(c,rows)=>c.scope?rows.find(r=>r.scope===c.scope&&r.commit===c.commit&&(c.scope!=='file'||r.path===c.path))??null:rows.filter(r=>r.path===c.path&&r.side===c.side&&r.text===c.text)
  .sort((p,q)=>Math.abs(p.line-c.line)-Math.abs(q.line-c.line)||p.line-q.line)[0]??null;
 // The id of a draft's shared row. An edit gives a draft a new time, so a new wording is a new row: the agent applies each row id once (SKILL.md, step 5).
 const rowIdOf=d=>d.id+'-'+d.at;
