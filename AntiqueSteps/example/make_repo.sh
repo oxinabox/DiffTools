@@ -112,6 +112,7 @@ for m in alpha beta gamma delta; do echo "# section $m"; for i in $(seq 1 9); do
 commit "Add one hub of four sections"
 git checkout -q -b feeds-s1
 for m in alpha beta gamma delta; do { echo "\"\"\"$m\"\"\""; for i in $(seq 1 9); do echo "def ${m}_$i(x): return x * $i  # $m"; done; } >split/$m.py; done
+sed -i -e '1s/.*/class Beta:/' -e '2,$s/^/    /' split/beta.py  # a block that is indented as a whole: a move whose tags say so
 sed -i -e '6a\# checked twice' -e '6a\# and by hand' split/delta.py  # an edit inside a moved block: still one move, with more rows on its new side
 for m in alpha beta gamma delta; do echo "# section $m"; done >split/hub.py  # the headers stay, so each section is its own removed run
 commit "Split the hub into four files"

@@ -392,6 +392,8 @@ for w in (900, 1366, 1920, 2400):
         expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from the removed colour at its source to the added colour at its destination: {wrong}")
         expect(all(e["ok"] for e in u["ends"]), f"at {w}px both ends of each ribbon in {node} hold the same moved lines: {u['ends']}")
     expect([9, 11] in [e["spans"] for e in U["S1"]["ends"]], f"at {w}px the block that gained two lines on its way to delta.py is one ribbon, 9 rows to 11: {U['S1']['ends']}")
+    said = [t for t in U["S1"]["tags"] if "indented" in t]
+    expect(len(said) == 2 and "beta.py, indented more" in said[0] and "hub.py, indented more" in said[1], f"at {w}px both tags of the block that went into a class, and no others, say it is indented more: {U['S1']['tags']}")
     for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
         rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
         gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]

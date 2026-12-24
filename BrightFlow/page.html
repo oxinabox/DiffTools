@@ -108,7 +108,7 @@ document.getElementById('panes').innerHTML=P.map(p=>{
 ${(()=>{const fileHtml=(f,fi)=>{const used=new Set();return `<div class="file"><h3>${esc(f.path)}<em>${f.tag}</em></h3><div class="code">${f.rows.map((r,ri)=>{
   const m=p.moves.find(m=>m.from[0]===fi&&m.from[1]===ri),m2=p.moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
   const nt=p.notes.find((x,xi)=>!used.has(xi)&&x[0]===f.path&&r.k!=='h'&&r.t.includes(x[1])&&used.add(xi));
-  return (m?`<span class="tag">${m.len} lines move to ${esc(m.dest)}</span>`:'')+(m2?`<span class="tag">${m2.len} lines arrive from ${esc(files[m2.from[0]].path)}</span>`:'')+
+  return (m?`<span class="tag">${m.len} lines move to ${esc(m.dest)}${indentNote(m)}</span>`:'')+(m2?`<span class="tag">${m2.len} lines arrive from ${esc(files[m2.from[0]].path)}${indentNote(m2)}</span>`:'')+
   `<div class="row ${r.mv?'m':cls[r.k]}" id="${p.id}-f${fi}-r${ri}"${m?` data-from="${p.moves.indexOf(m)}"`:''}${m2?` data-to="${p.moves.indexOf(m2)}"`:''}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+
   (nt?`<div class="note">${blob(p.col,p.face)}<div><b>${p.name}:</b> ${esc(nt[2])}</div></div>`:'')}).join('')}</div></div>`};
   const src=new Set(p.moves.map(m=>m.from[0])),dst=new Set(p.moves.map(m=>m.to[0]).filter(i=>!src.has(i))),h=[...files.keys()];

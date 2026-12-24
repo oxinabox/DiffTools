@@ -46,7 +46,7 @@ Write `proposals.json` next to the diffs (`example/proposals.json` is a full one
 
 Then run `python3 build.py proposals.json index.html`.
 
-- Moved code is detected automatically: a block of 5+ deleted lines that another file adds in the same order, small edits allowed (only the lines that are exactly the same are marked). The two files sit side by side with a ribbon between them.
+- Moved code is detected automatically: a block of 5+ deleted lines that another file adds in the same order, small edits allowed (only the lines that are exactly the same are marked). A block indented by the same amount as a whole counts too, and its tags say so. The two files sit side by side with a ribbon between them.
 - A pure copy adds lines but deletes none, so it gets no ribbon. Say where it was copied from in a note.
 
 ## 3. Publish and read back

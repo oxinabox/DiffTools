@@ -160,29 +160,53 @@ test("findMoves: code its own file adds again has not moved, also when another f
   assert.deepEqual(files.flatMap(marked), []);
 });
 
-test("findMoves: a line whose indentation changed is not the same line", () => {
-  const f = fn("feed");
-  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f.map(t => "    " + t)) })), []);
+test("findMoves: a block that is indented more or less as a whole is a move that says so; blank lines may stay as they are", () => {
+  const f = [...fn("feed"), "", ...fn("drain")], deeper = (l, by) => l.map(t => t && by + t), go = (gone, came) => findMoves(diffOf({ "a.py": minus(gone), "b.py": plus(came) })).map(m => [m.len, m.indent]);
+  assert.deepEqual(go(f, f), [[13, 0]]);
+  assert.deepEqual(go(f, deeper(f, "    ")), [[13, 4]]);
+  assert.deepEqual(go(f, f.map(t => "    " + t)), [[13, 4]]);
+  assert.deepEqual(go(deeper(f, "\t"), f), [[13, -1]]);
+  const files = diffOf({ "a.py": minus(f), "b.py": plus(deeper(f, "  ")) }); findMoves(files);
+  assert.deepEqual(marked(files[1]), deeper(f, "  "));
+});
+
+test("findMoves: lines that are not all indented by the same amount are no block", () => {
+  const f = fn("feed", 12);
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f.map((t, i) => " ".repeat(i % 3 + 1) + t)) })), []);
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f.map((t, i) => (i < 6 ? "  " : "    ") + t)) })), ["a.py 1-6 > b.py 1-6: 6", "a.py 7-12 > b.py 7-12: 6"]);
+});
+
+test("findMoves: exact moves come first, and an indented block may stand inside one", () => {
+  const f = fn("feed", 24), wrapped = f.map((t, i) => i > 7 && i < 16 ? "    " + t : t);
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(wrapped) })), ["a.py 1-8 > b.py 1-8: 8", "a.py 9-16 > b.py 9-16: 8", "a.py 17-24 > b.py 17-24: 8"]);
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus(f.map(t => "    " + t)), "c.py": plus(f) })), ["a.py 1-24 > c.py 1-24: 24"]);
+});
+
+test("findMoves: code its own file only indents has not moved, also when another file gets an indented copy", () => {
+  const f = fn("feed"), deeper = f.map(t => "    " + t);
+  assert.deepEqual(found(diffOf({ "a.py": [...minus(f), ...plus(deeper)], "b.py": plus(deeper) })), []);
 });
 
 test("findMoves: on 300 made-up diffs each move pairs equal lines in order, its spans hold only its own marked lines, no line is in two, and a second run finds the same", () => {
   let seed = 1; const rnd = n => (seed = seed * 48271 % 2147483647) % n;
-  let total = 0;
+  let total = 0, indented = 0;
   for (let run = 0; run < 300; run++) {
     const o = {}, line = () => ["", "}", "import os", `value_${rnd(40)} = compute(1)`, `value_${rnd(40)} = compute(1)`, `value_${rnd(40)} = compute(1)`][rnd(6)];
+    const deeper = l => { const by = "  ".repeat(rnd(3)); return l.map(t => t && by + t); };   // some blocks are indented as a whole
     const blocks = Array.from({ length: 4 }, () => Array.from({ length: 4 + rnd(12) }, line));
     for (const p of ["a", "b", "c"]) o[p] = Array.from({ length: 1 + rnd(5) }, () => {
-      const k = ["-", "+"][rnd(2)]; return blocks[rnd(4)].flatMap(t => rnd(12) ? [k + t] : rnd(3) ? [k + line()] : rnd(2) ? [k + t, k + line()] : [" " + t]); }).flat();
+      const k = ["-", "+"][rnd(2)]; return deeper(blocks[rnd(4)]).flatMap(t => rnd(12) ? [k + t] : rnd(3) ? [k + line()] : rnd(2) ? [k + t, k + line()] : [" " + t]); }).flat();
     const files = diffOf(o), moves = findMoves(files); total += moves.length;
     for (const m of moves) {
       const side = ([f, a, b], k) => { const s = files[f].rows.slice(a, b + 1); assert.ok(s[0].mv && s.at(-1).mv && s.every(r => r.k !== "h" && (!r.mv || r.k === k))); return s.filter(r => r.mv).map(r => r.t); };
       const gone = side(m.from, "-"), came = side(m.to, "+");
-      assert.deepEqual(gone, came); assert.equal(gone.length, m.len); assert.notEqual(m.from[0], m.to[0]); assert.equal(m.dest, files[m.to[0]].path);
+      assert.deepEqual(gone.map(t => t.trimStart()), came.map(t => t.trimStart())); assert.equal(gone.length, m.len); indented += !!m.indent;
+      assert.ok(gone.every((t, i) => came[i].length - t.length === m.indent || (t === came[i] && !t.trim()))); assert.notEqual(m.from[0], m.to[0]); assert.equal(m.dest, files[m.to[0]].path);
     }
     for (const k of ["-", "+"]) assert.equal(files.flatMap(f => f.rows).filter(r => r.mv && r.k === k).length, moves.reduce((s, m) => s + m.len, 0));
     assert.deepEqual(findMoves(diffOf(o)), moves);
   }
-  assert.ok(total > 100, `the made-up diffs hold moves: ${total}`);
+  assert.ok(total - indented > 100 && indented > 100, `the made-up diffs hold moves: ${total}, ${indented} of them indented`);
 });
 
 test("findMoves: big diffs stay fast, whatever they hold: 20,000 changed lines never have all their pairs compared", () => {
