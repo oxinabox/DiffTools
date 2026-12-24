@@ -67,7 +67,7 @@ const paintComments=()=>{
  say(document.getElementById('oldertext'),`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`);
  say(document.getElementById('note'),S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'');
  const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at).map(withNewer),goneSubs=S.subs.filter(c=>!Object.hasOwn(NODES,c.node)).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),
-  goneV=Object.values(Object.fromEntries(S.vsubs.filter(r=>!Object.hasOwn(NODES,r.node)).sort((a,b)=>a.at-b.at).map(r=>[r.node,r]))),gsig=JSON.stringify([away,goneSubs,goneV]);   // goneV: the newest verdict on each
+  goneV=[...new Set(S.vsubs.map(r=>r.node))].filter(id=>!Object.hasOwn(NODES,id)).sort().map(id=>shownVerdict(id,S.vsubs,null,{})),gsig=JSON.stringify([away,goneSubs,goneV]);   // goneV: the current verdict on each
  if(paintedGone!==gsig){paintedGone=gsig;const was=gone.querySelector('details'),open=was?.open,held=was?.contains(document.activeElement);empty(gone);
   const sent=[[goneSubs,'comment'],[goneV,'verdict']].filter(([l])=>l.length).map(([l,what])=>`${l.length} submitted ${what}${l.length>1?'s':''}`).join(', ');
   if(away.length||sent)put(gone,'afterbegin',html`<h3>On branches that are not in the stack any more</h3>${away.length?html`<p class="empty">Submit review sends these drafts too. Delete the ones you do not want to send.</p>`:''}${
@@ -111,7 +111,7 @@ const editGone=()=>{const id=refusedEdit,c=S.compose;if(!id||S.saving||c?.edit!=
  set({compose:{...c,edit:null},err:`This draft was ${sent?'submitted':S.loading||S.older?'deleted or submitted':'deleted'}. Your text is still here: Save draft keeps it as ${sent?'a second comment':'a new one'}.`})};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;refusedEdit=null;set({saving:true});
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
- try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),...[d?.at??0,d&&newerSent(d,S.subs,[])?.at||0,...written.get(id)??[]].map(t=>t+1))},row=c.edit?d&&{...d,...now}:{...onOf(c),...anchorOf(c),author:DB.author,...now};
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:timeAfter([d?.at??0,d&&newerSent(d,S.subs,[])?.at||0,...written.get(id)??[]])},row=c.edit?d&&{...d,...now}:{...onOf(c),...anchorOf(c),author:DB.author,...now};
   addAts(written,id,d?[d.at,now.at]:[now.at]);
   await inTurn(id,()=>c.edit?track(DB.editDraft(id,now,row&&unsure(id,row)),row&&id,row):track(DB.putDraft(id,row,unsure(id,{...row,id})),id,{...row,id}));
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft');if(c.edit&&REFUSED.includes(e.code))refusedEdit=c.edit}finally{set({saving:false});editGone()}};

@@ -31,6 +31,18 @@ test("this device's clock is behind what its reader submitted elsewhere: a draft
   p.submit(); await run(3000); assert.deepEqual([p.left(), p.curOf("A1").verdict, p.S.subs.sort((a, b) => b.at - a.at)[0].body], [[], "approve", "Newer."]);
 });
 
+test("a submitted row whose time no later one can follow (2^53 + 1 is 2^53) hides no draft: the verdict and the comment saved after it are drafts, and are sent", async t => {
+  clock(t);
+  for (const huge of [2 ** 53, 1e17, 8.64e15, 8.64e15 - 1]) {
+    const v = { node: "A1", author: "u1", verdict: "changes", blocking: false, tips: { A1: T1 }, at: huge, sent: 5, batch: "b1" }, c = { node: "A1", author: "u1", ...KINDS.line, tip: T1, key: "k" }; ON = KINDS.line;
+    const { s, p } = await open({ seed: { "review/b1": { status: "submitted", count: 1, verdicts: 1, author: "u1", at: 5, tips: {} }, "review/b1/verdicts/A1": v, [`review/b1/comments/c1-${huge}`]: { ...c, body: "Sent.", at: huge, batch: "b1" }, [`${HOME}drafts/c1`]: { ...c, body: "Draft.", at: 7 } } });
+    for (const round of [1, 2]) { p.setVerdict("A1", "approve", false); await run(500); p.setVerdict("A1", "changes", true); await run(500); p.setVerdict("A1", "approve", false); await run(500);
+      if (round === 1) write(p, "Reworded.", "c1"); await run(500); assert.deepEqual([p.left().map(d => d.verdict ?? d.body).sort(), p.S.err], [round === 1 ? ["Reworded.", "approve"] : ["approve"], ""], `${huge}, round ${round}`);
+      p.submit(); await run(3000); assert.deepEqual([p.left(), p.curOf("A1").verdict, p.curOf("A1").source], [[], "approve", "submitted"], `${huge}, round ${round}`); }
+    assert.ok(sent(s, "comments").includes("Reworded."), String(huge));
+  }
+});
+
 test("a verdict that was written twice (unavailable): its first attempt lands after the next verdict, which is written again and is what Submit sends", async t => {
   clock(t); const { s, p, db } = await open(); s.failAfter(1, "unavailable", "v-A1$", 5000); p.setVerdict("A1", "approve", false); await run(1500); p.setVerdict("A1", "changes", true); await run(500);
   assert.equal(p.own.waits(), false, "Submit does not wait for it"); await run(8000); assert.deepEqual([db(V).verdict, p.curOf("A1").verdict, p.S.err, s.log.map(w => w.data.verdict)], ["changes", "changes", "", ["approve", "changes", "approve", "changes"]]);

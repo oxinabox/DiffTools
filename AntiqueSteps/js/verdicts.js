@@ -22,7 +22,7 @@ const setVerdict=(node,verdict,blocking,confirm)=>{
  const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm&&!own.unknown('v-'+node)&&!(cur.source==='draft'&&newerSent(cur,[],S.vsubs)))return;   // nothing would change (a draft dated before what was submitted gets a new time), and no write that may still land would change it
  // the versions written over, and this one, are this tab's own past: comments.js, `written`
  const id='v-'+node,over=[draftOf(node)?.at,vclicks.asked[node]?.r?.at].filter(Boolean),
-  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...S.vsubs.filter(r=>r.node===node&&r.author===DB.author).map(r=>r.at),...sentIds.get(id)??[],...written.get(id)??[]].map(t=>t+1))});
+  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:timeAfter([...over,...S.vsubs.filter(r=>r.node===node&&r.author===DB.author).map(r=>r.at),...sentIds.get(id)??[],...written.get(id)??[]])});
  written.set(id,new Set([...written.get(id)??[],...over,rec.at]));
  return ask(node,rec)};
 const clearVerdict=node=>{if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
