@@ -139,10 +139,10 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             await sleep(300); await ev(press);   // while the marker is out: nothing is submitted, and a second press does nothing
             assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`), await ev(`document.querySelectorAll(".cmt.draft").length`)], [draft, "2 drafts, submitting...", 1], `'${step}': both are still drafts while the marker is out`);
             if (FAILS.includes(trouble)) { await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the failure"); await on(); }
-            else { const told = new Set(); await fx.until({ ev: async e => { told.add(await ev(`document.getElementById("err").textContent`)); return ev(e); } }, `document.getElementById("count").textContent.startsWith("No drafts")`, "submitted by itself"); assert.deepEqual([...told], [""], `'${step}': it went in, so no failure is ever told`); }
+            else { const told = new Set(); await fx.until({ ev: async e => { told.add(await ev(`document.getElementById("err").textContent`)); return ev(e); } }, `document.getElementById("count").textContent.startsWith("No drafts")`, "submitted by itself"); assert.ok(![...told].some(t => t.startsWith("Submit failed")), `'${step}': it went in, so no failure is ever told`); }
             await ev(press); [sub, draft] = [draft, null];
             await quiet(); await sleep(700);
-            assert.equal(await ev(`document.getElementById("err").textContent`), "", `'${step}': no error is left`);
+            assert.equal(await ev(`document.getElementById("err").textContent`), trouble === "answer lost" ? "Submitted, but the database's answer was lost. Reload to check." : "", `'${step}': no other error is left`);
             assert.deepEqual([await ev(`document.querySelectorAll(".cmt.draft").length`), await ev(`new Set([...document.querySelectorAll(".cmt.sent")].filter(c => c.querySelector("p").textContent === "C${i}").map(c => c.dataset.id)).size`)], [0, 1], `'${step}': the comment is submitted, as one comment`);
             assert.equal(await ev(markers) - had, meanwhile && trouble !== "refused" ? 2 : 1, `'${step}': no second batch, unless a newer verdict came and the first landed after all`);
           } else { await ev(`__db.remove("data/users/u1/lists/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }

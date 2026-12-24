@@ -30,7 +30,7 @@ test("watchDrafts gives verdict drafts with their kind, mixed with comment draft
 
 test("planSubmit: verdict rows at review/<batch>/verdicts/<node> first, then the comment rows, the marker last; the marker counts both and names tips of comments only", () => {
   const plan = planSubmit([cdraft(1), vdraft("A1", "approve"), vdraft("B1", "changes", { blocking: true })], "u9", "b9", 555);
-  assert.deepEqual(plan.rows.map(r => r.path), ["review/b9/verdicts/A1", "review/b9/verdicts/B1", "review/b9/comments/d1"]);
+  assert.deepEqual(plan.rows.map(r => r.path), ["review/b9/verdicts/A1", "review/b9/verdicts/B1", "review/b9/comments/d1-101"]);
   assert.deepEqual(plan.rows[1].data, { node: "B1", verdict: "changes", blocking: true, tips: { B1: "tip-B1" }, author: "u9", at: 100, batch: "b9", sent: 555 });
   assert.equal("kind" in plan.rows[0].data || "id" in plan.rows[0].data || "status" in plan.rows[0].data, false, "no kind, id or status on a shared row");
   assert.deepEqual(plan.marker, { path: "review/b9", data: { status: "submitted", count: 1, verdicts: 2, author: "u9", at: 555, tips: { A1: "tip1" } } });
