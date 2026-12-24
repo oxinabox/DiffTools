@@ -10,9 +10,9 @@ const parse=t=>{const files=[];let f,o=0,n=0;
   if(k==='+')f.rows.push({k,t,n:n++});else if(k==='-')f.rows.push({k,t,o:o++});else if(k===' ')f.rows.push({k,t,o:o++,n:n++});
  }return files};
 
-// Moved code: blocks of removed lines that another file adds, in order and letter for letter. A block goes on across an edit of up to 3 lines on
-// either side when at least as many equal lines follow, and stays one block while 3 in 4 of its lines are equal; only its equal lines are marked
-// (r.mv) and counted (len). It is 5 lines or more, at least 3 of them equal and telling: not short, an import, or added more than 10 times.
+// Moved code: blocks of removed lines that another file adds, in order and letter for letter. A block goes on across an edit of up to 4 lines on
+// either side when at least as many equal lines follow, and stays one block while 3 in 4 lines of its shorter side are equal; only its equal lines
+// are marked (r.mv) and counted (len). It is 5 lines or more, at least 3 of them equal and telling: not short, an import, or added more than 10 times.
 // The biggest block goes first, and no line is in two. A block that its own file adds again has not moved.
 // from and to: [file index, first row, last row].
 const findMoves=files=>{const R=[],F=[],S=[],at=new Map(),seen=new Set(),used=new Set(),todo=[],moves=[];// R: every file's rows, a null after each file
@@ -24,7 +24,7 @@ const findMoves=files=>{const R=[],F=[],S=[],at=new Map(),seen=new Set(),used=ne
  const eq=(i,j)=>R[i]?.k==='-'&&R[j]?.k==='+'&&R[i].t===R[j].t;
  // The equal pairs [i,j] from (i,j) on, downwards (d=1) or upwards (d=-1).
  const walk=(i,j,d)=>{const out=[],open=(i,n)=>{for(;n--;i+=d)if(!R[i]||R[i].k==='h')return false;return true};
-  const hop=()=>{for(let s=1;s<=6;s++)for(let a=Math.max(0,s-3);a<=Math.min(s,3);a++){const x=i+d*a,y=j+d*(s-a);let n=Math.max(a,s-a);
+  const hop=()=>{for(let s=1;s<=8;s++)for(let a=Math.max(0,s-4);a<=Math.min(s,4);a++){const x=i+d*a,y=j+d*(s-a);let n=Math.max(a,s-a);
    if(!eq(x,y)||!at.has(R[x].t)||!open(i,a)||!open(j,s-a))continue;
    while(n&&eq(x+d*(n-1),y+d*(n-1)))n--;if(!n)return [x,y]}};
   for(let to=[i,j];to;to=hop())for([i,j]=to;eq(i,j);i+=d,j+=d)out.push([i,j]);
@@ -32,9 +32,9 @@ const findMoves=files=>{const R=[],F=[],S=[],at=new Map(),seen=new Set(),used=ne
  // Pairs in parts, cut between two neighbours when cut(p,q).
  const split=(c,cut)=>{const parts=[];c.forEach((p,x)=>{if(!x||cut(c[x-1],p))parts.push([]);parts.at(-1).push(p)});return parts};
  // Files a block under its size in todo, or, when it has too many edits, its unbroken parts.
- const put=c=>{const span=[0,1].map(s=>c.at(-1)[s]-c[0][s]+1);
-  if(c.filter(([i])=>at.has(R[i].t)).length<3||Math.min(...span)<5)return;
-  if(c.length<Math.max(...span)*.75)split(c,(p,q)=>q[0]-p[0]>1||q[1]-p[1]>1).forEach(put);else(todo[c.length]??=[]).push(c)};
+ const put=c=>{const span=Math.min(...[0,1].map(s=>c.at(-1)[s]-c[0][s]+1));
+  if(span<5||c.filter(([i])=>at.has(R[i].t)).length<3)return;
+  if(c.length<span*.75)split(c,(p,q)=>q[0]-p[0]>1||q[1]-p[1]>1).forEach(put);else(todo[c.length]??=[]).push(c)};
  R.forEach((r,i)=>{if(r?.k==='-')for(const j of [...at.get(r.t)??[]].sort((a,b)=>(F[b]===F[i])-(F[a]===F[i])))if(!seen.has(i*R.length+j)){// its own file first
   const c=[...walk(i,j,-1).reverse(),...walk(i,j,1).slice(1)];for(const [i,j] of c)seen.add(i*R.length+j);put(c)}});
  const taken=(a,b)=>{for(;a<=b;a++)if(used.has(a))return true;return false};

@@ -110,9 +110,15 @@ test("findMoves: lines added to or taken from a moved block do not cut it, and t
   assert.deepEqual(marked(files[0]), marked(files[1]));
 });
 
-test("findMoves: an edit of 4 lines cuts a block in two, and so does a hunk header", () => {
-  const f = fn("feed", 20), edit = ["    one = 1", "    two = 2", "    three = 3", "    four = 4"];
-  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus([...f.slice(0, 10), ...edit, ...f.slice(10)]) })), ["a.py 1-10 > b.py 1-10: 10", "a.py 11-20 > b.py 15-24: 10"]);
+test("findMoves: a small function that got a comment and a changed line on the way is one move (PR 2's git)", () => {
+  const git = (...middle) => ["def git(repo, *args):", ...middle, "    if run.returncode:", "        raise SystemExit(f\"git failed in {repo}\")", "    return run.stdout"];
+  const files = diffOf({ "build.py": minus([...git("    run = subprocess.run(args)"), "", "", ...fn("dropped", 9)]), "gitread.py": plus([...git("    # errors=replace:", "    # a file that", "    # is not UTF-8", "    run = subprocess.run(args, errors=1)"), "", ""]) });
+  assert.deepEqual(found(files), ["build.py 1-7 > gitread.py 1-10: 6"]);
+});
+
+test("findMoves: an edit of 5 lines cuts a block in two, and so does a hunk header", () => {
+  const f = fn("feed", 20), edit = ["    one = 1", "    two = 2", "    three = 3", "    four = 4", "    five = 5"];
+  assert.deepEqual(found(diffOf({ "a.py": minus(f), "b.py": plus([...f.slice(0, 10), ...edit, ...f.slice(10)]) })), ["a.py 1-10 > b.py 1-10: 10", "a.py 11-20 > b.py 16-25: 10"]);
   assert.deepEqual(found(diffOf({ "a.py": [...minus(f.slice(0, 10)), "@@ -90 +90 @@", ...minus(f.slice(10))], "b.py": plus(f) })), ["a.py 1-10 > b.py 1-10: 10", "a.py 12-21 > b.py 11-20: 10"]);
 });
 
