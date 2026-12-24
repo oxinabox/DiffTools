@@ -17,7 +17,13 @@ const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d));
 const waitsForVerdicts=ds=>S.vread!=='ok'&&ds.some(d=>d.kind);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them. One without an answer in time (its error's `out`, db.js)
 // is held, and its error gets `done` (writes.js, hold).
-const track=async(p,id,row,again)=>{set({pending:S.pending+1});try{const r=await p;if(id)own.took(id,row??null);return r}catch(x){if(x.out)(x.done=own.hold(x.out,id,row??null,again)).catch(()=>{});throw x}finally{set({pending:S.pending-1})}};
+const track=async(p,id,row,again)=>{set({pending:S.pending+1});try{const r=await p;if(id)own.took(id,row??null);return r}
+ catch(x){if(x.out)(x.done=own.hold(x.out,id,row??null,again)).catch(()=>{});else if(id&&!again&&!REFUSED.includes(x.code))unsure(id,row??null,true)();throw x}finally{set({pending:S.pending-1})}};
+// A comment draft's writes go one at a time, so that the last one asked for is the last one made.
+const turn=Object.create(null),inTurn=(id,f)=>turn[id]=(turn[id]??Promise.resolve()).then(f,f);
+// The write of a comment draft that ended in `unavailable` or another error that is no refusal may land after a later one: then what the later one made of the draft is written again (verdicts: writes.js, clicks).
+const unsure=(id,row,quiet='first')=>()=>{own.hold(undefined,id,row,true,quiet).then(late=>late&&inTurn(id,()=>{const r=own.last(id);
+ return track(r?DB.putDraft(id,(({id:_,...d})=>d)(r),unsure(id,r)):DB.dropDraft(id,unsure(id,null)),id,r)}).catch(x=>tellDraft(x,'save the draft')))};
 // A comment draft's write failed, or has no answer yet: then the message changes with the outcome.
 const tellDraft=(x,did)=>{const err=saidOf(x,did);set({err});x.done?.then(()=>'',y=>saidOf(y,did)).then(now=>{if(S.err===err)set({err:now})})};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
@@ -81,8 +87,7 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
  try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),(d?.at??0)+1)},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
   addAts(written,id,d?[d.at,now.at]:[now.at]);
-  if(c.edit)await track(DB.editDraft(id,now),row&&id,row);
-  else await track(DB.putDraft(id,row),id,{...row,id});
+  await inTurn(id,()=>c.edit?track(DB.editDraft(id,now,row&&unsure(id,row)),row&&id,row):track(DB.putDraft(id,row,unsure(id,{...row,id})),id,{...row,id}));
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft')}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id and time, so what it writes again is the same docs with the same data.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds)||own.waits())return;
@@ -103,7 +108,7 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  // the drafts' deletes, only once the marker's own write was answered: a list that has the marker can still be wrong. One not deleted is hidden anyway, since the submitted row has its id (unsent)
  // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
  // A version another tab wrote is not ours to delete. shortcut: only the last snapshot says so, a write it has not shown yet is deleted; the db has no delete-if.
- if(answered)for(const d of ds){const x=own.raw().find(r=>r.id===d.id);if(x&&!gone(x))continue;try{await(d.kind?dropSent(d.node):DB.dropDraft(d.id))}catch(e){if(!e?.code)break}}
+ if(answered)for(const d of ds){const x=own.raw().find(r=>r.id===d.id);if(x&&!gone(x))continue;try{if(d.kind)await dropSent(d.node);else{await DB.dropDraft(d.id);own.took(d.id,null);own.forget([d.id])}}catch(e){if(!e?.code)break}}
  set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{let h;const need='to know who you are, and this page cannot tell';
  try{h=await openDb(window.claude)}catch(e){return set({db:'none',need,err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
@@ -132,7 +137,7 @@ const wireComments=()=>{
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
   else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
-  else if(del)track(DB?.dropDraft(id),id,null).catch(x=>tellDraft(x,'delete the draft'));
+  else if(del)inTurn(id,()=>track(DB?.dropDraft(id,unsure(id,null)),id,null)).catch(x=>tellDraft(x,'delete the draft'));
   else if(e.target.closest('.composer .cancel')){if(!S.saving){const c=S.compose,keep=stayed();newId=null;set({compose:null});if(c&&keep)back(c,c.edit)}}});
  review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});

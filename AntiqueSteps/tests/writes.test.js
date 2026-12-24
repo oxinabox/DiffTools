@@ -61,7 +61,9 @@ const line = () => {
   globalThis.S = { err: "" }; globalThis.set = o => Object.assign(globalThis.S, o);
   const own = acks((x, y) => x.at === y.at, () => {}), log = [], c = clicks(own, (id, e) => log.push(e?.name)), end = (code, does) => async () => { does?.(); if (code) throw Object.assign(new Error(code), { code }); };
   own.snap([], true); own.snap([], false);
-  return { own, log, snap: async (...l) => { own.snap(l, false); await tick(); }, ask: (name, r, code, does) => c.ask("a", { name }, "save it", "a", r, async () => { await end(code, does)(); own.took("a", r); }),
+  return { own, log, snap: async (...l) => { own.snap(l, false); await tick(); }, ask: (name, r, code, does, tried) => c.ask("a", { name }, "save it", "a", r, async unsure => { if (tried) unsure(); await end(code, does)(); own.took("a", r); }),
+    // a write that db.js made twice: the first attempt ended in `unavailable`, the second was answered (does: what happens in between)
+    twice: (name, r, does) => c.ask("a", { name }, "save it", "a", r, async unsure => { unsure(); await does?.(); own.took("a", r); }), dropTwice: () => c.drop("a", { name: "Submit's delete" }, "a", async unsure => unsure()),
     drop: code => c.drop("a", { name: "Submit's delete" }, "a", end(code)).catch(() => {}) };
 };
 const [R1, R2, R3] = [1, 2, 3].map(at => row("a", at));
@@ -77,6 +79,19 @@ test("...but not after a refusal, not over another tab's row, and nothing is mad
   const a = line(); await a.ask("first", R1, "invalid_argument"); await a.ask("second", R2); await a.snap(R2); await a.snap(R1); assert.deepEqual(a.log, [], "refused is final");
   const b = line(); await b.ask("first", R1, "timeout"); await b.ask("second", R2); await b.snap(R2); await b.snap(R3); assert.deepEqual(b.log, [], "another tab's row");
   const c = line(); await c.ask("first", R1); await c.snap(R1); await c.drop("timeout"); await c.ask("second", R2); await c.snap(R2); await c.drop(); await c.snap(); assert.deepEqual(c.log, [], "deleted twice");
+});
+
+test("a click written twice, whose first attempt lands after a later click: the later one is made again. The second attempt's own row, seen at once or late, is not that landing", async () => {
+  const a = line(); await a.twice("first", R1); await a.snap(R1); await a.snap(R1); assert.equal(a.own.waits(), false, "nothing waits for it");
+  await a.ask("second", R2); await a.snap(R1); assert.deepEqual(a.log, [], "a snapshot from before the second click"); await a.snap(R2); assert.deepEqual(a.log, []);
+  await a.snap(R1); assert.deepEqual(a.log, ["second"]); await a.snap(R2); await a.snap(R1); assert.deepEqual(a.log, ["second"], "once");
+  const b = line(); await b.twice("first", R1, () => b.snap(R1)); await b.ask("second", R2); await b.snap(R2); await b.snap(R1); assert.deepEqual(b.log, ["second"], "the second attempt's snapshot came before its answer: the first is still out");
+  const c = line(); await c.twice("first", R1); await c.snap(R1); await c.drop(); await c.snap(); await c.snap(R1); assert.deepEqual(c.log, ["Submit's delete"], "it lands after Submit's delete");
+  const d = line(); await d.ask("sent", R1); await d.snap(R1); await d.dropTwice(); await d.snap(); await d.ask("next", R2); await d.snap(R2); await d.snap(); assert.deepEqual(d.log, ["next"], "Submit's delete was the one written twice");
+});
+
+test("both attempts of a click ended in an error, and land one by one, each after a later click: that click is made again each time", async () => {
+  const o = line(); await o.ask("first", R1, "unavailable", null, true); await o.snap(R1); await o.ask("second", R2); await o.snap(R2); await o.snap(R1); assert.deepEqual(o.log, ["second"]);
 });
 
 test("Submit's own delete that lands after the next click: that click is made again; an older click that lands after Submit's delete: the delete is", async () => {

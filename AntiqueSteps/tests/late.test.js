@@ -1,0 +1,97 @@
+// A write that ended in an error may still land, after a later one. The page's own state (no DOM: verdicts, comment drafts, read marks, Submit) against the db stub, on a clock that only these
+// tests move, so the order of the landings is exact and a busy machine changes nothing.
+const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path"), { makeStub } = require("./dbstub.js");
+const JS = ["line", "cards", "files", "stack", "verdict", "mark", "db", "store", "writes", "comments", "verdicts", "marks"].map(f => fs.readFileSync(path.join(__dirname, "../js", f + ".js"), "utf8")).join("\n");
+const [T1, T2] = ["a", "b"].map(c => c.repeat(40)), HOME = "data/users/u1/lists/", V = HOME + "drafts/v-A1";
+const DATA = { main: "main", theme: "library", themes: [{ id: "library" }], nodes: [{ id: "A1", tip: T1, parents: [], commits: [], generated: [], diff: `diff --git a/f b/f\nindex ${T1}..${T2} 100644\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-x\n+y\n` }] };
+// the page's scripts with a document that has nothing in it but the data
+const page = claude => new Function("document", "location", "window", "addEventListener", "review", JS + ";return { S, set, curOf, setVerdict, clearVerdict, saveCompose, inTurn, track, unsure, submit, left, own, toggleMark, markNow, fileMark, startComments, DB: () => DB }")(
+  { getElementById: () => ({ textContent: JSON.stringify(DATA) }), querySelectorAll: () => [], querySelector: () => null, activeElement: null, body: {} }, { search: "" }, { claude }, () => {}, null);
+
+let run;   // run(ms): let that much of the page's time pass
+const clock = t => {
+  let now = 1.8e12, n = 0; const due = new Map(), real = setImmediate, settle = () => new Promise(r => real(() => real(r))), was = { setTimeout, clearTimeout, now: Date.now };
+  globalThis.setTimeout = (f, ms = 0, ...a) => { due.set(++n, { at: now + (+ms || 0), f: () => f(...a) }); return n; }; globalThis.clearTimeout = id => { due.delete(id); }; Date.now = () => now;
+  t.after(() => { globalThis.setTimeout = was.setTimeout; globalThis.clearTimeout = was.clearTimeout; Date.now = was.now; });
+  run = async ms => { const end = now + ms; await settle(); for (;;) { const next = [...due].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0]; if (!next) break; due.delete(next[0]); now = Math.max(now, next[1].at); next[1].f(); await settle(); } now = end; };
+};
+const open = async opts => { const s = makeStub(opts ?? {}), p = page(s.claude); p.startComments(); await run(500); return { s, p, db: k => s.docs("")[k], reload: async () => (await open({ seed: s.docs("") })).p }; };
+const write = (p, body, edit = null) => { p.set({ compose: { node: "A1", commit: null, tip: T1, path: "f", side: "new", line: 1, text: "y", body, edit } }); p.saveCompose(); };
+const bodies = p => p.left().filter(d => !d.kind).map(d => d.body), sent = (s, kind) => Object.entries(s.docs("review/")).filter(([k]) => k.split("/")[2] === kind).map(([, d]) => d.verdict ?? d.body);
+
+test("a verdict that was written twice (unavailable): its first attempt lands after the next verdict, which is written again and is what Submit sends", async t => {
+  clock(t); const { s, p, db } = await open(); s.failAfter(1, "unavailable", "v-A1$", 5000); p.setVerdict("A1", "approve", false); await run(1500); p.setVerdict("A1", "changes", true); await run(500);
+  assert.equal(p.own.waits(), false, "Submit does not wait for it"); await run(8000); assert.deepEqual([db(V).verdict, p.curOf("A1").verdict, p.S.err, s.log.map(w => w.data.verdict)], ["changes", "changes", "", ["approve", "changes", "approve", "changes"]]);
+  p.submit(); await run(3000); assert.deepEqual(sent(s, "verdicts"), ["changes"]);
+});
+
+test("...it lands after the next verdict was submitted: no draft of it is left, also after a reload", async t => {
+  clock(t); const o = await open(), { s, p, db } = o; s.failAfter(1, "unavailable", "v-A1$", 6000); p.setVerdict("A1", "approve", false); await run(1500); p.setVerdict("A1", "changes", false); await run(500); p.submit(); await run(9000);
+  assert.deepEqual([db(V), p.curOf("A1").source, p.curOf("A1").verdict], [undefined, "submitted", "changes"]); assert.equal((await o.reload()).curOf("A1").source, "submitted");
+});
+
+test("a discard, and Submit's own delete, written twice: the first attempt lands after the next verdict, which is written again", async t => {
+  clock(t);
+  for (const how of ["clearVerdict", "submit"]) {
+    const { s, p, db } = await open(); p.setVerdict("A1", "approve", false); await run(1500); s.failAfter(1, "unavailable", "v-A1$", 6000); p[how]("A1"); await run(1500);
+    p.setVerdict("A1", "changes", false); await run(500); assert.equal(db(V).verdict, "changes", how); await run(9000); assert.deepEqual([db(V)?.verdict, p.curOf("A1").source, p.curOf("A1").verdict], ["changes", "draft", "changes"], how);
+  }
+});
+
+test("a comment draft whose save or edit was written twice: the first attempt lands after a later wording, which is written again and is what Submit sends", async t => {
+  clock(t);
+  for (const lag of [0, 300]) for (const first of ["save", "edit"]) {
+    const { s, p } = await open({ snapshotLag: lag }), at = first + ", lag " + lag; if (first === "edit") { write(p, "Zero."); await run(1500); }
+    s.failAfter(1, "unavailable", "drafts/", 6000); write(p, "One.", p.left()[0]?.id ?? null); await run(1500); assert.deepEqual(bodies(p), ["One."], at); write(p, "Two.", p.left()[0].id); await run(1500); assert.deepEqual(bodies(p), ["Two."], at);
+    await run(9000); assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body), p.S.err, p.own.waits()], [["Two."], ["Two."], "", false], at); p.submit(); await run(5000); assert.deepEqual([sent(s, "comments"), p.left().length], [["Two."], 0], at);
+  }
+});
+
+test("...it lands after the draft was deleted, or after its later wording was submitted: the draft does not come back, also after a reload", async t => {
+  clock(t);
+  for (const end of ["deleted", "submitted"]) {
+    const o = await open(), { s, p } = o; s.failAfter(1, "unavailable", "drafts/", 8000); write(p, "One."); await run(1500); const { id } = p.left()[0];
+    if (end === "deleted") p.inTurn(id, () => p.track(p.DB().dropDraft(id, p.unsure(id, null)), id, null)); else { write(p, "Two.", id); await run(1500); p.submit(); } await run(12000);
+    assert.deepEqual([Object.keys(s.docs(HOME + "drafts/")), bodies(p), bodies(await o.reload())], [[], [], []], end); assert.deepEqual(sent(s, "comments"), end === "deleted" ? [] : ["Two."]);
+  }
+});
+
+test("a comment's save that ended in an error, once or in both attempts, lands after the same comment was saved with other words: the later words stand", async t => {
+  clock(t);
+  for (const code of ["timeout", "unavailable"]) {
+    const { s, p } = await open(); s.failAfter(1, code, "drafts/", 9000); write(p, "One."); if (code === "unavailable") { await run(100); s.failAfter(1, code, "drafts/", 5000); } await run(1500); assert.match(p.S.err, /Could not save the draft/, code);
+    write(p, "Two."); await run(12000); assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body), p.S.err], [["Two."], ["Two."], ""], code);
+  }
+});
+
+test("the first attempt lands while the next wording is being saved: the last wording asked for is what stands", async t => {
+  clock(t); const { s, p } = await open(); s.failAfter(1, "unavailable", "drafts/", 4000); write(p, "One."); await run(1500); const { id } = p.left()[0]; write(p, "Two.", id); await run(1000);
+  s.slow("drafts/", 3000); write(p, "Three.", id); await run(20000); assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body)], [["Three."], ["Three."]]);
+});
+
+test("...and while the page writes the last wording again, and is told to wait: a wording saved in between is made after it", async t => {
+  clock(t); const { s, p } = await open(); s.failAfter(1, "unavailable", "drafts/", 6000); write(p, "One."); await run(1500); const { id } = p.left()[0]; write(p, "Two.", id); await run(1000);
+  s.failWrite(1, "resource_exhausted", "drafts/"); await run(3550); write(p, "Three.", id); await run(9000); assert.deepEqual(s.log.map(w => w.data.body), ["One.", "Two.", "One.", "Two.", "Three."]); assert.deepEqual(bodies(p), ["Three."]);
+});
+
+test("a viewed tick that was written twice, or that got no answer: it lands after the tick was taken off, and is taken off again", async t => {
+  clock(t);
+  for (const [code, ms] of [["unavailable", 6000], ["timeout", 6000]]) {
+    const { s, p } = await open(), id = p.fileMark("A1", "f"); s.failAfter(1, code, "marks/", ms); p.toggleMark("A1", "f"); await run(1500); if (code === "timeout") { p.toggleMark("A1", "f"); await run(1000); } p.toggleMark("A1", "f"); await run(1000);
+    assert.equal(p.markNow(id) ?? null, null, code); await run(9000); assert.deepEqual([p.markNow(id) ?? null, s.docs(HOME + "marks/")], [null, {}], code);
+  }
+});
+
+test("...the same for a tick nobody answered for 20 s", async t => {
+  clock(t); const { s, p } = await open(), id = p.fileMark("A1", "f"); let ms = 25000; const { putMark } = p.DB(); p.DB().putMark = async (...a) => { const out = new Promise(r => setTimeout(r, ms)).then(() => putMark(...a)); if (ms) { await new Promise(r => setTimeout(r, 20000)); throw Object.assign(new Error("no answer"), { out }); } return out; };
+  p.toggleMark("A1", "f"); await run(20500); assert.match(p.S.err, /no answer/); ms = 0; p.toggleMark("A1", "f"); await run(500); p.toggleMark("A1", "f"); await run(500); assert.deepEqual(s.log.map(w => w.op), ["set", "delete"]); await run(8000);
+  assert.deepEqual([s.log.map(w => w.op), p.markNow(id) ?? null], [["set", "delete", "set", "delete"], null]);
+});
+
+test("Submit's rows and marker: a first attempt that lands late writes the same doc again, so nothing changes", async t => {
+  clock(t);
+  for (const what of ["comments/", "verdicts/", "^review/[^/]+$"]) {
+    const { s, p } = await open(); write(p, "One."); await run(1500); p.setVerdict("A1", "approve", false); await run(1500); s.failAfter(1, "unavailable", what, 6000); p.submit(); await run(3000); const docs = s.docs("review/"); assert.equal(p.left().length, 0, what);
+    p.setVerdict("A1", "changes", false); await run(500); p.submit(); await run(3000); await run(9000); const now = s.docs("review/"); for (const k in docs) assert.deepEqual(now[k], docs[k], what); assert.deepEqual([Object.keys(now).length, p.curOf("A1").verdict, p.curOf("A1").source, p.left().length], [5, "changes", "submitted", 0], what);
+  }
+});

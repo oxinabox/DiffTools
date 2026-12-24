@@ -10,11 +10,11 @@ const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
 // The clicks on verdicts (writes.js); asked: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}.
 // Made again (redo): Submit's delete only for a version it sent or that was written over by it (gone, comments.js); one pressed after that is a draft.
 const vclicks=clicks(own,(node,e)=>{if(!e.sent)return ask(node,e.rec);const x=own.raw().find(r=>r.id==='v-'+node);if(x&&gone(x))dropSent(node).catch(()=>{})});
-const dropSent=node=>vclicks.drop(node,{sent:true},'v-'+node,()=>DB.dropDraft('v-'+node));   // Submit's (comments.js)
+const dropSent=node=>vclicks.drop(node,{sent:true},'v-'+node,unsure=>DB.dropDraft('v-'+node,unsure));  // Submit's (comments.js)
 const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
 const ask=(node,rec)=>{const id='v-'+node;
  return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,id,rec&&{...rec,id},
-  ()=>track(rec?DB.putDraft(id,rec):DB.dropDraft(id),id,rec&&{...rec,id},true))};
+  unsure=>track(rec?DB.putDraft(id,rec,unsure):DB.dropDraft(id,unsure),id,rec&&{...rec,id},true))};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
 // confirm: the same verdict again on the tips of now (Confirm again, or pressing the verdict that is already pressed while it is stale).
 const setVerdict=(node,verdict,blocking,confirm)=>{

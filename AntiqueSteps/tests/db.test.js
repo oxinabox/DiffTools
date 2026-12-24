@@ -313,6 +313,12 @@ test("a write is tried once more after resource_exhausted or unavailable, after 
   await assert.rejects(p, { code: "unavailable" });
 });
 
+test("only an attempt that ended in unavailable may still land: unsure() is called for it, once, before the second is made, by every write of a draft or a mark", async () => {
+  for (const code of ["resource_exhausted", "unavailable"]) for (const [name, ...args] of [["putDraft", "d1", draft(1)], ["editDraft", "d1", { body: "x" }], ["dropDraft", "d1"], ["putMark", "m1", { node: "A1", at: 1 }], ["putMark", "m1", null]]) {
+    const { h, s } = await opened(); await h.putDraft("d1", draft(1)); s.failWrite(1, code); const seen = []; await h[name](...args, () => seen.push(s.log.length)); assert.deepEqual([seen, s.log.length], [code === "unavailable" ? [1] : [], 2], name + " " + code);
+  }
+});
+
 test("a drafts listener that ends with an error says so once, and is not followed by the 'no answer' of a list that is late", async () => {
   const { h, s } = await opened({ hangRead: "drafts$" }, 60), got = []; h.watchDrafts(() => {}, e => got.push(e.code), () => got.push("late"));
   await wait(120); assert.deepEqual(got, ["late"]);

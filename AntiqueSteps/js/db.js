@@ -18,7 +18,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // The documented codes that say a write was refused. After any other error (unavailable, an unknown one, none) it may still land.
 const REFUSED=['invalid_argument','resource_exhausted','quota_exceeded','revoked','not_granted','capability_disabled','capability_removed','transform_error'];
 // A write the service was too busy for, or could not be reached for, is made once more after a short random wait. No other error is: it would only fail again, or is not known to be safe.
-const retried=async f=>{try{return await f()}catch(e){if(e?.code!=='resource_exhausted'&&e?.code!=='unavailable')throw e;await wait(300+Math.random()*500);return f()}};
+// `unavailable` is no refusal: that first attempt may still land, long after the second was answered and over whatever was written since. unsure() says so, before the second is made.
+const retried=async(f,unsure)=>{try{return await f()}catch(e){if(e?.code!=='resource_exhausted'&&e?.code!=='unavailable')throw e;if(e.code==='unavailable')unsure?.();await wait(300+Math.random()*500);return f()}};
 // The handle the page uses, or null when there is no db capability (not declared, signed out) or it does not answer in `ms`.
 // `ms` is how long the db, the user and a comment row's write may take; the marker's write is waited for however long it takes (see submit).
 const rowOk=d=>['node','path','text','body','tip','key'].every(k=>typeof d[k]==='string')&&(d.commit===null||typeof d.commit==='string')&&(d.side==='old'||d.side==='new')&&
@@ -32,7 +33,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
  const user=await within(Promise.resolve(api.use('user')),ms,'the user capability');if(!user)return {author:null};
  const [author,can]=await Promise.all([within(Promise.resolve(user.id()),ms,'the user id'),within((async()=>user.can?.('data.write'))(),ms,'').catch(()=>null)]);
  if(!(typeof author==='string'&&author))return {author:null};
- const mine=`data/users/${author}/lists/drafts`,drafts=db.collection(mine),marks=db.collection(`data/users/${author}/lists/marks`),write=f=>retried(()=>within(f(),writeMs,'a database write')),
+ const mine=`data/users/${author}/lists/drafts`,drafts=db.collection(mine),marks=db.collection(`data/users/${author}/lists/marks`),write=(f,unsure)=>retried(()=>within(f(),writeMs,'a database write'),unsure),
   // [rows of the right shape, how many were ignored]; the page keeps that count in its own state, so a save cannot wipe it
   // only the known fields are kept, so a row cannot carry a flag the page reads as its own (draft: true, status: ...)
   // (v: the docs are verdicts, of a shared batch, or of the drafts when v is 'draft'; or read marks, 'mark')
@@ -45,14 +46,15 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   watchDrafts:(fn,err,late)=>{let got=false;const t=setTimeout(()=>{if(!got)late?.()},ms);
    // the drafts of comments and of verdicts (kind) share the collection, and so the list
    return drafts.onSnapshot(s=>{if(!cached(s)){got=true;clearTimeout(t)}const vd=s.docs.filter(d=>d.data().kind==='verdict'),[c,cn]=ids(s.docs.filter(d=>!vd.includes(d))),[v,vn]=ids(vd,'draft');fn([...c,...v],cn+vn,got,pending(s))},e=>{clearTimeout(t);err?.(e)})},   // an error ends the listener
-  putDraft:(id,data)=>write(()=>db.doc(`${mine}/${id}`).set(data)),
-  editDraft:(id,patch)=>write(()=>db.doc(`${mine}/${id}`).update(patch)),
-  dropDraft:id=>write(()=>db.doc(`${mine}/${id}`).delete()),
+  // unsure (of these three and putMark): see retried
+  putDraft:(id,data,unsure)=>write(()=>db.doc(`${mine}/${id}`).set(data),unsure),
+  editDraft:(id,patch,unsure)=>write(()=>db.doc(`${mine}/${id}`).update(patch),unsure),
+  dropDraft:(id,unsure)=>write(()=>db.doc(`${mine}/${id}`).delete(),unsure),
   // fn(rows, ignored, pending(s)), never for a snapshot from the cache. That may be old or, of a collection too large to read whole, a part: it is skipped, and if no confirmed one
   // follows in `ms`, late() says so (the page then shows no marks, rather than files as not viewed). An error ends the listener.
   watchMarks:(fn,err,late)=>{let t=setTimeout(late,ms);
    return marks.onSnapshot(s=>{if(cached(s)){t??=setTimeout(late,ms);return}clearTimeout(t);t=null;fn(...ids(s.docs,'mark'),pending(s))},e=>{clearTimeout(t);err?.(e)})},
-  putMark:(id,rec)=>write(()=>rec?marks.doc(id).set(rec):marks.doc(id).delete()),
+  putMark:(id,rec,unsure)=>write(()=>rec?marks.doc(id).set(rec):marks.doc(id).delete(),unsure),
   // Every submitted batch's rows, all together. A doc of `review` is a marker; a batch is read only once its marker says submitted. Rows of a submitted batch
   // never change (the marker is written after them), so the newest BATCHES are listened to live and any older one is read once, one at a time, and let go.
   // Whatever has not had an answer that is not from the cache within `ms` (the marker list, a live batch, an older read) is reported, not taken for empty: the
@@ -90,7 +92,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
-  // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
+  // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs, and so does a first attempt that lands late.
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
   // Resolves once the marker is in: true when its write was answered, the only proof good enough to delete the drafts on; false when the answer was an error but a list says it landed
   // (judge). Until then our own marker, which our snapshots hold from the start, is not taken for a submitted batch.
