@@ -281,6 +281,20 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await sleep(300); await submit(); await sleep(400);
     same("comments alone: the retry after a newer verdict is the same batch", [kinds(await shared()), batches(await shared()).size], [["comments", "comments", "marker"], 1]);
 
+    // ---- an Approve whose marker lands late, discarded after the error: the Changes submitted next is above it, also with a Submit of only a comment in between. The other device's clock is
+    // ahead, so both Submits take their times from its verdict; this user's old draft is from that clock too, so equal times would let the Approve win.
+    for (const between of [false, true]) {
+      const t = Date.now() + 60000, tips = { A1: tipOf("A1") }, v = { node: "A1", verdict: "comment", blocking: false, tips };
+      await fresh({ seed: { "review/bx": { status: "submitted", count: 0, verdicts: 1, author: "u2", at: t, tips: {} }, "review/bx/verdicts/A1": { ...v, author: "u2", at: t, batch: "bx", sent: t }, [DR + "v-A1"]: { kind: "verdict", ...v, author: "u1", at: t + 9000 } } });
+      await ready(); await sleep(200); await press("approve"); await sleep(200); await b.ev(`__db.failAfter(1, "timeout", "^review/[^/]+$", 4000)`); await submit();
+      await upto(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the error"); await b.ev(`document.getElementById("vclear").click()`); await sleep(200);
+      if (between) { await fx.comment(b, "a", 1, "Only a comment."); await submit(); await upto(`document.querySelector(".cmt.sent")`, "the comment sent"); await sleep(200); }
+      await press("changes"); await sleep(200); await submit(); await sleep(400);
+      same("Changes is sent, the Approve is not in" + (between ? ", a comment sent in between" : ""), [(await now1())[0], (await b.ev(`Object.keys(__db.docs("review/")).filter(p => p.split("/").length === 2).length`))], [["changes"], between ? 3 : 2]);
+      await upto(`Object.keys(__db.docs("review/")).filter(p => p.split("/").length === 2).length === ${between ? 4 : 3}`, "the first marker", 6000); await sleep(200);
+      same("the Approve landed late: Changes stays" + (between ? ", a comment sent in between" : ""), (await now1())[0], ["changes"]);
+    }
+
     // ---- leaving while a verdict is still being written asks, also when that is a discard and no draft is left to count
     await fresh(); await ready(); await b.ev(`__db.slow("^data/", 600)`); await press("approve"); await sleep(100);
     same("leaving while the first verdict is being saved asks", [await b.ev(`document.getElementById("count").textContent`), await b.ev(warn)], ["1 draft, not submitted (saving...)", true]);

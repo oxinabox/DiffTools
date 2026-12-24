@@ -2,7 +2,7 @@
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
 // The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card.
-let newId=null,retryOlder=null,DB=null,attempt=null,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
+let newId=null,retryOlder=null,DB=null,attempt=null,lastAt=0,focusNext=false,painted=null,skipD=0,skipS=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees: a service may answer a write
 // before it sends the snapshot that has it, and Submit must not send a draft that was deleted, or the old text of an edited one, in between.
@@ -91,11 +91,13 @@ const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){set({err:'Could not save the draft: '+e.message})}finally{set({saving:false})}};
 // Submit: the shared rows, then the marker. A retry of the same drafts reuses the batch id and time, so what it writes again is the same docs with the same data.
 const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.compose?.edit||waitsForVerdicts(ds))return;
- const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid(),at:Date.now()};
+ // lastAt: a new batch is later than every one this tab tried, since one that failed may still land. `attempt` cannot say so: a Submit that went in ends it.
+ const key=JSON.stringify(ds.map(rowIdOf));if(attempt?.key!==key)attempt={key,id:rid(),at:Math.max(Date.now(),lastAt+1)};
  // The newest submitted time wins (verdict.js), so a batch with a verdict goes above every other batch's verdict seen, whatever that device's clock says. If that moves a
  // failed try's time, it is a new batch: that try's marker may have landed, and a submitted batch is never rewritten.
  const top=S.vsubs.reduce((t,r)=>r.batch===attempt.id?t:Math.max(t,r.sent+1),attempt.at);
  if(top>attempt.at&&ds.some(d=>d.kind))attempt={key,id:rid(),at:top};
+ lastAt=attempt.at;
  if(ds.some(d=>d.id===newId))newId=null;   // the composer may still hold this draft's id (a lost save answer): what is saved while this Submit runs is a new draft
  set({busy:true,err:''});
  // the marker's write is waited for however long it takes (db.js), so say so rather than let it look stuck
