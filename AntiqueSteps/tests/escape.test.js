@@ -36,7 +36,8 @@ test("render.js, the build data's renderer, never reads what the database gave t
 
 test("a card and the composer made of hostile data in every field hold no element but their own (also side and line, which the db layer already refuses)", () => {
   const evil = { id: EVIL, node: EVIL, commit: EVIL, tip: EVIL, path: EVIL, side: EVIL, line: EVIL, text: EVIL, key: EVIL, body: EVIL, author: EVIL, at: EVIL };
-  for (const c of [{ ...evil, draft: true, outdated: true }, { ...evil, outdated: true }, { ...evil, draft: true }, evil, { ...evil, edit: EVIL }]) {
+  const kinds = ["node", "file", "commit"].flatMap(scope => (scope === "commit" ? [{}] : [{}, { commit: null }]).map(o => ({ ...evil, scope, subject: EVIL, older: EVIL, now: EVIL, outdated: true, ...o })));
+  for (const c of [...kinds, ...kinds.map(k => ({ ...k, draft: true, gone: true, outdated: false })), { ...evil, kind: "verdict", verdict: EVIL, blocking: EVIL }, { ...evil, draft: true, outdated: true }, { ...evil, outdated: true }, { ...evil, draft: true }, evil, { ...evil, edit: EVIL }]) {
     for (const out of [markup(card(c, "me")), markup(card(c, EVIL)), markup(composerHtml(c))]) {
       // every tag is one of ours, with only our attributes, whatever the values hold
       const tags = [...out.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>/gi)];

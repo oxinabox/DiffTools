@@ -12,13 +12,22 @@
 #batch.quiet{padding:4px 10px;font-size:14px;color:var(--ink-soft);box-shadow:none}.quiet #submit{padding:1px 12px;font-size:14px}
 @media(max-height:300px){#batch{padding:4px 10px;font-size:14px}#submit{padding:1px 12px;font-size:14px}}
 #err:not(:empty)::before{content:"Problem: "}
-html:is([data-db="none"],[data-db="view"]) .row button.add{display:none}
+html:is([data-db="none"],[data-db="view"]) button.add{display:none}
+/* The button that comments on a whole node, file or commit: as quiet as a line's +, but always there. In a narrow file box, and for a commit on a narrow page, only its + is seen. */
+.wide{padding:3px 9px;border:var(--border);border-radius:var(--radius);background:none;color:inherit;font:600 13px/1.4 var(--font-text);white-space:nowrap;cursor:pointer}
+.wide::before{content:"+ " / ""}
+.fhead .wide{margin-left:auto;color:var(--ink-soft)}.fhead .wide:last-child{margin-right:14px}.wide+.viewed{margin-left:0}
+.commits li{position:relative}.commits li>.wide{position:absolute;right:4px;top:6px;color:var(--ink-soft)}.commits .wide+details>summary{padding-right:165px}
+@container(max-width:480px){.fhead .wide span{display:none}}
+@media(max-width:600px){.commits li>.wide span{display:none}.commits .wide+details>summary{padding-right:44px}}
 /* In a file box, set in from the line numbers like an agent's note, and no wider than one. */
 .cmts,.composer{font-size:16px;margin:8px 14px 12px 8em;width:min(72ch,calc(100cqw - 150px));justify-self:start}
 .cmt,.composer,.outdated{font:16px/1.45 var(--font-text);color:var(--ink)}
 .cmt,.composer{background:var(--surface-alt);border:var(--border);border-radius:var(--radius);box-shadow:var(--note-shadow);padding:8px 14px}
 /* On a phone the 8em set-in leaves a card 150px wide: use the width instead. */
 @media(max-width:600px){.cmts,.composer{margin-left:14px;width:calc(100cqw - 28px)}}
+/* Under a heading there are no line numbers to clear. */
+:is(section.node>header,.fhead,summary)~:is(.cmts,.composer){margin:10px 14px;width:min(72ch,100% - 28px)}
 .cmt+.cmt{margin-top:8px}
 .cmt.draft,.composer{border-style:dashed}
 .cmt .who,.composer .where{color:var(--ink-soft);font-size:14px}
@@ -27,8 +36,9 @@ html:is([data-db="none"],[data-db="view"]) .row button.add{display:none}
 .cmt p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .composer textarea{display:block;width:100%;margin:6px 0 0;padding:6px 8px;font:16px/1.45 var(--font-text);color:var(--ink);background:var(--surface);border:var(--border);border-radius:var(--radius);resize:vertical}
-/* The outdated box: comments whose line has changed or is gone, each with the line as it was. */
+/* The outdated box: comments whose line, file or commit has changed or is gone, each with what it was on; and the box of drafts whose node is gone. */
 .outdated{margin:10px 0;padding:0 4px}
+.outdated.paper{padding:12px 18px}.on{font-weight:600}
 .outdated .cmt,.outdated .composer{width:min(72ch,100%);margin-left:0}
 .outdated blockquote{margin:4px 0;padding:2px 10px;border-left:4px solid var(--ink-soft);overflow-wrap:anywhere}
 .outdated blockquote code{font-size:13px;white-space:pre-wrap}
