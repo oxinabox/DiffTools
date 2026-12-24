@@ -4,7 +4,7 @@ const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.
 const sets=[];
 // The syntax runs build.py made for a file text (a path and a blob id) at line number `line`, or null.
 const synLines=Object.create(null);
-const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
+const runsOf=(path,blob,line)=>{const runs=entry(entry(D.syntax,path)??{},blob);
  return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 // blobs: {path: blob id} of the files' new sides; their lines (D.blobs, linesOf) fill in what git left out.
@@ -23,14 +23,14 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}${indentNote(out)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}${indentNote(inn)}</span>`:'')+
   `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"${r.k==='h'?'':` data-path="${esc(f.path)}" data-side="${r.k==='-'?'old':'new'}" data-line="${r.k==='-'?r.o:r.n}"`}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
-  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(olds[f.path]??[]),r.o):runsOf(f.path,blobs[f.path],r.n),r.w)}</pre>`)+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(entry(olds,f.path)??[]),r.o):runsOf(f.path,entry(blobs,f.path),r.n),r.w)}</pre>`)+
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines.
  const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
   if(gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
   if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}</h4><p class="empty">${esc(noRows(f))}</p></div>`;
-  const p=`${id}-f${fi}`,runs=D.blobs[blobs[f.path]],lines=runs&&linesOf(D.lines,runs);let html='';
+  const p=`${id}-f${fi}`,runs=entry(D.blobs,entry(blobs,f.path)),lines=runs&&linesOf(D.lines,runs);let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
   const open=g=>{const rows=Array.from({length:g.b-g.a+1},(_,i)=>row(f,fi,{k:' ',t:lines[g.a+i-1],o:g.a+i+g.off,n:g.a+i},`${p}-x${g.a+i}`)).join('');
    g.id=`${p}-g${g.a}`;g.n=g.b-g.a+1;g.open=rows.includes('class="note"');

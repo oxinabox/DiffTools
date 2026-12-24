@@ -1,3 +1,5 @@
+// What a table of the page's data has for a file name, which may also be a name that every object has, such as constructor.
+const entry=(table,name)=>Object.hasOwn(table,name)?table[name]:undefined;
 // A file's lines, from build.py's line_table: its runs of the distinct `lines`. The empty line after a last newline is not one of them.
 const linesOf=(lines,runs)=>{const out=[];for(let i=0;i<runs.length;i+=2)for(let k=0;k<runs[i+1];k++)out.push(lines[runs[i]+k]);
  if(out.length>1&&out.at(-1)==='')out.pop();return out};
