@@ -1,11 +1,13 @@
 ---
 name: brightflow
-description: Use when a user wants several competing proposals for one code change compared side by side, e.g. "have agents propose different fixes and show me the diffs". Each proposal is built for real in its own git worktree, then shown as a playful, commentable diff browser artifact with notes and ribbons for moved code.
+description: Use when a user wants a code change shown as a commentable diff with notes on it — either one change reviewed and annotated ("show me this diff with your comments on it"), or several competing proposals compared side by side ("have agents propose different fixes and show me the diffs"). Proposals are built for real in their own git worktrees, then shown as a playful diff browser artifact with notes and ribbons for moved code.
 ---
 
 # BrightFlow
 
-Competing fixes for one problem, built for real and shown in one page the user can browse and comment on.
+One or more versions of a change, shown in one page the user can browse and comment on.
+
+One proposal is a reviewed change: the page drops the tab row, since there is nothing to choose between, and shows that diff with your notes on it. Skip step 1 and write the `proposals.json` yourself. Several proposals are competing fixes, each built for real first.
 
 Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `node` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
@@ -14,7 +16,7 @@ Everything is in this folder; paths below are relative to it. Needs `git` and `p
 | `prompts.md` | the subagent brief and bias lines |
 | `variant.sh` | `new` / `diff` / `drop` a proposal's worktree |
 | `build.py` + `page.html` | `proposals.json` and diffs into one HTML page |
-| `example/` | a working made-up `proposals.json` with two diffs, one with a move |
+| `example/` | made-up `proposals.json` (two proposals, one with a move) and `review.json` (one reviewed change) |
 | `check.sh` | builds the example; run after changing `page.html` or `build.py` |
 
 ## 1. Get the proposals
@@ -43,6 +45,7 @@ Write `proposals.json` next to the diffs (`example/proposals.json` is a full one
 - `id`: ASCII letters, digits and hyphens. It is the tab's `#hash` and prefixes each line's element id.
 - `face`: one of `smile`, `ooh`, `grin`, `wink`.
 - `says`/`risks` are trusted HTML you write. `notes` are plain text, attached after the first line containing the text.
+- A note is `[file, text the line contains, note]`, with an optional fourth entry: a title, which heads the note in place of the proposer's name. The note itself is a string, or a list of strings shown as paragraphs. Reviewing one change, the title is what the note is about ("Does it need to exist?") and the paragraphs are the reasoning; `example/review.json` is a full one.
 
 Then run `python3 build.py proposals.json index.html`.
 
