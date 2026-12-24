@@ -15,12 +15,11 @@ def box_width(lengths):
 
 
 def widths(diff):
-    """{path: box_width} for each file of a unified diff. Its lines are the ones after the first @@, minus their sign."""
+    """The box_width of each file section of a unified diff, in order. Its lines are the ones after the first @@, minus their sign."""
     # shortcut: a tab counts as one character and hidden context lines are not counted, so a tabbed file may scroll; upgrade by expanding tabs
-    found = {}
+    found = []
     for section in re.split(r"(?m)^(?=diff --git )", diff):
         if section.startswith("diff --git "):
-            path = section.split("\n", 1)[0].split(" b/", 1)[1]
             body = section.partition("\n@@")[2].split("\n")[1:]  # after the hunk header; later headers are '@@' lines, not content
-            found[path] = box_width([len(line) - 1 for line in body if line[:1] in ("+", "-", " ")])
+            found.append(box_width([len(line) - 1 for line in body if line[:1] in ("+", "-", " ")]))
     return found

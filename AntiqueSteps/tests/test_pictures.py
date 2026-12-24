@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import struct
 import subprocess
 import zlib
@@ -60,7 +61,7 @@ def png(width, height, level=0, extra=b""):
 
 @pytest.fixture
 def built(tmp_path, capsys):
-    """built(before, after, **node): a page of node A1, whose one commit turns the files `before` into `after` ({path: bytes}); its data, stdout and stderr."""
+    """built(before, after, **node): a page of node A1, whose one commit turns the files `before` into `after` ({path: bytes, or where a symlink points}); its data, stdout and stderr."""
     repo = tmp_path / "repo"
 
     def git(*args):
@@ -71,7 +72,7 @@ def built(tmp_path, capsys):
             if old.name != ".git":
                 old.unlink()
         for path, data in files.items():
-            (repo / path).write_bytes(data)
+            (repo / path).symlink_to(data) if isinstance(data, str) else (repo / path).write_bytes(data)
         git("add", "-A")
         git("commit", "-q", "--allow-empty", "-m", "glow")
 
@@ -86,20 +87,26 @@ def built(tmp_path, capsys):
     return make
 
 
+def paths(diff):
+    """The path of each section of a diff, by the section's number, which is what its pictures and widths are kept by."""
+    return re.findall(r"^diff --git .* b/(.*)$", diff["diff"], re.M)
+
+
 def sides(data):
-    """{path: [old side, new side, old path]} of A1's whole diff, each side its picture, None if there is no such side, or "not a picture"."""
-    return {path: [blob and data["pictures"].get(blob, "not a picture") for blob in both] + [source] for path, (*both, source) in data["nodes"][0]["pics"].items()}
+    """{path: [old side, new side]} of A1's whole diff, each side its picture, None if there is no such side, or "not a picture"."""
+    a1 = data["nodes"][0]
+    return {paths(a1)[int(i)]: [blob and data["pictures"].get(blob, "not a picture") for blob in both] for i, both in a1["pics"].items()}
 
 
 def test_a_changed_an_added_a_deleted_and_a_renamed_picture(built, tmp_path):
     a, b, c, d = png(8, 6), png(9, 6), png(10, 6), png(11, 6)
     data, out, err = built({"changed.png": a, "deleted.png": c, "old.png": d, "same.txt": b"x\n"}, {"changed.png": b, "added.png": a, "new.png": d, "same.txt": b"y\n"})
     got = sides(data)
-    assert {path: [side and (side["w"], side["h"], side["size"]) for side in both] + [source] for path, (*both, source) in got.items()} == {
-        "changed.png": [(8, 6, len(a)), (9, 6, len(b)), None], "added.png": [None, (8, 6, len(a)), None],
-        "deleted.png": [(10, 6, len(c)), None, None], "new.png": [(11, 6, len(d)), (11, 6, len(d)), "old.png"]}
+    assert {path: [side and (side["w"], side["h"], side["size"]) for side in both] for path, both in got.items()} == {
+        "changed.png": [(8, 6, len(a)), (9, 6, len(b))], "added.png": [None, (8, 6, len(a))],
+        "deleted.png": [(10, 6, len(c)), None], "new.png": [(11, 6, len(d)), (11, 6, len(d))]}
     assert data["nodes"][0]["commits"][0]["pics"] == data["nodes"][0]["pics"], "a commit's diff has them too"
-    names = {side["src"]: side for both in got.values() for side in both[:2] if side}
+    names = {side["src"]: side for both in got.values() for side in both if side}
     assert out.split() == sorted(names) and len(names) == 4, "one file for each blob, and the build names them"
     assert sorted(f"img/{p.name}" for p in (tmp_path / "img").iterdir()) == sorted(names)
     assert (tmp_path / got["changed.png"][1]["src"]).read_bytes() == b
@@ -111,14 +118,30 @@ def test_a_box_is_as_wide_as_its_pictures_side_by_side(built):
                        {"both.png": png(340, 9), "new.png": png(400, 9), "small.png": png(9, 9), "vast.png": png(3001, 9)})
     want = {"both.png": 80, "gone.png": 60, "new.png": 50, "small.png": layout.MIN, "vast.png": layout.MAX}  # 8 pixels a character; the same picture under a new name shows once
     for diff in data["nodes"][0], data["nodes"][0]["commits"][0]:
-        assert {path: width - layout.GUTTER for path, width in diff["widths"].items()} == want
+        assert {path: width - layout.GUTTER for path, width in zip(paths(diff), diff["widths"])} == want
 
 
-def test_a_renamed_picture_that_also_changed_names_its_old_file(built):
+def test_a_symlink_that_becomes_a_picture_or_the_other_way_round_is_two_sections_each_with_its_own_side(built):
+    data, out, _ = built({"in.png": "target", "out.png": png(480, 9)}, {"in.png": png(640, 9), "out.png": "target"})
+    for diff in data["nodes"][0], data["nodes"][0]["commits"][0]:
+        assert paths(diff) == ["in.png", "in.png", "out.png", "out.png"]
+        shown = {i: [blob and data["pictures"][blob]["w"] for blob in both] for i, both in diff["pics"].items()}
+        assert shown == {"1": [None, 640], "2": [480, None]}, "the symlink's sections have a line, and no picture"
+        assert [w - layout.GUTTER for w in diff["widths"]] == [layout.MIN, 80, 60, layout.MIN]
+    assert len(out.split()) == 2
+
+
+def test_a_line_of_a_file_is_never_read_as_the_head_of_a_section(built):
+    text = "glow\x0cdiff --git a/x b/fake.png\x0cindex 1..2\u2028Binary files a and b differ\n".encode()
+    data, _, _ = built({}, {"a.txt": text, "b.png": png(8, 6)})
+    assert list(data["nodes"][0]["files"]) == ["a.txt"] and list(data["nodes"][0]["pics"]) == ["1"]
+
+
+def test_a_renamed_picture_that_also_changed_has_both_sides(built):
     old = png(40, 30, extra=bytes(range(256)) * 8)
     data, _, _ = built({"old.png": old}, {"new.png": old + b"!"})
-    (before, after, source), = sides(data).values()
-    assert source == "old.png" and before["size"] + 1 == after["size"]
+    (before, after), = sides(data).values()
+    assert before["size"] + 1 == after["size"]
 
 
 def test_the_bytes_decide_and_not_the_name(built, tmp_path):

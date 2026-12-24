@@ -50,9 +50,9 @@ def picture(repo, node, addresses, src, folder, known):
 
 
 def changed_pictures(repo, folder, pics, known):
-    """Of a diff's `pics` (gitread.diff), the files that are a picture on one side at least, now in `known`."""
+    """Of a diff's `pics` (gitread.diff), the sections that are a picture on one side at least, as {number: [old blob id, new blob id]}, now in `known`."""
     kept = {}
-    for path, (old, new, source) in pics.items():
+    for i, (path, old, new) in pics.items():
         for blob in (old, new):
             if blob is None or blob in known:
                 continue
@@ -60,7 +60,7 @@ def changed_pictures(repo, folder, pics, known):
             if known[blob] and "why" in known[blob]:
                 print(f"build.py: {path}: {known[blob]['why']}", file=sys.stderr)
         if known.get(old) or known.get(new):
-            kept[path] = [old, new, source]
+            kept[i] = [old, new]
     return kept
 
 
@@ -106,8 +106,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     # the whole diffs first, so that they have their pictures if there is no room for all
     for d in built + [c for n in built for c in n["commits"]]:
         d["pics"] = changed_pictures(repo, Path(out_path).parent, d["pics"], pictures)
-        for path, both in d["pics"].items():  # as wide as its pictures side by side, at 8 pixels a character
-            d["widths"][path] = layout.box_width([sum((pictures.get(blob) or {}).get("w", 0) for blob in set(both[:2])) // 8])
+        for i, both in d["pics"].items():  # as wide as its pictures side by side, at 8 pixels a character
+            d["widths"][i] = layout.box_width([sum((pictures.get(blob) or {}).get("w", 0) for blob in set(both)) // 8])
         for path, blob in [*d["files"].items(), *d["olds"].values()]:
             # by path, then blob: the path picks the lexer, so the same bytes under another extension differ
             if blob not in data["syntax"].setdefault(path, {}):

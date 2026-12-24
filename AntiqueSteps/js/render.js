@@ -13,15 +13,16 @@ const bytes=n=>n<1e3?`${n} bytes`:n<1e6?`${Math.round(n/1e3)} kB`:`${(n/1e6).toF
 const figure=(label,alt,blob)=>{const p=D.pictures[blob],k=p?.src&&Math.min(1,HIGHEST/p.h);
  return `<figure><figcaption>${esc(label)}${k?` · ${p.w} × ${p.h} px · ${bytes(p.size)}</figcaption><button type="button" class="pic" aria-pressed="false" title="Full size"><img src="${p.src}" style="--fit:${Math.ceil(p.w*k)}px;--shape:${p.w}/${p.h}" alt="${esc(alt)}" loading="lazy"></button>`
   :`</figcaption><p class="empty">${p?esc(p.why):'This side is not a picture that the page can show.'}</p>`}</figure>`};
-const picture=(path,[old,now,was])=>`<div class="pics">${was&&old===now?figure(`Renamed from ${was}, not changed`,path,now)
+const picture=({path,'rename from':was},[old,now])=>`<div class="pics">${old===now?figure(`Renamed from ${was}, not changed`,path,now)
  :(old?figure(was?`Before, ${was}`:'Before',`${was??path}, before`,old):'')+(now?figure(was?`After, ${path}`:'After',`${path}, after`,now):'')}</div>`;
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 // blobs: {path: blob id} of the files' new sides; their lines (D.blobs, linesOf) fill in what git left out.
 // generated: paths of generated files, shown collapsed. A move into or out of one is never drawn: it is only counted on its folded line and named inside its box.
-// widths: {path: ch} each box's preferred width from build.py (layout.py); the box's CSS flexes around it.
+// A file that changes its type (symlink to file) is two files with one path: the deleted one has only an old side, the new one only a new side. So these two are by the file's number:
+// widths: [ch] each box's preferred width from build.py (layout.py); the box's CSS flexes around it.
+// pics: {number: [old blob, new blob]} of the changed pictures.
 // at: {node, tip, commit}: what the diff is of (a node's whole diff, or one commit's), which its comments name (comments.js).
-// pics: {path: [old blob, new blob, old path]} of the changed pictures.
-const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={},pics={})=>{
+const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths=[],at={},pics={})=>{
  const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f)),
   // on copies of the rows, since findMoves marks them
   genMoves=generated.length?findMoves(files.map(f=>({...f,rows:f.rows.map(r=>({...r}))}))).filter(m=>gen(files[m.from[0]])||gen(files[m.to[0]])):[];
@@ -36,12 +37,11 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={},pi
   (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(entry(olds,f.path)??[]),r.o):runsOf(f.path,entry(blobs,f.path),r.n),r.w)}</pre>`)+
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
- // A deleted generated file is its name only: build.py cut its lines.
- const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
-  if(gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
-  if(Object.hasOwn(pics,f.path))return `${box}<h4>${esc(f.path)}<em>${f.tag}</em></h4>${picture(f.path,pics[f.path])}</div>`;
-  if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}</h4><p class="empty">${esc(noRows(f))}</p></div>`;
-  const p=`${id}-f${fi}`,runs=entry(D.blobs,entry(blobs,f.path)),lines=runs&&linesOf(D.lines,runs);let html='';
+ // A deleted generated file is its name only: build.py cut its lines. A file with rows always shows them.
+ const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[fi]}ch">`;
+  if(!f.rows.length&&gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
+  if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}</h4>${pics[fi]?picture(f,pics[fi]):`<p class="empty">${esc(noRows(f))}</p>`}</div>`;
+  const p=`${id}-f${fi}`,runs=f.tag!=='deleted'&&entry(D.blobs,entry(blobs,f.path)),lines=runs&&linesOf(D.lines,runs);let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
   const open=g=>{const rows=Array.from({length:g.b-g.a+1},(_,i)=>row(f,fi,{k:' ',t:lines[g.a+i-1],o:g.a+i+g.off,n:g.a+i},`${p}-x${g.a+i}`)).join('');
    g.id=`${p}-g${g.a}`;g.n=g.b-g.a+1;g.open=rows.includes('class="note"');

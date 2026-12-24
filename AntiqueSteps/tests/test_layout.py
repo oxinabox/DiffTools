@@ -36,23 +36,23 @@ def test_clamp_bounds_are_the_documented_ones():
 
 def test_widths_are_per_file_from_the_diffs_content_lines():
     text = file_diff("a.py", ["+" + "x" * 90, " " + "y" * 90, "-" + "z" * 90]) + file_diff("b.py", ["+hi"])
-    assert layout.widths(text) == {"a.py": 90 + GUTTER, "b.py": MIN + GUTTER}
+    assert layout.widths(text) == [90 + GUTTER, MIN + GUTTER]
 
 
 def test_header_lines_and_no_newline_markers_are_not_content():
     # "--- a/x" and "+++ b/x" are above the first hunk; "\ No newline at end of file" is not a line of the file
     text = file_diff("a.py", ["+" + "x" * 100, "\\ No newline at end of file"])
-    assert layout.widths(text) == {"a.py": 100 + GUTTER}
+    assert layout.widths(text) == [100 + GUTTER]
 
 
 def test_a_dash_dash_line_inside_a_hunk_is_a_content_line():
-    assert layout.widths(file_diff("a.py", ["--" + "x" * 99])) == {"a.py": 100 + GUTTER}
+    assert layout.widths(file_diff("a.py", ["--" + "x" * 99])) == [100 + GUTTER]
 
 
 def test_a_file_with_no_hunks_is_the_minimum():
     # a rename, a mode change, a binary file
-    assert layout.widths("diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n") == {"b": MIN + GUTTER}
+    assert layout.widths("diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n") == [MIN + GUTTER]
 
 
 def test_no_diff_no_files():
-    assert layout.widths("") == {}
+    assert layout.widths("") == []
