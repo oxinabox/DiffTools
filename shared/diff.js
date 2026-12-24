@@ -34,7 +34,7 @@ const findMoves=files=>{const R=[],F=[],S=[],used=new Set(),top=new Set(),moves=
  for(const [t,js] of at)if(js.length>10)at.delete(t);
  // by: the shift of the whole block. A blank line that stayed as it was goes with any.
  const eq=(i,j,by)=>{if(R[i]?.k!=='-'||R[j]?.k!=='+'||used.has(i)||used.has(j))return false;
-  const a=R[i].t,b=R[j].t;return a===b?!by||!a.trim():!!by&&shift(a,b)===by};
+  const a=R[i].t,b=R[j].t;return a===b?!by||!a.trim():!!by&&Math.abs(b.length-a.length)===by.length-1&&shift(a,b)===by};
  const key=(i,j)=>i*R.length+j,telling=i=>at.has(text(R[i].t));
  // Every unbroken run of equal lines with a telling one in it, once: rows i.. are rows j.., n of them. runAt finds it by its telling pairs.
  R.forEach((r,i)=>{if(r?.k==='-'&&!used.has(i))for(const j of [...at.get(text(r.t))??[]].sort((a,b)=>(F[b]===F[i])-(F[a]===F[i])))if(!runAt.has(key(i,j))){// its own file first
