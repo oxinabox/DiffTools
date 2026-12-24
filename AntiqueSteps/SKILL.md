@@ -7,17 +7,19 @@ description: Use when a user wants to review a stack of git branches (each branc
 
 One page for a stack of branches: a diagram of the stack whose books (one per branch, carrying its title, state and summary) pick the branch to read, and for that one branch its own commits and its whole diff against its parent branch.
 
+To review the open pull requests of a GitHub repo, use [`github/SKILL.md`](github/SKILL.md), which builds on this file.
+
 Everything is in this folder except the diff parser and move finder, `../shared/diff.js`, which build.py inlines into the page (BrightFlow inlines the same file). AntiqueSteps needs `../shared/` beside it, not BrightFlow's folder (`shared/diff.js` replaced reading `../BrightFlow/page.html`). Paths below are relative to this folder. Needs `git` and `python3`; `node` and `chromium` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`) and, to read the reviewer's comments, `db_query`, `db_list` and `db_get`.
 
 | File | Use |
 |---|---|
-| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` (the structural files, then every `css/themes/*.css`) and `js/`; `modules.py` reads and checks those files. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `layout.py` gives each file box its preferred width (`--w`) |
+| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` (the structural files, then every `css/themes/*.css`) and `js/`; `modules.py` reads and checks those files. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `describe.py` makes a node's description safe HTML, `layout.py` gives each file box its preferred width (`--w`) |
 | `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. `css/base.css`, `diagram.css`, `review.css`, `comments.css` and `verdict.css` are structure only and paint with the tokens of `css/tokens.md`; each file of `css/themes/` is one look (see "Themes"). In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node, `S.theme` the theme, `S.scheme` the colour scheme, `S.compose` the open comment composer); `verdict.js` is pure too (what a verdict is, which one a node shows, whether it is stale; unit-tested); `db.js` is the only file that touches the artifact database (functions only, tested against a stub); `verdicts.js` is the verdict panel and the seals on the books; `comments.js` is the composer, drafts, Submit and the outdated box |
 | `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json`, `notes.json`, `tiny-stack.json` (the layout fixture: many tiny files and very long lines) and `moves-stack.json` (files merged into one, one file split) |
-| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, the theme files, no network, Linguist, syntax) |
+| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, the theme files, no network, Linguist, syntax, descriptions) |
 | `tests/comments.js`, `tests/verdict.js`, `tests/sequences.js`, `tests/coexist.js`, `tests/dbstub.js` | the page's comments and verdicts driven in Chromium against an in-memory stand-in for the artifact database (`claude.use("db")`), and that stand-in (the real service is not reachable from tests); `coexist.js` runs the colour-scheme toggle, the comments and the verdicts on one page |
 | `tests/themes.sh`, `tests/compare.sh` | the per-theme checks on a fresh example page, and the proof that a CSS change leaves the page as it was (see "Themes") |
-| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `under.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` and `scheme.js` send real key presses over DevTools; `themes.js` runs every theme's checks); run after any change to this folder or `../shared/` |
+| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `under.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` and `scheme.js` send real key presses over DevTools; `themes.js` runs every theme's checks; `describe.js` opens a description full of hostile text); run after any change to this folder or `../shared/` |
 
 ## 1. Describe the stack
 
@@ -32,6 +34,8 @@ Write `stack.json` anywhere; keep it outside this folder when it describes a rea
 ```
 
 - `repo` is absolute or relative to `stack.json`. `main` is the ref that root nodes (no `parents`) build on.
+- `branch` and `main` may be any ref: `origin/foo-a1` shows what is pushed (run `git fetch` first), `foo-a1` what is local.
+- Optional `"description"`: Markdown, shown at the top of the node: links (`http`, `https`, `mailto`), tables, code, pictures, and fold-outs written as `<details>` and `<summary>` with no attributes. All other HTML in it shows as text, so it may be a text that someone else wrote. A picture is a path in the repo (`![Glow](docs/glow.png)`), read at the branch's tip: a PNG, JPEG, GIF or WebP, which the build copies to `img/` beside the page. A published page can load no picture from the web, so a web address becomes a link, unless it starts with one of the node's optional `"pictures"` (`["https://example.com/foo/blob/foo-a1/"]`): what follows is then a path in the branch. Needs [markdown-it-py](https://github.com/executablebooks/markdown-it-py) (MIT; `pip install markdown-it-py`); the build stops without it. A pending node's description is not shown.
 - `id`: ASCII letters, digits and hyphens, unique. It prefixes every line's element id, so keep it stable.
 - `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
 - Parents must not form a cycle (a node its own ancestor); build.py refuses one and names the nodes on it.
@@ -56,7 +60,7 @@ Optional `notes.json`, plain text, shown as pinned notes under their lines in th
 python3 build.py stack.json index.html [--notes notes.json] [--node A1]
 ```
 
-The page is self-contained: local fonts only (a Palatino-style serif stack), no network requests.
+The page is self-contained but for the pictures of descriptions, which are files in `img/` beside it: local fonts only (a Palatino-style serif stack), no network requests. The build warns when the page is over 16 MiB, the most an artifact page may be: put fewer nodes in it, or make two pages.
 
 build.py runs no external diff or textconv commands: diffs use `--no-ext-diff --no-textconv`.
 
@@ -93,7 +97,7 @@ A file is generated if `linguist-generated` is set for it in the `.gitattributes
 
 ## 3. Publish, and read the reviewer's comments back
 
-**Publish.** Publish `index.html` as an artifact, then declare the capabilities the comments need: `declare_capabilities` (`slug`, the live version as `base_version`) with `capabilities: {"db": {}, "user": {}}` (a new page: publish first, then declare; a page that already exists: declare first, then publish the new version). Without `db` the page says "Comments need the database capability" and has no + buttons; without `user`, or for a viewer it gives no id, there is no private place for drafts, so comments and verdicts are off with a note that says so. A viewer who may not write (`user.can("data.write")` is false) sees the submitted comments and verdicts and a note, with nothing to press. This page's comments are the page's own, kept in the artifact database; the shell's comment box (`comments`) is not used.
+**Publish.** Publish `index.html` as an artifact with `publish_files`, together with every file of `img/` if there is one (as `img/NAME`, the address the page uses), and give it a title (the stack's) and an icon. **Write down the artifact's slug and what the page was built from** (the paths of `stack.json` and `notes.json`, the build command, the commit of this tool) in a file beside `stack.json`: whoever refreshes the page needs them. Then declare the capabilities the comments need: `declare_capabilities` (`slug`, the live version as `base_version`) with `capabilities: {"db": {}, "user": {}}` (a new page: publish first, then declare; a page that already exists: declare first, then publish the new version). Without `db` the page says "Comments need the database capability" and has no + buttons; without `user`, or for a viewer it gives no id, there is no private place for drafts, so comments and verdicts are off with a note that says so. A viewer who may not write (`user.can("data.write")` is false) sees the submitted comments and verdicts and a note, with nothing to press. This page's comments are the page's own, kept in the artifact database; the shell's comment box (`comments`) is not used.
 
 **After new commits, rebuild and republish the same artifact**, never a new one: the drafts, the submitted batches and their ids live in that artifact's database, so a new artifact would leave every comment behind. A comment is found again by its file, side and line text (and a comment inside a commit's diff by that commit), and one whose line is gone is listed as outdated, so republishing keeps them.
 

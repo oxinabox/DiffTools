@@ -5,15 +5,19 @@ Commits and diffs come from git (gitread.py); the diff parser and move finder ar
 import argparse
 import html
 import json
+import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
+import describe
 import gitread
 import syntax
 from modules import DEFAULT, REFUSED, listing, modules, theme_files
 from stack import validate
 
 HERE = Path(__file__).parent
+LIMIT = 16 * 2**20  # bytes: the largest page an artifact takes
 # Explicit lists, never a glob: the order is the cascade for CSS, and what may use what at load time for JS.
 CSS = [HERE / "css" / name for name in ("base.css", "diagram.css", "review.css", "comments.css", "verdict.css")]
 JS = [HERE.parent / "shared" / "diff.js"] + [HERE / "js" / name for name in (
@@ -32,6 +36,18 @@ def assemble(data, css=CSS, js=JS):
     return page.replace("<!--DATA-->", '<script type="application/json" id="data">' + json.dumps(data).replace("<", "\\u003c") + "</script>")
 
 
+def picture(repo, node, addresses, src, folder):
+    """The file for a picture in a node's description: a path in the repo, or a web address under one of `addresses`; read at the node's tip."""
+    path = re.split(r"[?#]", src)[0]
+    path = next((path[len(a):] for a in addresses if path.startswith(a)), path)
+    if re.match(r"[a-zA-Z][\w+.-]*:|/", path):
+        return None  # elsewhere on the web, which a published page cannot load
+    name = gitread.picture(repo, f"{node['tip']}:{unquote(path)}", folder)
+    if not name:
+        print(f"build.py: node {node['id']}: {path} is not a PNG, JPEG, GIF or WebP in {node['branch']}, so the description does not show it", file=sys.stderr)
+    return name
+
+
 def build(stack_path, out_path, notes_path=None, selected=None):
     stack_path = Path(stack_path)
     stack = json.loads(stack_path.read_text())
@@ -39,6 +55,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
     repo, nodes, blobs = str(stack_path.parent / stack["repo"]), {n["id"]: n for n in stack["nodes"]}, {}
     for n in stack["nodes"]:
         n["pending"] = "branch" not in n  # a step with no branch yet: drawn, nothing to review
+        description, addresses = n.pop("description", ""), n.pop("pictures", [])
+        n["desc"] = ""  # the page puts it in as HTML, so it is never what stack.json says
         if n["pending"]:
             continue
         # a node with several parents (a merge) diffs against the merge of their branches
@@ -48,6 +66,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         old_side = gitread.merged_tree(repo, bases) if len(bases) > 1 else gitread.git(repo, "merge-base", bases[0], n["tip"]).strip()
         n["diff"], n["files"], n["olds"], n["generated"], n["widths"] = gitread.diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
+        n["desc"] = describe.markup(description, n["id"], lambda src: picture(repo, n, addresses, src, Path(out_path).parent))
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
             "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
@@ -61,6 +80,8 @@ def build(stack_path, out_path, notes_path=None, selected=None):
                 if blob not in data["syntax"].setdefault(path, {}):
                     data["syntax"][path][blob] = syntax.highlight(path, blobs[blob] if blob in blobs else gitread.git(repo, "cat-file", "blob", blob))
     Path(out_path).write_text(assemble(data))
+    if (size := Path(out_path).stat().st_size) > LIMIT:
+        print(f"build.py: {out_path} is {size / 2**20:.1f} MiB, over the {LIMIT / 2**20:.0f} MiB an artifact page may be: put fewer nodes in a page", file=sys.stderr)
 
 
 if __name__ == "__main__":

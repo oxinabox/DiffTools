@@ -14,6 +14,14 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 *The same page at 900px: the boxes fall back to one column and the ribbons run down the left edge.*
 
+## Descriptions and GitHub pull requests
+
+A node can have a description in Markdown, shown above its verdict and commits. [`github/SKILL.md`](github/SKILL.md) makes a stack from a repo's open pull requests, one book per PR, with the PR's text as its description.
+
+![A pull request's description at the top of its node, with a picture and a fold-out](docs/description.png)
+
+*A pull request of this repo: its text, a picture from its branch, a link and a fold-out.*
+
 ## Comments
 
 Every code line has a **+** that opens the page's own composer. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3).

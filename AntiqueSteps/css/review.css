@@ -49,6 +49,13 @@ section.node>header p{color:var(--node-head-ink-soft);margin:4px 0 0}
 /* A margin note, set beside its line. */
 .note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px;background:var(--surface-alt);border:var(--border);box-shadow:var(--note-shadow);font:16px/1.45 var(--font-text)}
 .loose{margin:10px 0}.loose .note{margin-left:0}
+/* A node's description (describe.py): its pictures are capped, and its tables and code scroll in their own boxes. */
+.desc{margin:14px 0;padding:4px 18px 12px;background:var(--surface-alt);border:var(--border);overflow-wrap:anywhere}
+.desc a{color:inherit}.desc h3{margin:12px 0 4px}.desc h4{margin:16px 0 4px;font-size:19px}.desc p,.desc li{max-width:90ch}
+.desc img{max-width:min(100%,560px);max-height:340px;border:var(--border);vertical-align:top;margin:4px 8px 4px 0}
+.desc pre,.desc .tbl{overflow-x:auto}.desc pre{padding:8px;border:var(--border);font:14px/1.5 var(--font-code)}.desc code{font-family:var(--font-code);font-size:.88em}
+.desc table{border-collapse:collapse;font-size:16px}.desc td,.desc th{border:var(--border);padding:4px 8px;text-align:left;vertical-align:top}
+.desc details{border-top:var(--border);margin-top:10px;padding-top:6px}.desc summary{cursor:pointer;font-weight:700}
 .empty{color:var(--ink-soft);font-style:italic}
 footer{padding:10px 0 40px;font-size:16px;color:var(--page-ink-soft)}
 #tip{font-weight:600;color:var(--page-ink)}

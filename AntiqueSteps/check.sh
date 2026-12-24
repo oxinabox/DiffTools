@@ -214,6 +214,16 @@ node tests/comments.js "$tmp/index.html"
 node tests/verdict.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
+# A node's description, with the hostile text of tests/test_describe.py in it: nothing in it runs or breaks the page (tests/describe.js).
+python3 - "$tmp/stack.json" "$tmp/described.json" <<'PY'
+import json, sys
+from tests.test_describe import HOSTILE
+stack = json.load(open(sys.argv[1]))
+stack["nodes"][0]["description"] = "<details><summary>First</summary>\n\nfold-out\n\n</details>\n\n" + HOSTILE
+json.dump(stack, open(sys.argv[2], "w"))
+PY
+python3 build.py "$tmp/described.json" "$tmp/described.html" 2>/dev/null
+node tests/describe.js "$tmp/described.html" A1 A2
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
 left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
 [ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
