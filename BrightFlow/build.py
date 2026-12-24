@@ -5,6 +5,8 @@ import json
 import sys
 from pathlib import Path
 
+HERE = Path(__file__).parent
+
 
 class UnembeddableDiffError(Exception):
     def __init__(self, path):
@@ -26,7 +28,8 @@ def build(config_path, out_path):
         blocks.append(f'<script type="text/plain" id="diff-{proposal["id"]}">{diff}</script>')
     config_json = json.dumps(config).replace("<", "\\u003c")
     blocks.append(f'<script type="application/json" id="config">{config_json}</script>')
-    page = (Path(__file__).parent / "page.html").read_text()
+    # the shared diff parser goes in first, so a placeholder-like string in the title or a diff is not replaced
+    page = (HERE / "page.html").read_text().replace("/*DIFF*/", (HERE.parent / "shared" / "diff.js").read_text())
     page = page.replace("<!--TITLE-->", config["page"]["title"]).replace("<!--DATA-->", "\n".join(blocks))
     Path(out_path).write_text(page)
 

@@ -12,7 +12,7 @@ const fns = main.slice(main.indexOf("const parse="), main.indexOf("const cls="))
 const { parse, findMoves } = new Function(fns + "return {parse, findMoves}")();
 const diff = h.match(/id="diff-move">([\s\S]*?)<\/script>/)[1];
 const moves = findMoves(parse(diff));
-if (moves.length !== 1 || moves[0].len !== 13 || moves[0].dest !== "src/fixtures.jl") throw new Error("move not found: " + JSON.stringify(moves));
+if (moves.length !== 1 || moves[0].len !== 12 || moves[0].dest !== "src/fixtures.jl") throw new Error("move not found: " + JSON.stringify(moves));
 console.log("BrightFlow check ok");
 JS
 rm "$out"

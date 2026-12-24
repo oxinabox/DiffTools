@@ -7,7 +7,7 @@ description: Use when a user wants several competing proposals for one code chan
 
 Competing fixes for one problem, built for real and shown in one page the user can browse and comment on.
 
-Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `node` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `node` only for `check.sh`. It reads `../shared/diff.js` (the diff parser and move finder, also AntiqueSteps'), so keep the folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
 | File | Use |
 |---|---|
@@ -15,7 +15,7 @@ Everything is in this folder; paths below are relative to it. Needs `git` and `p
 | `variant.sh` | `new` / `diff` / `drop` a proposal's worktree |
 | `build.py` + `page.html` | `proposals.json` and diffs into one HTML page |
 | `example/` | a working made-up `proposals.json` with two diffs, one with a move |
-| `check.sh` | builds the example; run after changing `page.html` or `build.py` |
+| `check.sh` | builds the example; run after changing `page.html`, `build.py` or `../shared/diff.js` |
 
 ## 1. Get the proposals
 

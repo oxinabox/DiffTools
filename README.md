@@ -32,7 +32,7 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 ![AntiqueSteps showing a stack of four branches](AntiqueSteps/docs/stack.png)
 
-- A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the template).
+- A `stack.json` names each branch (a node), its parent nodes, and a state; `build.py` reads the commits and diffs from git and writes one self-contained HTML page (`page.html` is the skeleton; `css/` and `js/` hold its styles and script).
 - The page is one self-contained HTML file with local fonts only, so it makes no network requests.
 - The page has an old-library look: wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment.
 - Each node has a tick box. Ticked nodes show their own commits, each opening to its diff, and their whole diff against their parent branch (or the merge of their parents); the selection survives republishing.
@@ -42,8 +42,21 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - In a changed line, the words that changed are a darker red or green, underlined.
 - Code is syntax highlighted at build with Pygments, whole files at a time, in muted inks that suit the parchment.
 - Clicking a `@@` hunk header shows the unchanged lines git left out above it, read from the file text embedded in the page.
-- Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It reuses BrightFlow's diff parser and move finder.
+- Removed lines are red and added lines green, moved ones included; moved code gets a ⇢ and a red-to-green ribbon. It shares BrightFlow's diff parser and move finder, `shared/diff.js`.
 - File boxes are full width in one column, so 120-character lines fit at 1366px; files that code moves between are placed next to each other, heaviest pairs first, to keep the move ribbons short.
 - Agent notes from a `notes.json` are pinned under their lines. Published as a Claude artifact, every line has a **+** to comment on it, and agents can read those comments back later.
 
 Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
+
+How it is laid out:
+
+- `build.py` assembles the page and runs the build; `stack.py` checks `stack.json`; `gitread.py` reads git; `syntax.py` highlights with Pygments.
+- `js/` holds the page script as plain-script modules that `build.py` joins into one inline script, in the order listed there. `line.js`, `files.js` and `stack.js` are pure (words changed, hidden lines and file order, the diagram's layout); `store.js` holds the view state; `render.js`, `diagram.js`, `ribbons.js` and `ui.js` touch the page. `css/` is joined the same way.
+- `shared/diff.js` (parse, find moves) is inlined into both BrightFlow's and AntiqueSteps' pages.
+
+Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git fixtures, only there):
+
+```bash
+node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout
+cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, contrast, no network, linguist, syntax
+```
