@@ -1,8 +1,9 @@
 """Static checks of css/themes/*.css against css/tokens.md (the one token list), and of the structural CSS (no look of its own).
 tests/themes.js repeats the contrast and tint checks on the rendered page; these read the CSS text, so they are instant."""
 import re
-import unittest
 from pathlib import Path
+
+import pytest
 
 import modules
 
@@ -85,94 +86,100 @@ def lightness(hex_colour):  # CIE L*
     return 116 * y ** (1 / 3) - 16 if y > 216 / 24389 else y * 24389 / 27
 
 
-class Contract(unittest.TestCase):
-    def test_the_token_list_is_read(self):
-        self.assertGreater(len(tokens()), 40)
-        self.assertIn(("--add-bg", "colour"), tokens())
+def check_scoped(path, rules):
+    """Every selector, also inside @media, @supports, @container and @layer (not @keyframes), starts with the theme's own attribute."""
+    for sel, body in rules:
+        if sel.startswith("@"):
+            if not sel.startswith("@keyframes"):
+                check_scoped(path, blocks(body))
+            continue
+        stray = [s for s in sel.split(",") if not s.strip().startswith(f'[data-look="{path.stem}"]') and s.strip() != f':root[data-look="{path.stem}"]']
+        assert stray == [], f'{path.name}: every selector starts with [data-look="{path.stem}"]'
 
-    def test_there_is_a_library_theme_and_every_theme_names_itself_on_line_1(self):
-        self.assertIn("library", [p.stem for p in THEMES])
-        for path in THEMES:
-            self.assertRegex(path.read_text().split("\n", 1)[0], r"^/\* .+ \*/$", f"{path.name}: line 1 is `/* Display Name */`")
-            self.assertRegex(path.stem, r"^[a-z0-9-]+$")
 
-    def test_every_theme_declares_every_token_and_a_colour_is_light_dark_of_two_hex_colours(self):
-        for path in THEMES:
-            declared = root_tokens(path)
-            missing = [name for name, _ in tokens() if name not in declared]
-            self.assertEqual(missing, [], f'{path.name}: missing from :root[data-look="{path.stem}"]{{...}}')
-            bad = [name for name, kind in tokens() if kind == "colour" and not COLOUR.fullmatch(declared[name])]
-            self.assertEqual(bad, [], f"{path.name}: a colour token must be light-dark(#rrggbb, #rrggbb)")
+# The contract: what every theme file and the structural CSS must hold.
+def test_the_token_list_is_read():
+    assert len(tokens()) > 40
+    assert ("--add-bg", "colour") in tokens()
 
-    def test_a_theme_file_is_small_offline_and_its_decoration_is_scoped_to_itself(self):
-        for path in THEMES:
-            text = path.read_text()
-            self.assertLessEqual(len(text.encode()), 10 * 1024, f"{path.name} is over 10 KB")
-            self.assertNotRegex(text, modules.REFUSED, path.name)   # the build's own pattern, so the two cannot drift
-            self.check_scoped(path, blocks(text))
 
-    def check_scoped(self, path, rules):
-        """Every selector, also inside @media, @supports, @container and @layer (not @keyframes), starts with the theme's own attribute."""
-        for sel, body in rules:
-            if sel.startswith("@"):
-                if not sel.startswith("@keyframes"):
-                    self.check_scoped(path, blocks(body))
+def test_there_is_a_library_theme_and_every_theme_names_itself_on_line_1():
+    assert "library" in [p.stem for p in THEMES]
+    for path in THEMES:
+        assert re.search(r"^/\* .+ \*/$", path.read_text().split("\n", 1)[0]), f"{path.name}: line 1 is `/* Display Name */`"
+        assert re.search(r"^[a-z0-9-]+$", path.stem)
+
+
+def test_every_theme_declares_every_token_and_a_colour_is_light_dark_of_two_hex_colours():
+    for path in THEMES:
+        declared = root_tokens(path)
+        missing = [name for name, _ in tokens() if name not in declared]
+        assert missing == [], f'{path.name}: missing from :root[data-look="{path.stem}"]{{...}}'
+        bad = [name for name, kind in tokens() if kind == "colour" and not COLOUR.fullmatch(declared[name])]
+        assert bad == [], f"{path.name}: a colour token must be light-dark(#rrggbb, #rrggbb)"
+
+
+def test_a_theme_file_is_small_offline_and_its_decoration_is_scoped_to_itself():
+    for path in THEMES:
+        text = path.read_text()
+        assert len(text.encode()) <= 10 * 1024, f"{path.name} is over 10 KB"
+        assert not re.search(modules.REFUSED, text), path.name   # the build's own pattern, so the two cannot drift
+        check_scoped(path, blocks(text))
+
+
+def test_structural_css_has_no_look_of_its_own():
+    for name in ("base", "diagram", "review"):
+        text = re.sub(r"/\*.*?\*/", "", (CSS / f"{name}.css").read_text(), flags=re.S)
+        assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|light-dark\(|gradient\(|url\((?!#)", text), f"{name}.css holds a colour or image: make it a token"
+
+
+# Readable: contrast and difference, computed from the CSS text.
+def test_code_syntax_book_and_chip_text_has_4_5_to_1_contrast_in_both_schemes():
+    for path in THEMES:
+        t = {k: COLOUR.fullmatch(v).groups() for k, v in root_tokens(path).items() if COLOUR.fullmatch(v)}
+        pairs = [(ink, bg) for ink in ["--ink", "--ink-soft"] + [f"--syn-{c}" for c in "kscnbf"] for bg in ["--surface", "--surface-alt", "--add-bg", "--del-bg"]]
+        pairs += [(ink, bg) for ink in ["--ink", "--syn-k", "--syn-s", "--syn-c", "--syn-n", "--syn-b", "--syn-f"] for bg in ["--add-word", "--del-word"]]
+        pairs += [("--book-ink", f"--book-bg-{b}") for b in ("ok", "warn", "idle")] + [("--chip-ink", "--chip-bg"), ("--plate-ink", "--plate-body"), ("--ink", "--surface-alt")]
+        low = [(path.name, a, b, scheme, round(ratio(t[a][scheme], t[b][scheme]), 2)) for a, b in pairs for scheme in (0, 1) if ratio(t[a][scheme], t[b][scheme]) < 4.5]
+        assert low == []
+
+
+def test_the_focus_ring_has_3_to_1_contrast_with_its_halo_in_both_schemes():
+    # WCAG 1.4.11: the ring is read against what is next to it; the halo is what sits next to it on any colour (diagram.css gives books the halo too).
+    for path in THEMES:
+        t = root_tokens(path)
+        ring, halo = COLOUR.fullmatch(t["--focus"]).groups(), COLOUR.fullmatch(t["--focus-halo"]).groups()
+        for scheme in (0, 1):
+            assert ratio(ring[scheme], halo[scheme]) >= 3, f"{path.name} scheme {scheme}: --focus and --focus-halo"
+
+
+def test_unbalanced_braces_are_refused_not_skipped():
+    for bad in ("a{}\n}\nbody{color:red}", "a{}\nb{"):
+        with pytest.raises(ValueError):
+            blocks(bad)
+    assert blocks('a{content:"}"}\nb{x:y}') == [("a", 'content:"}"'), ("b", "x:y")]
+
+
+def test_a_book_shadow_is_never_plain_none():
+    # diagram.css puts the focus halo after these in a shadow list, and `none, 0 0 0 6px x` is invalid: the whole shadow, halo included, would be dropped.
+    for path in THEMES:
+        t = root_tokens(path)
+        for name in ("--book-shadow", "--book-hover-shadow", "--book-sel-shadow"):
+            assert t[name].strip() != "none", f"{path.name}: {name} must not be `none` (write `0 0 #0000`)"
+
+
+def test_added_and_removed_lines_differ_in_lightness_by_at_least_8_in_both_schemes():
+    for path in THEMES:
+        t = root_tokens(path)
+        add, dele = COLOUR.fullmatch(t["--add-bg"]).groups(), COLOUR.fullmatch(t["--del-bg"]).groups()
+        for scheme in (0, 1):
+            if (path.stem, scheme) in SAME_GREY:
                 continue
-            stray = [s for s in sel.split(",") if not s.strip().startswith(f'[data-look="{path.stem}"]') and s.strip() != f':root[data-look="{path.stem}"]']
-            self.assertEqual(stray, [], f'{path.name}: every selector starts with [data-look="{path.stem}"]')
-
-    def test_structural_css_has_no_look_of_its_own(self):
-        for name in ("base", "diagram", "review"):
-            text = re.sub(r"/\*.*?\*/", "", (CSS / f"{name}.css").read_text(), flags=re.S)
-            self.assertNotRegex(text, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|light-dark\(|gradient\(|url\((?!#)", f"{name}.css holds a colour or image: make it a token")
+            assert abs(lightness(add[scheme]) - lightness(dele[scheme])) >= 8, f"{path.name} scheme {scheme}: add and remove are one grey to a colour-blind reader"
 
 
-class Readable(unittest.TestCase):
-    def test_code_syntax_book_and_chip_text_has_4_5_to_1_contrast_in_both_schemes(self):
-        for path in THEMES:
-            t = {k: COLOUR.fullmatch(v).groups() for k, v in root_tokens(path).items() if COLOUR.fullmatch(v)}
-            pairs = [(ink, bg) for ink in ["--ink", "--ink-soft"] + [f"--syn-{c}" for c in "kscnbf"] for bg in ["--surface", "--surface-alt", "--add-bg", "--del-bg"]]
-            pairs += [(ink, bg) for ink in ["--ink", "--syn-k", "--syn-s", "--syn-c", "--syn-n", "--syn-b", "--syn-f"] for bg in ["--add-word", "--del-word"]]
-            pairs += [("--book-ink", f"--book-bg-{b}") for b in ("ok", "warn", "idle")] + [("--chip-ink", "--chip-bg"), ("--plate-ink", "--plate-body"), ("--ink", "--surface-alt")]
-            low = [(path.name, a, b, scheme, round(ratio(t[a][scheme], t[b][scheme]), 2)) for a, b in pairs for scheme in (0, 1) if ratio(t[a][scheme], t[b][scheme]) < 4.5]
-            self.assertEqual(low, [])
-
-    def test_the_focus_ring_has_3_to_1_contrast_with_its_halo_in_both_schemes(self):
-        # WCAG 1.4.11: the ring is read against what is next to it; the halo is what sits next to it on any colour (diagram.css gives books the halo too).
-        for path in THEMES:
-            t = root_tokens(path)
-            ring, halo = COLOUR.fullmatch(t["--focus"]).groups(), COLOUR.fullmatch(t["--focus-halo"]).groups()
-            for scheme in (0, 1):
-                self.assertGreaterEqual(ratio(ring[scheme], halo[scheme]), 3, f"{path.name} scheme {scheme}: --focus and --focus-halo")
-
-    def test_unbalanced_braces_are_refused_not_skipped(self):
-        for bad in ("a{}\n}\nbody{color:red}", "a{}\nb{"):
-            with self.assertRaises(ValueError, msg=bad):
-                blocks(bad)
-        self.assertEqual(blocks('a{content:"}"}\nb{x:y}'), [("a", 'content:"}"'), ("b", "x:y")])
-
-    def test_a_book_shadow_is_never_plain_none(self):
-        # diagram.css puts the focus halo after these in a shadow list, and `none, 0 0 0 6px x` is invalid: the whole shadow, halo included, would be dropped.
-        for path in THEMES:
-            t = root_tokens(path)
-            for name in ("--book-shadow", "--book-hover-shadow", "--book-sel-shadow"):
-                self.assertNotEqual(t[name].strip(), "none", f"{path.name}: {name} must not be `none` (write `0 0 #0000`)")
-
-    def test_added_and_removed_lines_differ_in_lightness_by_at_least_8_in_both_schemes(self):
-        for path in THEMES:
-            t = root_tokens(path)
-            add, dele = COLOUR.fullmatch(t["--add-bg"]).groups(), COLOUR.fullmatch(t["--del-bg"]).groups()
-            for scheme in (0, 1):
-                if (path.stem, scheme) in SAME_GREY:
-                    continue
-                self.assertGreaterEqual(abs(lightness(add[scheme]) - lightness(dele[scheme])), 8, f"{path.name} scheme {scheme}: add and remove are one grey to a colour-blind reader")
-
-    def test_the_dark_scheme_is_darker_than_the_light_one(self):
-        # a dark half that copies the light half would pass every other check
-        for path in THEMES:
-            light, dark = COLOUR.fullmatch(root_tokens(path)["--surface"]).groups()
-            self.assertGreater(lightness(light) - lightness(dark), 20, f"{path.name}: --surface should be clearly darker in dark ({light} / {dark})")
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_the_dark_scheme_is_darker_than_the_light_one():
+    # a dark half that copies the light half would pass every other check
+    for path in THEMES:
+        light, dark = COLOUR.fullmatch(root_tokens(path)["--surface"]).groups()
+        assert lightness(light) - lightness(dark) > 20, f"{path.name}: --surface should be clearly darker in dark ({light} / {dark})"

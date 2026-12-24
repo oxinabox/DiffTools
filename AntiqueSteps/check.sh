@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
+# Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with pytest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
 # selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js, with comments on the page),
@@ -14,7 +14,7 @@ poetry install --quiet
 PATH="$(poetry env info --path)/bin:$PATH"
 # Unit tests first: the pure JS (node) and the Python parts.
 node --test --test-reporter=dot 'tests/*.test.js' '../shared/*.test.js'
-python3 -B -m unittest discover -s tests
+poetry run pytest -q
 # fixture commits must not depend on the machine's git config
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
