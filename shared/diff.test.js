@@ -185,12 +185,14 @@ test("findMoves: on 300 made-up diffs each move pairs equal lines in order, its 
   assert.ok(total > 100, `the made-up diffs hold moves: ${total}`);
 });
 
-test("findMoves: 20,000 changed lines take well under a second, whatever they hold", () => {
+test("findMoves: big diffs stay fast, whatever they hold: 20,000 changed lines never have all their pairs compared", () => {
   const seq = f => Array.from({ length: 10000 }, (_, i) => f(i)), files = l => Array.from({ length: 10 }, (_, i) => [`b${i}.py`, plus(l.slice(i * 1000, i * 1000 + 1000))]);
   const all = seq(i => `value_${i} = compute(1)`), rep = seq(i => `value_${i % 1000} = compute(1)`), shuffled = seq(i => `value_${i * 7 % 1000} = compute(1)`), same = seq(() => "value = compute(1)");
   for (const [name, gone, came] of [["all different", all, all.map((t, i) => i % 7 ? t : t + " # edited")], ["each line 10 times", rep, shuffled], ["all the same", same, same]]) {
-    const parsed = diffOf({ "a.py": minus(gone), ...Object.fromEntries(files(came)) }), t = performance.now();
+    // counts how often a line's text is read, not the time, which depends on what else the machine does; all pairs would be 100 million
+    let reads = 0; const parsed = diffOf({ "a.py": minus(gone), ...Object.fromEntries(files(came)) });
+    parsed.forEach(f => f.rows.forEach(r => { const t = r.t; Object.defineProperty(r, "t", { get: () => (reads++, t) }); }));
     findMoves(parsed);
-    assert.ok(performance.now() - t < 3000, `${name}: ${Math.round(performance.now() - t)} ms`);   // measured: 0.45 s at worst; comparing all pairs takes far longer
+    assert.ok(reads < 2e7, `${name}: ${reads} reads`);
   }
 });
