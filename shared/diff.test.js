@@ -140,10 +140,10 @@ test("findMoves: common lines are no move: imports, blanks and braces, or a head
   assert.deepEqual(found(diffOf({ "a.py": minus(header), ...many })), []);
 });
 
-test("findMoves: blank lines around a block move with it, but do not help it reach 5 lines", () => {
+test("findMoves: blank lines around a block move with it and count, but 3 of its lines must say something", () => {
   const blanks = l => ["", "", ...l, "", ""];
-  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 5))), "b.py": plus(["import os", ...blanks(fn("feed", 5))]) })), ["a.py 1-9 > b.py 2-10: 9"]);
-  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 4))), "b.py": plus(blanks(fn("feed", 4))) })), []);
+  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 3))), "b.py": plus(["import os", ...blanks(fn("feed", 3))]) })), ["a.py 1-7 > b.py 2-8: 7"]);
+  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 2))), "b.py": plus(blanks(fn("feed", 2))) })), []);
 });
 
 test("findMoves: code its own file adds again has not moved, also when another file gets a copy", () => {

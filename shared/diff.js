@@ -31,10 +31,10 @@ const findMoves=files=>{const R=[],F=[],S=[],at=new Map(),seen=new Set(),used=ne
   return out};
  // Pairs in parts, cut between two neighbours when cut(p,q).
  const split=(c,cut)=>{const parts=[];c.forEach((p,x)=>{if(!x||cut(c[x-1],p))parts.push([]);parts.at(-1).push(p)});return parts};
- // Files a block under its size in todo, or, when it has too many edits, its unbroken parts. Blank lines at its ends do not help it reach 5.
- const put=c=>{const spans=c=>[0,1].map(s=>c.at(-1)[s]-c[0][s]+1);
-  if(c.filter(([i])=>at.has(R[i].t)).length<3||Math.min(...spans(c.filter(([i])=>R[i].t.trim())))<5)return;
-  if(c.length<Math.max(...spans(c))*.75)split(c,(p,q)=>q[0]-p[0]>1||q[1]-p[1]>1).forEach(put);else(todo[c.length]??=[]).push(c)};
+ // Files a block under its size in todo, or, when it has too many edits, its unbroken parts.
+ const put=c=>{const span=[0,1].map(s=>c.at(-1)[s]-c[0][s]+1);
+  if(c.filter(([i])=>at.has(R[i].t)).length<3||Math.min(...span)<5)return;
+  if(c.length<Math.max(...span)*.75)split(c,(p,q)=>q[0]-p[0]>1||q[1]-p[1]>1).forEach(put);else(todo[c.length]??=[]).push(c)};
  R.forEach((r,i)=>{if(r?.k==='-')for(const j of [...at.get(r.t)??[]].sort((a,b)=>(F[b]===F[i])-(F[a]===F[i])))if(!seen.has(i*R.length+j)){// its own file first
   const c=[...walk(i,j,-1).reverse(),...walk(i,j,1).slice(1)];for(const [i,j] of c)seen.add(i*R.length+j);put(c)}});
  const taken=(a,b)=>{for(;a<=b;a++)if(used.has(a))return true;return false};
