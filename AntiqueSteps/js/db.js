@@ -27,7 +27,7 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
   // [rows of the right shape, how many were ignored]; the page keeps that count in its own state, so a save cannot wipe it
   // only the known fields are kept, so a row cannot carry a flag the page reads as its own (draft: true, status: ...)
   ids=s=>{const all=s.docs.map(d=>{const x=d.data();return {...Object.fromEntries(FIELDS.filter(k=>k in x).map(k=>[k,x[k]])),id:d.id}}),ok=all.filter(rowOk);return [ok,all.length-ok.length]};
- // own: the batch whose marker write is out ({id, said(landed)}). recheck and again are watchShared's: ask for the marker list anew, and take the last one again.
+ // own: the batch whose marker write is out ({id}, and said(landed) once its answer was an error). recheck and again are watchShared's: ask for the marker list anew, and take the last one again.
  let own=null,recheck=()=>own.said(false),again=()=>{};
  return {author,canWrite:can!==false,   // false only when the service says this reader may not write; null: it cannot say
   // fn(rows, ignored, answered): `answered` once a snapshot that is not from the cache has come; late() if none has in `ms` (the service gives no error when unreachable)
@@ -55,26 +55,21 @@ const openDb=async(api,ms=10000,writeMs=2*ms)=>{
      for(const d of sent){if(seen.has(d.id))continue;seen.add(d.id);if(keep.includes(d))goLive(d.id);else later.push(d.id)}
      pump();emit()};
     markerOff=db.collection('review').onSnapshot(take,e=>{clearTimeout(t);if(mine!==attempt)return;err?.(e);failed.add('*');emit()})};
-   // What a list of markers says of our own marker write. Asked for after the write's error, it says whether the write landed. Before any answer it is proof only if the same marker
-   // was marked pending and no longer is: a service that never sends hasPendingWrites, or always false, proves nothing.
-   const judge=s=>{if(!own)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted'),p=s.metadata?.hasPendingWrites;
-    if(own.refused){if(!here||p!==true)own.said(here)}   // still marked pending: a refused write not yet taken out of our snapshots, so the next one tells
-    else if(here&&p===true)own.pending=true;else if(here&&p===false&&own.pending)own.said(true)};
+   // Asked after the error of our own marker's write: did it land? A list without the marker says no. One with it says yes only if nothing is pending: a refused write can stay
+   // in our snapshots for a while, so any other list (or a service that never sends hasPendingWrites) says nothing, and the next one is waited for.
+   const judge=s=>{if(!own?.said)return;const here=s.docs.some(d=>d.id===own.id&&d.data().status==='submitted');if(!here||s.metadata?.hasPendingWrites===false)own.said(here)};
    recheck=()=>{drop(markerOff);markers()};   // a new listener, so that no snapshot from before the error is taken for the answer
    markers();
    return {retry(){const f=[...failed];failed.clear();for(const id of f){if(id==='*'){drop(markerOff);markers()}else if(!later.includes(id))later.push(id)}emit();pump()}}},
   // Sequential and awaited, rows then marker: a throw (or a row's timeout) stops it before the marker. Retrying the same plan rewrites the same docs.
   // The marker's write has no time limit: giving up on it while it may still land would let a retry make a second batch of the same comment.
-  // Resolves once the marker is known to be in: its write was answered, or a snapshot shows it confirmed (an answer can be lost although the write landed). Until then our
-  // own marker, which our snapshots hold from the start, is not taken for a submitted batch.
-  // Gives true when the write was answered, which is the only proof good enough to delete the drafts on; false when only a snapshot says so (its answer is given `ms` more to come).
-  // late(): the marker's write has had no answer for `writeMs`.
-  async submit({rows,marker},late){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
-   const id=marker.path.split('/')[1],told=refused=>new Promise(said=>{own={id,said,refused}}),shown=told(false),t=setTimeout(()=>late?.(),writeMs),
-    put=retried(()=>db.doc(marker.path).set(marker.data)).then(()=>true);let answered=false;
-   try{answered=await Promise.race([put,shown.then(()=>within(put,ms,'').catch(()=>false))])}
-   catch(e){const back=told(true);recheck();if(!await within(back,ms,'').catch(()=>false))throw e}
-   finally{clearTimeout(t);own=null}
+  // Resolves once the marker is in: true when its write was answered, the only proof good enough to delete the drafts on; false when the answer was an error but a list says it landed
+  // (judge). Until then our own marker, which our snapshots hold from the start, is not taken for a submitted batch.
+  async submit({rows,marker}){for(const r of rows)await write(()=>db.doc(r.path).set(r.data));
+   const id=marker.path.split('/')[1];let answered=true;own={id};
+   try{await retried(()=>db.doc(marker.path).set(marker.data))}
+   catch(e){answered=false;const landed=new Promise(said=>{own={id,said}});recheck();if(!await within(landed,ms,'').catch(()=>false))throw e}
+   finally{own=null}
    again();return answered}}};
 // What Submit writes for these drafts: {rows: [{path, data}], marker: {path, data}}. The marker names the nodes' tips the whole-diff comments were made on.
 const planSubmit=(drafts,author,batch,now)=>({
