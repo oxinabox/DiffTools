@@ -16,7 +16,10 @@ from tests.page_data import data_of
 REAL = {"png": "iVBORw0KGgoAAAANSUhEUgAAAAcAAAAFEAIAAABWaL3MAAAAKklEQVQI12P8/5+BSMBygIGBwYE4pQcZiVZ6gIGBwZ4oRzAyMDAwEOdeAMl6CAtLdBpMAAAAAElFTkSuQmCC",
         "jpg": "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8"
                "fHx8fHx8fHz/wAARCAAFAAcDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAWEAEBAQAAAAAAAAAAAAAAAAAAAhT/xAAVAQEBAAAAAAAAAAAAAAAAAAABBv/EABkRAAIDAQAAAAAAAAAAAAAAAAABAxRSBP/aAAwDAQACEQMRAD8AndNgKanz4Q259M//2Q==",
-        "jpg progressive": "/9j/4AAQSkZJRgABAQAAAAAAAAD/wgARCAAFAAcDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/",
+        "jpg progressive": "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAFA3PEY8MlBGQUZaVVBfeMiCeG5uePWvuZHI////////////////////////////////////////////////////2wBDAVVaWnhpeOuCguv/////////////////////////////////////////////////////////////////////////wgA"
+               "RCAAFAAcDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAAAv/EABUBAQEAAAAAAAAAAAAAAAAAAAID/9oADAMBAAIQAxAAAAEG3//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAA"
+               "AAAAD/2gAIAQIBAT8Bf//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEABj8Cf//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAT8hf//aAAwDAQACAAMAAAAQn//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Qf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Qf"
+               "//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAT8Qf//Z",
         "gif": "R0lGODlhBwAFAPAAAP8AAAAAACH5BAAAAAAAIf8LSW1hZ2VNYWdpY2sOZ2FtbWE9MC40NTQ1NDUALAAAAAAHAAUAAAIFhI+puwUAOw==",
         "webp": "UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoHAAUAAgA0JaACdLoB+AADsAD+8MQL/yC5YXXI1/8gP+QH/ID/+PIAAAA=",
         "webp lossless": "UklGRhwAAABXRUJQVlA4TA8AAAAvBgABAAcQ/Y/+ByKi/wEA",
@@ -49,6 +52,41 @@ def test_a_jpeg_may_have_padding_before_a_marker():
     b"\xff\xd8\xff\xe0\0\0" + bytes(40), b"\xff\xd8" + b"\xff" * 40, b"\xff\xd8\xff\xd9" + REAL["jpg"][2:]], ids=lambda data: repr(data[:24]))
 def test_what_only_looks_like_a_picture_is_none(data):
     assert pictures.header(data) is None
+
+
+def webp(canvas, name, body):
+    """A WebP with a canvas of its own (VP8X), then one chunk."""
+    size = b"".join(struct.pack("<I", n - 1)[:3] for n in canvas)
+    return b"RIFF\0\0\0\0WEBPVP8X" + struct.pack("<II", 10, 0) + size + b"EXIF\3\0\0\0odd\0" + name + struct.pack("<I", len(body)) + body
+
+
+def anmf(*numbers):
+    """The start of a frame of an animated WebP: left and top (halved), width and height (one less)."""
+    return b"".join(struct.pack("<I", n)[:3] for n in numbers) + bytes(40)
+
+
+def frame(width, height):
+    """A JPEG's frame header."""
+    return b"\xff\xc0" + struct.pack(">HBHHB", 11, 8, height, width, 1) + b"\1\x11\0"
+
+
+GIF, VP8, JPG = REAL["gif"], REAL["webp"][20:], REAL["jpg"]
+AT = GIF.index(b"\x2c\0\0\0\0\7\0\5\0")  # the GIF's first frame: left, top, width, height
+
+
+@pytest.mark.parametrize("data, says", [
+    (GIF[:6] + struct.pack("<HH", 6, 5) + GIF[10:], None), (GIF[:6] + struct.pack("<HH", 7, 4) + GIF[10:], None),
+    (GIF[:AT + 1] + struct.pack("<HH", 1, 0) + GIF[AT + 5:], None), (GIF[:AT + 1] + struct.pack("<HH", 0, 1) + GIF[AT + 5:], None),
+    (GIF[:6] + struct.pack("<HH", 8, 6) + GIF[10:AT + 1] + struct.pack("<HH", 1, 1) + GIF[AT + 5:], ("gif", 8, 6)),
+    (GIF[:AT] + b";", None),
+    (webp((7, 5), b"VP8 ", VP8), ("webp", 7, 5)), (webp((6, 5), b"VP8 ", VP8), None), (webp((70, 50), b"VP8 ", VP8), None), (webp((6, 5), b"VP8L", REAL["webp lossless"][20:]), None),
+    (webp((9, 9), b"ANMF", anmf(1, 2, 6, 4)), ("webp", 9, 9)), (webp((8, 9), b"ANMF", anmf(1, 2, 6, 4)), None), (webp((9, 8), b"ANMF", anmf(1, 2, 6, 4)), None),
+    (JPG[:2] + frame(90, 60) + JPG[2:], None), (JPG[:2] + frame(7, 5) + JPG[2:], ("jpg", 7, 5))],
+    ids=["GIF frame too wide", "GIF frame too high", "GIF frame too far right", "GIF frame too low", "GIF frame inside", "GIF without a frame",
+         "WebP as its canvas", "WebP over its canvas", "WebP under its canvas", "lossless WebP over its canvas", "WebP frame inside", "WebP frame too wide", "WebP frame too high",
+         "JPEG with two sizes", "JPEG with one size, told twice"])
+def test_a_file_that_gives_two_sizes_which_disagree_is_no_picture(data, says):
+    assert pictures.header(data) == says
 
 
 def png(width, height, level=0, extra=b""):
