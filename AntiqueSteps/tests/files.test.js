@@ -42,6 +42,9 @@ test("fileOrder: of a file split into many, or many merged into one, the piece w
   const mv = (from, to, len) => ({ from: [from, 0], to: [to, 0], len });
   assert.deepEqual(fileOrder(4, [mv(0, 1, 3), mv(0, 2, 9), mv(0, 3, 6)], false), [0, 2, 3, 1]);
   assert.deepEqual(fileOrder(4, [mv(0, 3, 3), mv(1, 3, 9), mv(2, 3, 6)], false), [0, 2, 1, 3]);
+  // pieces of the same weight keep git's order
+  assert.deepEqual(fileOrder(4, [mv(0, 1, 9), mv(0, 2, 9), mv(0, 3, 9)], false), [0, 1, 2, 3]);
+  assert.deepEqual(fileOrder(4, [mv(0, 3, 9), mv(1, 3, 9), mv(2, 3, 9)], false), [0, 1, 2, 3]);
   // a lighter piece goes past the heavier ones, not past what they are linked to
   assert.deepEqual(fileOrder(4, [mv(0, 1, 9), mv(1, 2, 6), mv(0, 3, 3)], false), [0, 1, 3, 2]);
 });
