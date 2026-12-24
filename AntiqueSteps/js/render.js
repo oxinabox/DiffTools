@@ -13,8 +13,8 @@ const bytes=n=>n<1e3?`${n} bytes`:n<1e6?`${Math.round(n/1e3)} kB`:`${(n/1e6).toF
 const figure=(label,alt,blob)=>{const p=D.pictures[blob],k=p?.src&&Math.min(1,HIGHEST/p.h);
  return `<figure><figcaption>${esc(label)}${k?` · ${p.w} × ${p.h} px · ${bytes(p.size)}</figcaption><button type="button" class="pic" aria-pressed="false" title="Full size"><img src="${p.src}" style="--fit:${Math.ceil(p.w*k)}px;--shape:${p.w}/${p.h}" alt="${esc(alt)}" loading="lazy"></button>`
   :`</figcaption><p class="empty">${p?esc(p.why):'This side is not a picture that the page can show.'}</p>`}</figure>`};
-const picture=({path,'rename from':was},[old,now])=>`<div class="pics">${old===now?figure(`Renamed from ${was}, not changed`,path,now)
- :(old?figure(was?`Before, ${was}`:'Before',`${was??path}, before`,old):'')+(now?figure(was?`After, ${path}`:'After',`${path}, after`,now):'')}</div>`;
+const picture=(f,[old,now])=>{const path=f.path,was=f['rename from']??f['copy from'];return `<div class="pics">${old===now?figure(noRows(f).slice(0,-1),path,now)
+ :(old?figure(was?`Before, ${was}`:'Before',`${was??path}, before`,old):'')+(now?figure(was?`After, ${path}`:'After',`${path}, after`,now):'')}</div>`};
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 // blobs: {path: blob id} of the files' new sides; their lines (D.blobs, linesOf) fill in what git left out.
 // generated: paths of generated files, shown collapsed. A move into or out of one is never drawn: it is only counted on its folded line and named inside its box.

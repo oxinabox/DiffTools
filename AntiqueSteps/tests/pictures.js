@@ -57,7 +57,7 @@ const OFF = `(() => { const p = document.querySelector("#P1-all path.ribbon"), r
       "plots/glow.pngedit": [["Before · 1600 × 900 px · N kB", "plots/glow.png, before"], ["After · 1600 × 1000 px · N kB", "plots/glow.png, after"]],
       "plots/ring.pngdeleted": [["Before · 640 × 400 px · N kB", "plots/ring.png, before"]],
       "plots/shine.pngnew": [["After · 640 × 400 px · N kB", "plots/shine.png, after"]],
-      "plots/unobtainium-hum.pngedit": [["Renamed from plots/hum.png, not changed · 640 × 400 px · N kB", "plots/unobtainium-hum.png"]] };
+      "plots/unobtainium-hum.pngedit": [["Renamed from plots/hum.png, content unchanged · 640 × 400 px · N kB", "plots/unobtainium-hum.png"]] };
     assert.deepEqual(await texts("#P1-all"), want, "the whole diff");
     await b.ev(`document.querySelectorAll("#node-P1 .commits details").forEach(d => d.open = true)`);
     assert.deepEqual(await texts("#node-P1 .commits"), want, "the commit's diff");
