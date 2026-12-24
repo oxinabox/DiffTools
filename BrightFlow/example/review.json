@@ -1,0 +1,17 @@
+{
+ "page": {"title": "Report script review", "heading": "Deleting the report script",
+  "intro": "One change, reviewed. Each note says why. Click <b>+</b> on any line to reply. (Made-up example.)"},
+ "proposals": [
+  {"id": "review", "name": "Snip", "role": "Reviewed", "col": "#ff5d5d", "face": "smile",
+   "title": "Delete the script",
+   "says": ["Nothing else includes <code>scripts/report.jl</code>, so deleting it is the whole fix.",
+            "The test helper it reached into stays where it is."],
+   "risks": ["The unobtainium report is gone; no one asked to keep it.",
+             "Not run: there is no test covering the script."],
+   "notes": [["scripts/report.jl", "include(joinpath",
+              ["A script reaching into test/ is the rule this breaks, and it is the only caller of the helper.",
+               "Deleting the caller is smaller than moving the helper, and nothing else imports either one."],
+              "Does it need to exist?"]],
+   "diff": "simple.diff"}
+ ]
+}

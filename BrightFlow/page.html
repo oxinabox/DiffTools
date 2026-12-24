@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><!--TITLE--></title>
-<meta name="claude:search" content="A playful diff browser comparing several proposed code changes, each presented by a cartoon blob character. Pick a proposal tab to read its full code diff in floating file boxes, with the proposer's notes as speech bubbles and purple ribbons showing where blocks of code move between files, and click any line to leave a comment. Bright sky blue, sunshine yellow and tomato red, like a picture book or a code review tool for kids.">
+<meta name="claude:search" content="A playful diff browser for one reviewed code change, or several competing proposals compared side by side, each presented by a cartoon blob character. Read a full code diff in floating file boxes, picking a proposal tab when there is more than one, with the notes on it as speech bubbles and purple ribbons showing where blocks of code move between files, and click any line to leave a comment. Bright sky blue, sunshine yellow and tomato red, like a picture book or a code review tool for kids.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -63,6 +63,8 @@ section>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-e
 .note{display:flex;gap:10px;align-items:flex-start;margin:6px 14px 10px 7em;font:15px/1.45 Nunito,sans-serif;max-width:70ch}
 .note div{background:var(--note);border:3px solid var(--line);border-radius:18px 18px 18px 4px;padding:8px 14px}
 .note svg{flex:none;width:34px;height:34px}
+.note p{margin:0}.note p+p{margin-top:.55em}
+.note b.t{display:block;font:700 17px Fredoka,Nunito,sans-serif;margin-bottom:3px}
 footer{padding:20px max(5vw,16px) 40px;font-size:14px}
 #tip{font-weight:700}
 @media(prefers-reduced-motion:reduce){#kids button{transition:none}}
@@ -85,9 +87,13 @@ const ooh='<ellipse cx="60" cy="68" rx="6" ry="7" fill="#14213d"/>';
 const wink='<path d="M40 46h14" stroke="#14213d" stroke-width="4" stroke-linecap="round"/><path d="M50 66q10 8 20 0" stroke="#14213d" stroke-width="4" fill="none" stroke-linecap="round"/>';
 const grin='<path d="M44 64h32q-4 14-16 14t-16-14z" fill="#14213d"/><rect x="34" y="20" width="52" height="8" rx="3" fill="#14213d"/><rect x="44" y="6" width="32" height="18" rx="4" fill="#14213d"/>';
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// A note is one or more paragraphs. A title heads it; without one the first paragraph opens with the proposer's name.
+const noteHtml=(p,nt)=>{const ps=Array.isArray(nt[2])?nt[2]:[nt[2]],t=nt[3]?`<b class="t">${esc(nt[3])}</b>`:'';
+ return `<div class="note">${blob(p.col,p.face)}<div>${t}${ps.map((s,i)=>`<p>${!t&&!i?`<b>${esc(p.name)}:</b> `:''}${esc(s)}</p>`).join('')}</div></div>`};
 
-// notes: [file path, text the line contains, note]; the note shows after the first such line.
+// notes: [file path, text the line contains, note, title?]; the note shows after the first such line.
 // Filled in by build.py: {page:{title,heading,intro}, proposals:[...]}. says/risks are trusted HTML, notes are text.
+// One proposal is one reviewed change: there is nothing to choose between, so no tab row and nothing hidden.
 const C=JSON.parse(document.getElementById('config').textContent),P=C.proposals;
 const faces={smile,ooh,wink,grin};P.forEach(p=>p.face=faces[p.face]||smile);
 document.getElementById('heading').textContent=C.page.heading;document.getElementById('intro').innerHTML=C.page.intro;
@@ -121,14 +127,15 @@ const findMoves=files=>{const moves=[];
 
 const cls={'+':'a','-':'d',' ':'',h:'h'};
 const sign={'+':'+','-':'−',' ':'',h:''};
-document.getElementById('kids').innerHTML=P.map(p=>`<button role="tab" id="tab-${p.id}" aria-controls="${p.id}">${blob(p.col,p.face)}<b>${p.name}</b><small>${p.role}</small></button>`).join('');
+const kids=document.getElementById('kids');
+if(P.length>1)kids.innerHTML=P.map(p=>`<button role="tab" id="tab-${p.id}" aria-controls="${p.id}">${blob(p.col,p.face)}<b>${p.name}</b><small>${p.role}</small></button>`).join('');else kids.remove();
 document.getElementById('panes').innerHTML=P.map(p=>{
  const files=parse(document.getElementById('diff-'+p.id).textContent);
  p.moves=findMoves(files);
  const add=files.reduce((s,f)=>s+f.rows.filter(r=>r.k==='+'&&!r.mv).length,0),del=files.reduce((s,f)=>s+f.rows.filter(r=>r.k==='-'&&!r.mv).length,0);
  const moved=p.moves.reduce((s,m)=>s+m.len,0);
  const stats=[`${files.length} file${files.length>1?'s':''}`,`+${add} added`,`−${del} removed`];
- return `<section id="${p.id}" role="tabpanel" aria-labelledby="tab-${p.id}" hidden><svg aria-hidden="true"></svg>
+ return `<section id="${p.id}"${P.length>1?` role="tabpanel" aria-labelledby="tab-${p.id}" hidden`:''}><svg aria-hidden="true"></svg>
 <div class="sum"><div class="box"><h2>${p.title}</h2><ul>${p.says.map(s=>`<li>${s}</li>`).join('')}</ul><div class="stats">${stats.map(s=>`<span>${s}</span>`).join('')}${moved?`<span class="mv">${moved} moved</span>`:''}</div></div>
 <div class="box"><h3>Watch out</h3><ul>${p.risks.map(s=>`<li>${s}</li>`).join('')}</ul></div></div>
 ${(()=>{const fileHtml=(f,fi)=>{const used=new Set();return `<div class="file"><h3>${esc(f.path)}<em>${f.tag}</em></h3><div class="code">${f.rows.map((r,ri)=>{
@@ -136,7 +143,7 @@ ${(()=>{const fileHtml=(f,fi)=>{const used=new Set();return `<div class="file"><
   const nt=p.notes.find((x,xi)=>!used.has(xi)&&x[0]===f.path&&r.k!=='h'&&r.t.includes(x[1])&&used.add(xi));
   return (m?`<span class="tag">${m.len} lines move to ${esc(m.dest)}</span>`:'')+(m2?`<span class="tag">${m2.len} lines arrive from ${esc(files[m2.from[0]].path)}</span>`:'')+
   `<div class="row ${r.mv?'m':cls[r.k]}" id="${p.id}-f${fi}-r${ri}"${m?` data-from="${p.moves.indexOf(m)}"`:''}${m2?` data-to="${p.moves.indexOf(m2)}"`:''}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span><pre>${esc(r.t)}</pre><button aria-label="Comment on this line">+</button></div>`+
-  (nt?`<div class="note">${blob(p.col,p.face)}<div><b>${p.name}:</b> ${esc(nt[2])}</div></div>`:'')}).join('')}</div></div>`};
+  (nt?noteHtml(p,nt):'')}).join('')}</div></div>`};
   const src=new Set(p.moves.map(m=>m.from[0])),dst=new Set(p.moves.map(m=>m.to[0])),h=[...files.keys()];
   const pick=s=>h.filter(i=>s.has(i)).map(i=>fileHtml(files[i],i)).join('');
   return `<div class="small">${h.filter(i=>!src.has(i)&&!dst.has(i)).map(i=>fileHtml(files[i],i)).join('')}</div>${src.size?`<div class="pair"><div>${pick(src)}</div><div>${pick(dst)}</div></div>`:''}`})()}
@@ -160,8 +167,8 @@ const draw=()=>{const sec=document.querySelector('section:not([hidden])');if(!se
 const ro=new ResizeObserver(draw);ro.observe(document.getElementById('panes'));
 
 const show=()=>{const id=P.some(p=>p.id===location.hash.slice(1))?location.hash.slice(1):P[0].id;
- for(const p of P){document.getElementById(p.id).hidden=p.id!==id;document.getElementById('tab-'+p.id).setAttribute('aria-selected',p.id===id)}draw()};
-document.getElementById('kids').addEventListener('click',e=>{const b=e.target.closest('button');if(b)location.hash=b.id.slice(4)});
+ for(const p of P){document.getElementById(p.id).hidden=P.length>1&&p.id!==id;document.getElementById('tab-'+p.id)?.setAttribute('aria-selected',p.id===id)}draw()};
+if(P.length>1)kids.addEventListener('click',e=>{const b=e.target.closest('button');if(b)location.hash=b.id.slice(4)});
 addEventListener('hashchange',show);show();
 document.fonts?.ready.then(draw);
 

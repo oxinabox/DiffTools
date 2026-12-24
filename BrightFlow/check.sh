@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Self-check: builds the example and checks the page script parses and the example's move is found. Needs node.
+# Self-check: builds both examples and checks the page script parses, the two-proposal example's move is found, and the
+# one-proposal example gets no tab row, nothing hidden, and its note's title and second paragraph. Needs node.
 set -euo pipefail
 cd "$(dirname "$0")"
 out=$(mktemp --suffix=.html)
@@ -13,6 +14,26 @@ const { parse, findMoves } = new Function(fns + "return {parse, findMoves}")();
 const diff = h.match(/id="diff-move">([\s\S]*?)<\/script>/)[1];
 const moves = findMoves(parse(diff));
 if (moves.length !== 1 || moves[0].len !== 13 || moves[0].dest !== "src/fixtures.jl") throw new Error("move not found: " + JSON.stringify(moves));
-console.log("BrightFlow check ok");
 JS
 rm "$out"
+
+fail() { echo "BrightFlow check failed: $*" >&2; exit 1; }
+
+# One proposal: the page is built by script, so these need a real browser.
+one=$(mktemp --suffix=.html)
+python3 build.py example/review.json "$one"
+if command -v "${CHROMIUM:-chromium}" >/dev/null; then
+    dom=$(mktemp)
+    "${CHROMIUM:-chromium}" --headless --disable-gpu --dump-dom "file://$one" 2>/dev/null >"$dom"
+    grep -q 'id="kids"' "$dom" && fail "one proposal still draws a tab row"
+    section=$(grep -o '<section id="review"[^>]*>' "$dom") || fail "the one proposal has no section"
+    case "$section" in *hidden*) fail "the only proposal is hidden: $section";; esac
+    grep -q 'Does it need to exist' "$dom" || fail "the note's title is missing"
+    grep -q 'nothing else imports either one' "$dom" || fail "the note's second paragraph is missing"
+    grep -q 'Snip:' "$dom" && fail "a titled note still shows the proposer's name"
+    rm "$dom"
+else
+    echo "BrightFlow check: one-proposal checks skipped (no ${CHROMIUM:-chromium})"
+fi
+rm "$one"
+echo "BrightFlow check ok"
