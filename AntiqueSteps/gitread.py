@@ -7,6 +7,7 @@ import tempfile
 
 import layout
 import linguist
+import pictures
 
 
 def git(repo, *args):
@@ -19,22 +20,30 @@ def git(repo, *args):
     return run.stdout
 
 
-def picture(repo, spec, folder):
-    """Write the PNG, JPEG, GIF or WebP at `spec` (TIP:PATH) to `folder`/img/, named by its blob id; its address from `folder`, or None if there is none.
+def picture(repo, spec, folder, known):
+    """The blob id of the file at `spec` (TIP:PATH, or a blob id), or None if there is none. `known`[blob] is then None if it is not a PNG, JPEG, GIF or WebP,
+    {"why"} if it is one that the page has no room for, else {"src", "w", "h", "size"}, its address from `folder`: it is written to `folder`/img/, named by its blob id.
     The bytes decide, not the name: an SVG or HTML file beside the page could run scripts there, and a Git LFS pointer is no picture."""
     if "\0" in spec:  # no file has such a name, and no command takes it
         return None
     run = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", spec], capture_output=True, text=True)
     blob = run.stdout.strip()
-    data = subprocess.run(["git", "-C", repo, "cat-file", "blob", blob], capture_output=True).stdout if blob else b""
-    kind = "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else next(
-        (kind for magic, kind in ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF8", "gif")) if data.startswith(magic)), None)
-    if not kind:
-        return None
+    if not blob or blob in known:
+        return blob or None
+    with subprocess.Popen(["git", "-C", repo, "cat-file", "blob", blob], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as run:
+        data = run.stdout.read(pictures.LARGEST + 1)  # no more: a binary file may be gigabytes
+    known[blob], found = None, pictures.header(data)
+    if not found:
+        return blob
+    kind, width, height = found
+    if why := pictures.refused(len(data), width, height, sum(p["size"] for p in known.values() if p and "size" in p)):
+        known[blob] = {"why": why}
+        return blob
     name = f"img/{blob}.{kind}"
     (folder / "img").mkdir(exist_ok=True)
     (folder / name).write_bytes(data)
-    return name
+    known[blob] = {"src": name, "w": width, "h": height, "size": len(data)}
+    return blob
 
 
 def parseable(diff, where):
@@ -72,8 +81,9 @@ def generated_by_attribute(repo, source, paths):
 def diff(repo, blobs, where, old_side, new_side):
     """`git diff OLD_SIDE NEW_SIDE`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once,
     and {path: [old path, blob id]} of its old side (the paths differ on a rename or copy), and the generated files,
-    which are in neither and whose lines are cut when they are deleted, and {path: box width in ch} (layout.py). The new
-    side's .gitattributes decide what is generated, or the old side's for a deleted file."""
+    which are in neither and whose lines are cut when they are deleted, {path: box width in ch} (layout.py), and what may be
+    a picture: {path: [old blob id or None, new blob id or None, old path if renamed]}. The new side's .gitattributes decide
+    what is generated, or the old side's for a deleted file."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
     sides, binary, deleted, sources, path = {}, set(), set(), {}, None  # binary also holds submodules: neither has text lines
@@ -93,7 +103,7 @@ def diff(repo, blobs, where, old_side, new_side):
             binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
     attribute = {**generated_by_attribute(repo, new_side, [path for path in sides if path not in deleted]),
                  **generated_by_attribute(repo, old_side, list(deleted))}
-    files, olds, generated = {}, {}, []
+    files, olds, generated, pics = {}, {}, [], {}
     for path, (old, new) in sides.items():
         # all zeros: no such side, so a deleted file's markers are read from its old side; both all zeros: no index line
         # (a pure rename or mode change), so they are read from the new side by path
@@ -101,7 +111,11 @@ def diff(repo, blobs, where, old_side, new_side):
         content = git(repo, "cat-file", "blob", blob) if path not in binary else ""
         if attribute[path] or attribute[path] is None and linguist.generated(path, content):
             generated.append(path)
-        elif path not in binary:
+        elif path in binary:
+            pics[path] = [old if old.strip("0") else None, new if new.strip("0") else None, sources.get(path)]
+        elif path in sources and new == "0":  # renamed and not changed, so the diff has no ids and does not say if it is binary
+            pics[path] = [git(repo, "rev-parse", blob).strip()] * 2 + [sources[path]]
+        else:
             if new.strip("0"):
                 files[path] = new
                 blobs.setdefault(new, content)
@@ -111,7 +125,7 @@ def diff(repo, blobs, where, old_side, new_side):
     text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
                    and section.split("\n", 1)[0].split(" b/", 1)[1] in deleted.intersection(generated) else section
                    for section in re.split(r"(?m)^(?=diff --git )", text))
-    return text, files, olds, generated, layout.widths(text)
+    return text, files, olds, generated, layout.widths(text), pics
 
 
 def merged_tree(repo, branches):
@@ -137,6 +151,6 @@ def commits(repo, blobs, node_id, branch, bases):
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        text, files, olds, generated, widths = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated, "widths": widths})
+        text, files, olds, generated, widths, pics = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated, "widths": widths, "pics": pics})
     return found

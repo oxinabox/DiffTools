@@ -10,7 +10,7 @@ import build
 import describe
 from tests.page_data import data_of
 
-PNG = b"\x89PNG\r\n\x1a\n kryptonite"
+PNG = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x07\0\0\0\x05 kryptonite"  # 7 x 5
 WEB = "https://example.com/foo/blob/topic/"
 # Every tag and attribute a description may hold. No style but a table cell's text-align, no class but a fence's language.
 ALLOWED = {"a": {"href", "title"}, "img": {"src", "alt", "loading"}, "details": {"id"}, "summary": set(), "div": {"class"}, "table": set(), "thead": set(), "tbody": set(),
@@ -101,19 +101,19 @@ def test_a_picture_that_cannot_be_shown_is_a_link_and_none_is_a_link_inside_a_li
 
 @pytest.fixture
 def built(tmp_path, capsys):
-    """built(**node): build a page of node A1, on a branch with a picture, and pending P; the two nodes in the page, stdout and stderr."""
+    """built(**node): build a page of node A1, on a branch that holds a picture but does not change it (its diff would show it), and pending P; the two nodes in the page, stdout and stderr."""
     repo = tmp_path / "repo"
 
     def git(*args):
         subprocess.run(["git", "-C", str(repo), "-c", "user.name=Ada", "-c", "user.email=ada@example.com", *args], check=True, capture_output=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-    git("commit", "-q", "--allow-empty", "-m", "base")
-    git("checkout", "-q", "-b", "topic")
     (repo / "docs").mkdir()
     (repo / "docs" / "a glow.png").write_bytes(PNG)
     (repo / "docs" / "fake.png").write_text("<script>window.__pwn=1</script>")
     git("add", "-A")
     git("commit", "-q", "-m", "glow")
+    git("checkout", "-q", "-b", "topic")
+    git("commit", "-q", "--allow-empty", "-m", "more")
 
     def make(**node):
         stack = {"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "topic", **node}, {"id": "P", "description": "later", "desc": "<b>x</b>"}]}
