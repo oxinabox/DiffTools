@@ -149,7 +149,7 @@ test("findMoves: common lines are no move: imports, blanks and braces, or a head
 test("findMoves: blank lines around a block move with it and count, but 3 of its lines must say something", () => {
   const blanks = l => ["", "", ...l, "", ""];
   assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 3))), "b.py": plus(["import os", ...blanks(fn("feed", 3))]) })), ["a.py 1-7 > b.py 2-8: 7"]);
-  assert.deepEqual(found(diffOf({ "a.py": minus(blanks(fn("feed", 2))), "b.py": plus(blanks(fn("feed", 2))) })), []);
+  assert.deepEqual(found(diffOf({ "a.py": minus(["gone = 1", ...blanks(fn("feed", 2))]), "b.py": plus(["fresh = 1", ...blanks(fn("feed", 2))]) })), []);
 });
 
 test("findMoves: code its own file adds again has not moved, also when another file gets a copy", () => {
@@ -158,6 +158,18 @@ test("findMoves: code its own file adds again has not moved, also when another f
   const files = diffOf({ "a.py": [...minus(f), kept, ...plus(f)], "b.py": plus(f) });
   assert.deepEqual(found(files), []);
   assert.deepEqual(files.flatMap(marked), []);
+  assert.deepEqual(found(diffOf({ "b.py": plus(f), "z.py": [...plus(f), kept, ...minus(f)] })), [], "nor when the copy's file comes first");
+});
+
+test("findMoves: a block goes on across an edit only when at least as many equal lines stand on one side of it", () => {
+  const f = fn("feed", 20), edit = (...rows) => found(diffOf({ "a.py": minus(f), "b.py": plus(f.map((t, i) => rows.includes(i + 1) ? t + " # edited" : t)) }));
+  assert.deepEqual(edit(16, 17, 18), ["a.py 1-20 > b.py 1-20: 17"]);   // 15 before it, 2 after
+  assert.deepEqual(edit(13, 16, 17, 18), ["a.py 1-15 > b.py 1-15: 14"]);   // 2 before it, 2 after
+});
+
+test("findMoves: an edit with a short line right after it is crossed from below (optlang 629904c95)", () => {
+  const step = v => ["    - name: Set up Python", `      uses: actions/setup-python@${v}`, "      with:", "        python-version: 3.12", "    - name: Install dependencies"];
+  assert.deepEqual(found(diffOf({ "main.yml": minus(step("v2")), "test.yml": plus(step("v5")) })), ["main.yml 1-5 > test.yml 1-5: 4"]);
 });
 
 test("findMoves: a line whose indentation changed is not the same line", () => {
@@ -229,6 +241,13 @@ test("findMoves: a licence header is no move when another year or a coding line 
   const licence = Array.from({ length: 8 }, (_, i) => `# Licensed under the made-up licence, clause ${i}`);
   assert.deepEqual(found(diffOf({ "a.py": minus(["# Copyright 2013 Ada Example", ...licence, "", ...fn("gone", 9)]),
     "b.py": plus(["# -*- coding: utf-8 -*-", "", "# Copyright 2017 Ada Example", ...licence, "", ...fn("fresh", 9)]) })), []);
+});
+
+test("findMoves: code and lists that start like a comment move from line 1 on", () => {
+  for (const line of [i => `#define KEY_${i} ${i}`, i => `#box${i}{color:red}`, i => `* item number ${i}`]) {
+    const l = Array.from({ length: 6 }, (_, i) => line(i));
+    assert.deepEqual(found(diffOf({ "a": minus(l), "b": plus(l) })), ["a 1-6 > b 1-6: 6"], l[0]);
+  }
 });
 
 test("findMoves: a comment that is not at the top of both files moves like code", () => {

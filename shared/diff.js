@@ -11,15 +11,16 @@ const parse=t=>{const files=[];let f,o=0,n=0;
  }return files};
 
 // Moved code: blocks of removed lines that another file adds, in order and letter for letter. A block goes on across an edit of up to 4 lines on
-// either side when at least as many equal lines follow, and stays one block while 3 in 4 lines of its shorter side are equal; only its equal lines
-// are marked (r.mv) and counted (len). It is 5 lines or more, at least 3 of them equal and telling: not short, an import, or added more than 10 times.
+// either side when at least as many equal lines stand right before or after it, and stays one block while 3 in 4 lines of its shorter side are
+// equal; only its equal lines are marked (r.mv) and counted (len). It is 5 lines or more, at least 3 of them equal and telling: not short, an import, or added more than 10 times.
 // The biggest block goes first, and no line is in two. A block that its own file adds again, as big as elsewhere, has not moved, nor has a
 // line of the comment that opens both files (a licence). from and to: [file index, first row, last row].
 const findMoves=files=>{const R=[],F=[],S=[],at=new Map(),runs=[],runAt=new Map(),used=new Set(),top=new Set(),todo=[],moves=[];// R: every file's rows, a null after each file
  files.forEach((f,fi)=>{S.push(R.length);for(const r of [...f.rows,null]){R.push(r);F.push(fi)}
-  // top: the comment and blank lines that open each side, when the diff shows it from its line 1 on (<!- and not its full form, which may not stand in a page's script)
+  // top: the comment and blank lines that open each side, when the diff shows it from its line 1 on (<!- and not its full form, which may not stand in a page's script;
+  // #define, a CSS #id and a list's * at the start of a line are none)
   for(const [k,n] of [['-','o'],['+','n']]){const side=f.rows.filter(r=>r.k===k||r.k===' ');
-   if(side[0]?.[n]===1)for(const r of side){if(!/^\s*(#|\/\/|\/?\*|--|;|%|<!-|$)/.test(r.t))break;top.add(r)}}});
+   if(side[0]?.[n]===1)for(const r of side){if(!/^\s*(#(?!\w)|\/\/|\/\*|\s\*|--|;|%|<!-|$)/.test(r.t))break;top.add(r)}}});
  // at: where each telling line is added. The limit of 10 also keeps big diffs fast, as no line is compared with more places than that.
  R.forEach((r,j)=>{if(r?.k==='+'&&r.t.trim().length>8&&/[\p{L}\p{N}_]/u.test(r.t)&&!/^\s*(import|from|using|use|require|#?include|package)\b/.test(r.t))
   at.has(r.t)?at.get(r.t).push(j):at.set(r.t,[j])});
