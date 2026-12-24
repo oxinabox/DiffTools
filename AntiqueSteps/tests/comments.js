@@ -106,6 +106,13 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     for (const d of Object.keys(await docs(DRAFTS))) await ev(`__db.claude.use("db").then(db => db.doc(${q(d)}).delete())`);
     await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the counter at zero");
     assert.equal(await leave(), false, "with no drafts leaving is not warned about");
+    // text typed and not saved is not a draft: the counter says so, and leaving asks, as long as there is some
+    await click(`#${id2} button.add`); await until(`document.querySelector(".composer textarea")`, "composer 4");
+    for (const typed of ["Typed only", "  "]) {
+      await type(".composer textarea", typed);
+      assert.deepEqual([await text("#count"), await leave()], ["No drafts, nothing to submit" + (typed.trim() ? " (a comment is typed but not saved)" : ""), !!typed.trim()], q(typed));
+    }
+    await click(".composer .cancel");
 
     // ---- Submit: the shared rows first, the marker last; a failure midway leaves no marker and keeps the drafts; a retry makes no duplicate rows
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -223,7 +230,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", sleep = ms => new Promise(r => set
     assert.equal(await ev(`document.getElementById(${q(row0)}).nextElementSibling.classList.contains("composer")`), true, "under the same line");
     assert.equal(await ev(`document.querySelector(".composer .save").disabled`), false);
     assert.equal(await ev(`document.activeElement === document.querySelector(".composer textarea")`), false, "a restored composer does not take focus");
-    await until(`document.getElementById("count").textContent === "1 draft, not submitted"`, "the db's draft");
+    await until(`document.getElementById("count").textContent === "1 draft, not submitted (a comment is typed but not saved)"`, "the db's draft");
     assert.equal(await ev(`document.querySelector(".cmt.draft p")?.textContent`), "from the db");
     // an old snapshot or a hand-made one cannot put junk in the composer
     await fresh({ hot: true, hotData: { sel: "A1", compose: { node: 5, side: "left", body: {} } } });

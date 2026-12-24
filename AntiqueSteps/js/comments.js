@@ -42,7 +42,7 @@ const paintComments=()=>{
  const node=review.querySelector('section.node'),n=left().length,out=document.getElementById('outdated');
  document.documentElement.dataset.db=S.db;
  document.getElementById('count').textContent=S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
-  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':'')+(S.pending?' (saving...)':'');
+  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${n} draft${n>1?'s':''}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':S.compose?.body.trim()?' (a comment is typed but not saved)':'')+(S.pending?' (saving...)':'');
  document.getElementById('submit').disabled=!n||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
  document.getElementById('err').textContent=S.err;
  document.getElementById('older').hidden=!S.older;
@@ -132,6 +132,6 @@ const wireComments=()=>{
  review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
  document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
- // Leaving with drafts not submitted asks first; with none, not.
- addEventListener('beforeunload',e=>{if(left().length){e.preventDefault();e.returnValue=''}});
+ // Leaving with drafts not submitted, or text typed and not saved, asks first; with neither, not.
+ addEventListener('beforeunload',e=>{if(left().length||S.compose?.body.trim()){e.preventDefault();e.returnValue=''}});
  };
