@@ -78,7 +78,7 @@ If `gh label list` does not show the label, make it first: `gh api repos/OWNER/R
 {"name": "𓊍✅", "color": "8a5a2b", "description": "Approved in an AntiqueSteps review, follow-ups made: ready to merge"}
 ```
 
-**Take the label off again as soon as the approval is stale**: when the PR's code changes, and also when a PR below it does, since the approval holds the tips of both. Your user's yes to the label covers this too; tell them that you did it, and why: `gh pr edit NUMBER --remove-label 𓊍✅`, or, if that fails as below, `gh api -X DELETE repos/OWNER/REPO/issues/NUMBER/labels/%F0%93%8A%8D%E2%9C%85`.
+**Take the label off again as soon as any tip in the verdict has moved**: the PR's own or that of a PR below it, also when only a rebase moved it. It stays when a PR below is merged, which moves no tip. Your user's yes to the label covers taking it off too; tell them which PR needs a new look, and why: `gh pr edit NUMBER --remove-label 𓊍✅`, or, if that fails as below, `gh api -X DELETE repos/OWNER/REPO/issues/NUMBER/labels/%F0%93%8A%8D%E2%9C%85`.
 
 Your user merges, from the bottom of the stack up. If you may edit a PR's text and `gh pr edit` fails with an error about `projectCards`, this does the same: `gh api -X PATCH repos/OWNER/REPO/pulls/NUMBER -F body=@FILE`.
 
@@ -86,9 +86,9 @@ Your user merges, from the bottom of the stack up. If you may edit a PR's text a
 
 After pushes, merges or new PRs, run both commands of section 1 again, update the words in `stack.json` (the script prints new nodes and those no longer here), then the notes, whose line numbers may have moved.
 
-**After every `git fetch`, check each PR that has the label** (`gh pr list --label 𓊍✅`): if any tip in its verdict has moved, the approval is stale, so take the label off (section 4) and tell your user.
+**After every `git fetch`, check each PR that has the label** (`gh pr list --label 𓊍✅`): if any tip in its verdict has moved, also by a rebase, take the label off (section 4) and tell your user which PR needs a new look. A PR below that was merged, with no tip moved, is no reason to take it off.
 
-- **Republish the same artifact** (its slug is in `BOARD/README.md`): its database holds the drafts, the comments and the verdicts. While your user is in the middle of a review, ask first: the page changes under them. Remove from the artifact the pictures that the build no longer prints: somebody may have had a reason to take one out of a PR.
+- **Republish the same artifact** (its slug is in `BOARD/README.md`): its database holds the drafts, the comments and the verdicts. While your user is in the middle of a review, ask first: the page changes under them. Name the pictures that the build no longer prints in the `remove` list of `publish_files` (section 3 of `../SKILL.md`): somebody may have had a reason to take one out of a PR.
 - **Make a new artifact** only if your user asks for one. The comments and verdicts stay behind on the old one, so keep that as it is, link to it in the intro, and read the submitted reviews of both.
 
-When a PR at the bottom is merged, its node goes, and **the verdicts above it turn stale**, as they were given on a stack that included it. So let your user merge what is approved before you refresh. After a squash merge, the PR above still holds the old commits: it needs a rebase onto main before its diff is right.
+When a PR at the bottom is merged, its node goes, and **the page shows the verdicts above it as stale**, as they were given on a stack that included it (a "ready" label stays all the same, see above). So let your user merge what is approved before you refresh. After a squash merge, the PR above still holds the old commits: it needs a rebase onto main before its diff is right.
