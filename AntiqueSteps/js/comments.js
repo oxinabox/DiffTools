@@ -37,6 +37,8 @@ const rowsIn=ds=>[...ds.querySelectorAll('.row[data-line]')].map(el=>({el,id:el.
 const headsIn=()=>[...review.querySelectorAll('button.wide')].map(btn=>({btn,id:btn.id,el:btn.closest('header,.fhead')??btn.parentElement.querySelector('summary'),scope:btn.dataset.scope,commit:btn.dataset.commit??null,path:btn.dataset.path}));
 // Where a comment (or the composer) goes on the page: a row or a heading of the shown node, or null (outdated).
 const spotOf=(c,rowsOf=rowsIn)=>{if(c.node!==S.sel)return null;if(c.scope)return place(c,headsIn());const ds=diffsetOf(c.node,c.commit);return ds?place(c,rowsOf(ds)):null};
+// The name a diff's header gives a renamed file, or undefined. (Not a copied one: that is still there under its old name.)
+const newName=(diff,path)=>diff.split(`\nrename from ${path}\nrename to `)[1]?.split('\n',1)[0];
 // the one place markup enters the page (html`` output only: line.js)
 const put=(el,where,h)=>el.insertAdjacentHTML(where,markup(h));
 // A row that is out of sight is brought into it, so a comment never is: unchanged lines git left out (open the gap), a folded generated file (show it),
@@ -63,7 +65,7 @@ const paintComments=()=>{
  document.getElementById('older').hidden=document.getElementById('retry').hidden=!S.older;
  say(document.getElementById('oldertext'),`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`);
  say(document.getElementById('note'),S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'');
- const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit&&!(d.kind&&vclicks.asked[d.node]?.rec===null)).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),gsig=JSON.stringify(away);
+ const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),gsig=JSON.stringify(away);
  if(paintedGone!==gsig){paintedGone=gsig;empty(gone);
   if(away.length)put(gone,'afterbegin',html`<h3>Drafts on branches that are not in the stack any more</h3><p class="empty">Submit review sends these too. Delete the ones you do not want to send.</p>${away.map(d=>d.kind?verdictCard(d,DB?.author):card({...d,draft:true,gone:true},DB?.author))}`)}
  const need=new Set(),sig=JSON.stringify([S.sel,left().filter(d=>!d.kind),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
@@ -74,7 +76,7 @@ const paintComments=()=>{
   const mine=[...left().filter(d=>!d.kind).map(d=>({...d,draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
   for(const c of mine){const r=spotOf(c,rowsOf),tip=byId[S.sel].tip;
    if(r)at.set(r.id,{el:r.el,cs:[...at.get(r.id)?.cs??[],c.scope&&!c.commit&&c.tip!==tip?{...c,older:short(c.tip)}:c]});
-   else lost.push({...c,outdated:true,renamed:c.scope==='file'&&!c.commit&&Object.entries(byId[S.sel].olds??{}).find(([,o])=>o[0]===c.path)?.[0]})}
+   else lost.push({...c,outdated:true,renamed:c.scope==='file'&&!c.commit&&newName(byId[S.sel].diff,c.path)})}
   at.forEach(({el,cs},id)=>{put(el,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);if(cs.some(c=>!revealed.has(c.id+'|'+id)))need.add(reveal_(el));cs.forEach(c=>revealed.add(c.id+'|'+id))});   // opened once: a reader who then closes it keeps it closed
   if(lost.length)put(out,'afterbegin',html`<h3>Outdated comments</h3><p class="empty">What these were made on has changed or is gone in this version.</p>${lost.map(c=>card(c,DB?.author))}`)}
  // the open composer: under its row or heading (after the comments there), or at the end of the outdated box when that is gone, or of the box above when its node is

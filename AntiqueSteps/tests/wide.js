@@ -10,6 +10,9 @@ const { launch } = require("./cdp"), clock = require("./clock"), fx = require(".
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: wide.js PAGE.html"); process.exit(2); }
 const q = JSON.stringify, P = "data/users/u1/lists/drafts/";
+// the same page with its data changed by f, in a file of its own
+const html = fs.readFileSync(page, "utf8"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "wide-"));
+const variant = (name, f) => { const file = path.join(dir, name + ".html"); fs.writeFileSync(file, html.replace(/(<script[^>]*id="data"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, d, z) => { const D = JSON.parse(d); f(D); return a + JSON.stringify(D).replace(/</g, "\\u003c") + z; })); return file; };
 
 (async () => {
   const b = await launch(), sleep = ms => b.pass(ms), ev = b.ev, fails = new Set(), fail = (...p) => fails.add(p.join(" ")); let script; await clock.install(b);
@@ -94,15 +97,18 @@ const q = JSON.stringify, P = "data/users/u1/lists/drafts/";
 
     // ---- after new commits: what was made on an older tip, a renamed file, a commit that is gone
     const old = { node: "A1", key: "k", author: "u2", batch: "b1" }, older = "0123456789abcdef0123456789abcdef01234567";
-    const ren = await ev(`(() => { for (const n of JSON.parse(document.getElementById("data").textContent).nodes) for (const [p, o] of Object.entries(n.olds ?? {})) if (o[0] !== p && !(o[0] in n.files)) return [n.id, o[0], p]; return null; })()`);
     const seed = { "review/b1": { status: "submitted", count: 7 }, ...Object.fromEntries([{ ...old, scope: "node", commit: null, tip: older, body: "node" }, { ...old, scope: "file", commit: null, path: f, tip: older, body: "file" }, { ...old, scope: "file", commit: null, path: "gone.py", tip: older, body: "gone file" },
       { ...old, scope: "commit", commit: older, tip: older, subject: c.subject, body: "gone commit" }, { ...old, scope: "file", commit: older, tip: older, subject: "Old <b>subject</b>", path: g, body: "gone commit's file" }, { ...old, scope: "file", commit: c.sha, tip: c.sha, subject: c.subject, path: "gone.py", body: "never in that commit" },
       { ...old, scope: "commit", commit: c.sha, tip: c.sha, subject: c.subject, body: "commit" }].map((r, i) => [`review/b1/comments/c${i}-${i + 1}`, { ...r, at: i + 1 }])) };
     await fresh({ seed }); await ready(); await fx.until(b, `document.querySelectorAll(".cmt").length === 7`, "the seven"); await sleep(50);
     same("a node's and a file's comment stay, and so does a commit's that is still there", [await under("w-A1"), await under(whole), await under(cid + "-w")], [[["node"]], [["file"]], [["commit"]]]);
-    const said = `made on ${older.slice(0, 9)}, before the newest commits`; same("the node's and the file's say which tip they were made on", await ev(`[...document.querySelectorAll(".cmts .cmt .who")].map(w => w.textContent.includes(${q(said)}))`), [true, false, true]);
+    const said = `made on ${older.slice(0, 9)}, before the newest commits`; same("the node's and the file's say which tip they were made on", await ev(`[...document.querySelectorAll(".cmts .cmt .who")].map(w => w.textContent.match(/made on .*/)?.[0] ?? null)`), [said, null, said]);
     same("the others are outdated, in words; the same subject or path elsewhere is no match", await lost("#outdated"), [["gone file", "On the whole file gone.py"], ["gone commit", `On the whole commit 012345678: ${c.subject}`], ["gone commit's file", `On the whole file ${g} in commit 012345678: Old <b>subject</b>`], ["never in that commit", `On the whole file gone.py in commit ${short}: ${c.subject}`]]);
-    if (ren) { await fresh({ seed: { [P + "r"]: { scope: "file", node: ren[0], commit: null, path: ren[1], tip: older, key: "k", body: "renamed", author: "u1", at: 1 } } }); await ready(); await select(ren[0]); same("a renamed file's comment says its new name", await lost("#outdated"), [["renamed", `On the whole file ${ren[1]} (now ${ren[2]})`]]); }
+    // the example has no renamed file: the same page, with git's header lines of a rename (and of a copy) in its diff
+    for (const [how, now] of [["rename", ` (now ${f})`], ["copy", ""]]) {
+      await fresh({ seed: { [P + "r"]: { ...want.file, path: "OLD.md", body: how, author: "u1", at: 1 } } }, 1366, variant(how, D => { const n = D.nodes.find(n => n.id === "A1"), head = `diff --git a/${f} b/${f}\n`; if (!n.diff.includes(head)) throw new Error("no header of " + f); n.diff = n.diff.replace(head, `diff --git a/OLD.md b/${f}\nsimilarity index 90%\n${how} from OLD.md\n${how} to ${f}\n`); })); await ready();
+      same(`a file's comment after a ${how} is outdated, and says the new name only of a rename`, [await lost("#outdated"), await under(whole)], [[[how, `On the whole file OLD.md${now}`]], []]);
+    }
 
     // ---- a republish with typed text on each kind; then it is saved on the tip of now, or stays with what is gone
     for (const [k, id] of Object.entries(PLACES)) {
@@ -143,31 +149,28 @@ const q = JSON.stringify, P = "data/users/u1/lists/drafts/";
     await ev(`[...document.querySelectorAll("#gone .cmt")].find(c => /third/.test(c.textContent)).querySelector(".del").click()`); await sleep(100); await click("#gone .vdrop"); await sleep(100);
     same("deleted and discarded", [await box(), (await drafts()).map(d => d.id).sort(), await count()], [["file there", "line there, reworded"], ["here", "z1", "z2"], "3 comments, not submitted"]);
     await click("#submit"); await fx.until(b, `document.getElementById("count").textContent.startsWith("No drafts")`, "sent", 6000); same("sent, and the box goes", [await box(), Object.keys(await ev(`__db.docs("review/")`)).filter(p => /comments/.test(p)).length], [null, 3]);
-    await fresh({ seed: Z }); await ready(); await ev(`__db.failWrite(1)`); await click("#gone .vdrop"); await sleep(200); same("a discard that is refused: the verdict is back, with an error", [(await box()).length, /discard the verdict draft on ZZ/.test(await text("#err"))], [3, true]);
+    await fresh({ seed: Z }); await ready(); await ev(`__db.slow("drafts/", 400)`); await ev(`__db.failWrite(1)`); await click("#gone .vdrop"); await sleep(100); same("a verdict that is being discarded is not shown", (await box()).length, 2); await sleep(900); same("a discard that is refused: the verdict is back, with an error", [(await box()).length, /discard the verdict draft on ZZ/.test(await text("#err"))], [3, true]);
     // text typed on a node that has gone since is kept, and can be saved
     await fresh({ hot: true, hotData: { sel: "ZZ", compose: { scope: "node", node: "ZZ", commit: null, tip: older, body: "typed there", edit: null } } }); await ready(); same("text typed on it is kept", await ev(`[document.getElementById("gone").hidden, document.querySelector("#gone > .composer textarea")?.value]`), [false, "typed there"]);
     await click(".composer .save"); await sleep(200); same("and is saved as it was", [(await drafts()).map(d => [d.node, d.tip, d.body]), await box()], [[["ZZ", older, "typed there"]], ["typed there"]]);
     // every step pending: no node is shown, the box is
-    const html = fs.readFileSync(page, "utf8"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "wide-")), bare = path.join(dir, "pending.html");
-    try {
-      fs.writeFileSync(bare, html.replace(/(<script[^>]*id="data"[^>]*>)([\s\S]*?)(<\/script>)/, (_, a, d, z) => { const D = JSON.parse(d); D.nodes.forEach(n => { n.pending = true; n.parents ??= []; }); D.selected = null; return a + JSON.stringify(D).replace(/</g, "\\u003c") + z; }));
-      await fresh({ seed: Z }, 1366, bare); await ready(); same("every step pending: the box has them all", [await ev(`!!document.querySelector("section.node")`), await box()], [false, ["here", "line there", "file there", "Verdict on ZZ: changes, blocking"]]);
-      await click("#gone .edit"); await sleep(20); await type("still editable"); await click("#gone .save"); await sleep(200); same("and they can be edited", (await box())[0], "still editable");
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    await fresh({ seed: Z }, 1366, variant("pending", D => { D.nodes.forEach(n => { n.pending = true; }); })); await ready(); same("every step pending: the box has them all", [await ev(`!!document.querySelector("section.node")`), await box()], [false, ["here", "line there", "file there", "Verdict on ZZ: changes, blocking"]]);
+    await click("#gone .edit"); await sleep(20); await type("still editable"); await click("#gone .save"); await sleep(200); same("and they can be edited", (await box())[0], "still editable");
 
     // ---- widths: nothing sticks out, a file's name keeps its room, the cards are in their boxes
     for (const w of [320, 360, 768, 1366]) for (const n of ["A1", "B1", "C1"]) {
-      await fresh({ seed: { ...seed, ...Z } }, w); await ready(); await select(n); await ev(`document.querySelectorAll("details").forEach(d => { d.open = true; })`); await sleep(50);
+      await fresh({ seed: { ...seed, ...Z } }, w); await ready(); await select(n); for (let i = 0; i < N[n].commits.length; i++) { await ev(`(d => d.open || d.querySelector("summary").click())(document.querySelectorAll("section.node details")[${i}])`); await sleep(50); }
+      same(`${n} at ${w}px: every commit is open`, await ev(`document.querySelectorAll("section.node details:not([open])").length`), 0);
       const bad = await ev(`(() => { const R = e => e.getBoundingClientRect(), out = []; if (document.documentElement.scrollWidth > innerWidth + 2) out.push("the page scrolls sideways");
         for (const b of document.querySelectorAll("button.wide")) { const r = R(b), box = R(b.closest(".fhead,li,header")); if (r.left < box.left || r.right > box.right + 1) out.push(b.id + " sticks out"); if (r.height < 20 || r.width < 20) out.push(b.id + " is " + r.width + "x" + r.height);
           const h = b.closest(".fhead")?.querySelector("h4"), t = document.createRange(); t.selectNodeContents(h ?? b.closest("li")?.querySelector("summary") ?? b.closest("header").querySelector("h2")); for (const l of t.getClientRects()) if (l.width && l.left < r.right - 1 && l.right > r.left + 1 && l.top < r.bottom - 1 && l.bottom > r.top + 1) { out.push(b.id + " lies over the words of its heading"); break; }
-          if (h) { const one = parseFloat(getComputedStyle(h).lineHeight), had = h.clientWidth, full = R(h.closest(".file")).width - 2; if (had < full * .55 && t.getClientRects().length > 3 && had < 180) out.push(b.id + ": the name has " + Math.round(had) + "px of " + Math.round(full)); } }
+          const room = h ? R(h.closest(".file")).width > 482 : innerWidth > 600 || b.id.startsWith("w-"); if (b.querySelector("span").checkVisibility() !== room) out.push(b.id + (room ? " hides its words" : " takes the heading's room with its words")); }
         for (const c of document.querySelectorAll(".cmt")) { const r = R(c), box = R(c.closest(".file,.paper")); if (r.width < 150 || r.left < box.left || r.right > box.right + 1 || c.scrollWidth > c.clientWidth + 1) out.push("a card " + Math.round(r.width) + "px wide does not fit: " + c.textContent.slice(0, 40)); }
         return [...new Set(out)].slice(0, 6); })()`);
       same(`${n} at ${w}px`, bad, []);
     }
   } catch (e) { fail("crashed: " + (e.stack || e)); }
-  finally { await b.close(); }
+  finally { await b.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   if (fails.size) { console.error("wide.js: " + fails.size + " failure(s):\n  " + [...fails].join("\n  ")); process.exit(1); }
   console.log("wide.js ok");
 })();
