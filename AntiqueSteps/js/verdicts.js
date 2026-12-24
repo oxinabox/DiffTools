@@ -8,7 +8,9 @@ const draftOf=id=>left().find(d=>d.kind==='verdict'&&d.node===id);
 const verdictOf=id=>shownVerdict(id,S.vsubs,draftOf(id),tipsNow(id));
 const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
 // The clicks on verdicts (writes.js); asked: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}.
-const vclicks=clicks(own,(node,e)=>ask(node,e.rec));
+// Made again (redo): Submit's delete only for a version it sent or that was written over by it (gone, comments.js); one pressed after that is a draft.
+const vclicks=clicks(own,(node,e)=>{if(!e.sent)return ask(node,e.rec);const x=own.raw().find(r=>r.id==='v-'+node);if(x&&gone(x))dropSent(node).catch(()=>{})});
+const dropSent=node=>vclicks.drop(node,{sent:true},'v-'+node,()=>DB.dropDraft('v-'+node));   // Submit's (comments.js)
 const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
 const ask=(node,rec)=>{const id='v-'+node;
  return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,id,rec&&{...rec,id},

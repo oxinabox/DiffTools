@@ -382,6 +382,22 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await fresh(); await ready(); await press("changes"); await sleep(200); await b.ev(`__db.endRead("lists/drafts$")`); await sleep(100);
     const over = await b.ev(panel); same("the drafts list ended", [over.pressed, over.off, over.blockOff, over.confirm, over.clear, over.state], [["changes"], true, true, false, false, "Your drafts stopped updating: reload the page to set a verdict. The last one known here is a draft, not submitted."]);
 
+    // ---- a write that ended in an error, or that nobody answered, can land after the click that followed it: Submit's own delete of a verdict draft, or an older click. The last one still wins
+    const D1 = "drafts/v-A1$", submitted = async how => { await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(how); await submit(); await sleep(600); };
+    for (const [how, fail] of [["an error", `__db.failAfter(1, "timeout", "${D1}", 900)`], ["no answer", `${quick}; __db.slow("${D1}", 1200)`]]) {
+      const at = `Submit's delete, ${how}: `;
+      await submitted(fail); same(at + "nothing is said, the verdict shows as submitted, and Submit does not wait", [await shownNow(), (await b.ev(panel)).state, await wait()], [[["approve"], ""], "Submitted by you.", [true, false]]);
+      await b.ev(`window.slowFor = 0`); await press("changes"); await sleep(150); same(at + "Changes is saved", [await held(), await wait()], [["changes"], [false, false]]);
+      await sleep(3300); same(at + "it landed after Changes: Changes is written again, once, and is still a draft", [await held(), await shownNow(), (await b.ev(panel)).state, await writes()], [["changes"], [["changes"], ""], "Draft, not submitted.", ["approve", "changes", "delete", "changes"]]);
+      await submit(); await sleep(600); same(at + "and is what the next Submit sends", [(await sentRows()).map(r => r[0]).sort(), await held()], [["approve", "changes"], []]);
+    }
+    await submitted(`__db.failWrite(1, "invalid_argument", "${D1}")`); await press("changes"); await sleep(200); await b.ev(`__db.remove("${DR}v-A1")`); await sleep(3300);   // (3 s: how long an answer is believed over a snapshot that lacks the row)
+    same("Submit's delete was refused, which is final: another tab's discard of the next verdict is not undone", [await held(), (await b.ev(panel)).state], [[], "Submitted by you."]);
+    await fresh(); await ready(); await b.ev(`__db.failAfter(1, "timeout", "${D1}", 1500)`); await press("approve"); await sleep(200); await press("changes"); await sleep(200); same("Approve ended in an error, Changes is saved: Submit is on", [await shownNow(), await wait()], [[["changes"], ""], [false, false]]);
+    await sleep(1500); same("Approve landed after it: Changes is written again", [await held(), await shownNow(), await writes()], [["changes"], [["changes"], ""], ["changes", "approve", "changes"]]);
+    await fresh(); await ready(); await b.ev(`__db.failAfter(1, "timeout", "${D1}", 1500)`); await press("approve"); await sleep(200); await press("changes"); await sleep(200); await submit(); await sleep(1700);
+    same("...and after Changes was submitted: no draft of it is left", [await held(), (await b.ev(panel)).state, (await b.ev(panel)).pressed, await sentRows()], [[], "Submitted by you.", ["changes"], [["changes", false]]]);
+
     // ---- a republish while writes are out: the new page writes what was asked, so an older verdict cannot stand
     const republished = async opts => { const hotData = await b.ev(`JSON.parse(JSON.stringify(__db.snap()))`), seed = await docs(""); await fresh({ hot: true, hotData, seed, ...opts }); await ready(); };
     const drafts = async () => Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]);

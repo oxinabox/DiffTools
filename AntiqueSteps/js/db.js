@@ -15,6 +15,8 @@ const pending=s=>cached(s)?null:s.metadata?.hasPendingWrites;
 // The error's `out` is p, which may still be answered.
 const within=(p,ms,what)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Object.assign(new Error(what+' did not answer'),{out:p})),ms))]);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// The documented codes that say a write was refused. After any other error (unavailable, an unknown one, none) it may still land.
+const REFUSED=['invalid_argument','resource_exhausted','quota_exceeded','revoked','not_granted','capability_disabled','capability_removed','transform_error'];
 // A write the service was too busy for, or could not be reached for, is made once more after a short random wait. No other error is: it would only fail again, or is not known to be safe.
 const retried=async f=>{try{return await f()}catch(e){if(e?.code!=='resource_exhausted'&&e?.code!=='unavailable')throw e;await wait(300+Math.random()*500);return f()}};
 // The handle the page uses, or null when there is no db capability (not declared, signed out) or it does not answer in `ms`.

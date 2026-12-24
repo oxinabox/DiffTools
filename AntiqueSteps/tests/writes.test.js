@@ -54,3 +54,33 @@ test("a held write a snapshot has: it shows over an older acknowledged write; wi
   assert.deepEqual([r.list, x, r.a.waits()], [[other], false, false], "answered, but another tab's row is there since: not to be written over");
   const c = start(); c.a.hold(never, "a", NEW); c.a.took("a", LAST); c.snap([NEW], false); t.mock.timers.tick(ACK_MS); assert.deepEqual([c.list, c.a.waits()], [[NEW], true]);
 });
+
+// clicks() with a list of its own: `log` has the clicks made again. A write is what it does to the list, then how it ends (a code: an error).
+const { clicks } = load(["clicks"], "AntiqueSteps/js/db.js", "AntiqueSteps/js/writes.js"), tick = () => new Promise(r => setImmediate(r));
+const line = () => {
+  globalThis.S = { err: "" }; globalThis.set = o => Object.assign(globalThis.S, o);
+  const own = acks((x, y) => x.at === y.at, () => {}), log = [], c = clicks(own, (id, e) => log.push(e?.name)), end = (code, does) => async () => { does?.(); if (code) throw Object.assign(new Error(code), { code }); };
+  own.snap([], true); own.snap([], false);
+  return { own, log, snap: async (...l) => { own.snap(l, false); await tick(); }, ask: (name, r, code, does) => c.ask("a", { name }, "save it", "a", r, async () => { await end(code, does)(); own.took("a", r); }),
+    drop: code => c.drop("a", { name: "Submit's delete" }, "a", end(code)).catch(() => {}) };
+};
+const [R1, R2, R3] = [1, 2, 3].map(at => row("a", at));
+
+test("a click that ended in an error and lands after a later one: the later one is made again, once, however it is known to be in", async () => {
+  for (const [how, second] of [["answered", o => o.ask("second", R2)], ["an error, but it was in already", o => o.ask("second", R2, "timeout", () => o.own.snap([R2], false))], ["an error, and it landed later", async o => { await o.ask("second", R2, "timeout"); await o.snap(R2); }]]) {
+    const o = line(); await o.ask("first", R1, "timeout"); await second(o); await o.snap(R2); assert.deepEqual(o.log, [], how);
+    await o.snap(R1); assert.deepEqual(o.log, ["second"], how); await o.snap(R2); await o.snap(R1); assert.deepEqual(o.log, ["second"], how + ": once"); assert.equal(o.own.waits(), false);
+  }
+});
+
+test("...but not after a refusal, not over another tab's row, and nothing is made again when the row is gone as the last one asked", async () => {
+  const a = line(); await a.ask("first", R1, "invalid_argument"); await a.ask("second", R2); await a.snap(R2); await a.snap(R1); assert.deepEqual(a.log, [], "refused is final");
+  const b = line(); await b.ask("first", R1, "timeout"); await b.ask("second", R2); await b.snap(R2); await b.snap(R3); assert.deepEqual(b.log, [], "another tab's row");
+  const c = line(); await c.ask("first", R1); await c.snap(R1); await c.drop("timeout"); await c.ask("second", R2); await c.snap(R2); await c.drop(); await c.snap(); assert.deepEqual(c.log, [], "deleted twice");
+});
+
+test("Submit's own delete that lands after the next click: that click is made again; an older click that lands after Submit's delete: the delete is", async () => {
+  const a = line(); await a.ask("sent", R1); await a.snap(R1); await a.drop("timeout"); assert.deepEqual([globalThis.S.err, a.own.waits()], ["", false], "nothing is said, nothing waits");
+  await a.ask("next", R2); await a.snap(R2); await a.snap(); assert.deepEqual(a.log, ["next"]);
+  const b = line(); await b.ask("first", R1, "timeout"); await b.ask("sent", R2); await b.snap(R2); await b.drop(); await b.snap(); await b.snap(R1); assert.deepEqual(b.log, ["Submit's delete"]);
+});

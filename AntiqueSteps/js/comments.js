@@ -103,7 +103,7 @@ const submit=async()=>{const ds=left();if(S.busy||S.pending||!DB||!ds.length||S.
  // the drafts' deletes, only once the marker's own write was answered: a list that has the marker can still be wrong. One not deleted is hidden anyway, since the submitted row has its id (unsent)
  // One at a time, so a big batch does not run into the service's rate limit. One that gets no answer ends it: the rest would wait as long.
  // A version another tab wrote is not ours to delete. shortcut: only the last snapshot says so, a write it has not shown yet is deleted; the db has no delete-if.
- if(answered)for(const d of ds){const x=own.raw().find(r=>r.id===d.id);if(x&&!gone(x))continue;try{await DB.dropDraft(d.id)}catch(e){if(!e?.code)break}}
+ if(answered)for(const d of ds){const x=own.raw().find(r=>r.id===d.id);if(x&&!gone(x))continue;try{await(d.kind?dropSent(d.node):DB.dropDraft(d.id))}catch(e){if(!e?.code)break}}
  set({busy:false,err:S.err.startsWith('A submit is running')?'':S.err})};
 const startComments=async()=>{let h;const need='to know who you are, and this page cannot tell';
  try{h=await openDb(window.claude)}catch(e){return set({db:'none',need,err:'Comments are off: '+e.message+' (drafts are not written anywhere until it does)'})}
