@@ -7,11 +7,11 @@
 //  - another tab at any moment; a quick second click; a failed write, a lost answer clicked again; another device's clock; a republish and leaving the page while a write is out;
 //  - reads that never answer, or are never confirmed, no db, no user, a failing user: the controls are off with a note, and nothing says 'not viewed'.
 // Exits 1 and lists every failure.
-const { launch } = require("./cdp"), fx = require("./commentfx");
+const { launch } = require("./cdp"), clock = require("./clock"), fx = require("./commentfx");
 const { sidesOf, fileMark, nodeMark } = require("./load.js").load(["sidesOf", "fileMark", "nodeMark"], ...["line", "verdict", "mark"].map(f => `AntiqueSteps/js/${f}.js`));
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: marks.js PAGE.html"); process.exit(2); }
-const q = JSON.stringify, sleep = ms => new Promise(r => setTimeout(r, ms)), M = "data/users/u1/lists/marks/";
+const q = JSON.stringify, M = "data/users/u1/lists/marks/";
 
 // what the page shows: per file of the shown node its box, [on, mixed, label]; the node's button and its text; the heading's progress and note; every book's label
 const view = `(() => { const box = i => [i.indeterminate ? "mixed" : i.checked, i.closest("label").textContent.trim()]; const b = document.getElementById("readnode");
@@ -21,7 +21,7 @@ const view = `(() => { const box = i => [i.indeterminate ? "mixed" : i.checked, 
 const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"]) await b.cmd("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" && k === "Enter" ? { text: "\r" } : {}), ...(type === "keyDown" && k === " " ? { text: " " } : {}) }); };
 
 (async () => {
-  const b = await launch(), fails = new Set(), fail = (...p) => fails.add(p.join(" ")); let script;
+  const b = await launch(), sleep = ms => b.pass(ms), fails = new Set(), fail = (...p) => fails.add(p.join(" ")); let script; await clock.install(b);   // every wait below is on the page's clock (clock.js)
   const same = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(where + `: got ${q(got)}, wanted ${q(want)}`); }, ok = (where, c) => { if (!c) fail(where); };
   b.on("Page.javascriptDialogOpening", () => b.cmd("Page.handleJavaScriptDialog", { accept: true }));
   const fresh = async (opts = {}, width = 1366) => { if (script) await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier: script }); script = await fx.install(b, opts); await b.open(page, width); };
@@ -95,7 +95,7 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     same("a file whose old side changed, or whose new side did, is stale: mixed, in words; the unchanged one keeps its tick", [s.files[f], s.files[g], s.files[h], s.head], [[true, "Viewed"], ["mixed", "Changed since viewed"], ["mixed", "Changed since viewed"], says(1)]);
     same("the node's tip changed: mixed, in words", s.node, ["mixed", "Changed since you read it (A1)."]);
     ok("and the button says why", (await b.cmd("Accessibility.getFullAXTree")).nodes.some(n => n.role?.value === "button" && n.name?.value === "Mark as read" && n.description?.value === "Changed since you read it (A1)."));
-    same("typing in a composer rewrites no status text", await b.ev(`(async () => { let n = 0; document.querySelector("#A1-all .row button.add").click(); const t = document.querySelector(".composer textarea"), o = new MutationObserver(l => { n += l.length; }); for (const id of ["readstate", "vstate"]) o.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true }); for (const c of ["a", "ab", "abc"]) { t.value = c; t.dispatchEvent(new Event("input", { bubbles: true })); } await new Promise(r => setTimeout(r, 50)); document.querySelector(".composer .cancel").click(); return n; })()`), 0);
+    same("typing in a composer rewrites no status text", await b.ev(`(async () => { let n = 0; document.querySelector("#A1-all .row button.add").click(); const t = document.querySelector(".composer textarea"), o = new MutationObserver(l => { n += l.length; }); for (const id of ["readstate", "vstate"]) o.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true }); for (const c of ["a", "ab", "abc"]) { t.value = c; t.dispatchEvent(new Event("input", { bubbles: true })); } await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); document.querySelector(".composer .cancel").click(); return n; })()`), 0);
     ok("the stale label is in the box's name", (await b.cmd("Accessibility.getFullAXTree")).nodes.some(n => n.role?.value === "checkbox" && n.name?.value === "Changed since viewed: " + g));
     for (const [id, why] of [["B1", "A1"], ["A2", "A1"], ["C1", "Z9"]]) { await select(id); same(`${id}: an ancestor's tip moved, one is new, or one is gone`, (await see()).node, ["mixed", `Changed since you read it (${why}).`]); }
     await select("A1"); await tick(g); await mark(); await sleep(200);
