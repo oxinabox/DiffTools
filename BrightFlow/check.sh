@@ -36,7 +36,8 @@ fail() { echo "BrightFlow check failed: $*" >&2; exit 1; }
 # One proposal: the page is built by script, so these need a real browser.
 one=$(mktemp --suffix=.html) copy=$(mktemp -d)
 cp example/review.json example/simple.diff "$copy"
-printf '%s\n' 'diff --git a/p.png b/p.png' 'index 1..2 100644' 'Binary files a/p.png and b/p.png differ' >>"$copy/simple.diff"
+printf '%s\n' 'diff --git a/p.png b/p.png' 'index 1..2 100644' 'Binary files a/p.png and b/p.png differ' \
+    'diff --git a/x<i>.txt b/y.txt' 'similarity index 100%' 'rename from x<i>.txt' 'rename to y.txt' >>"$copy/simple.diff"
 python3 build.py "$copy/review.json" "$one"
 rm -r "$copy"
 if command -v "${CHROMIUM:-chromium}" >/dev/null; then
@@ -48,6 +49,7 @@ if command -v "${CHROMIUM:-chromium}" >/dev/null; then
     grep -q 'Does it need to exist' "$dom" || fail "the note's title is missing"
     grep -q 'nothing else imports either one' "$dom" || fail "the note's second paragraph is missing"
     [ "$(grep -o '<div class="code"><p>This is a binary file, so its content is not shown.</p>' "$dom" | wc -l)" = 1 ] || fail "the binary file's box, and only that, must say that its content is not shown"
+    grep -q '<div class="code"><p>Renamed from x&lt;i&gt;.txt, content unchanged.</p>' "$dom" || fail "a file that was only renamed must say so"
     grep -q 'Snip:' "$dom" && fail "a titled note still shows the proposer's name"
     rm "$dom"
 else

@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { load } = require("../AntiqueSteps/tests/load.js");
-const { parse, findMoves } = load(["parse", "findMoves"], "shared/diff.js");
+const { parse, noRows, findMoves } = load(["parse", "noRows", "findMoves"], "shared/diff.js");
 
 const rows = f => f.rows.map(r => [r.k, r.t, r.o, r.n]);
 
@@ -29,6 +29,18 @@ test("parse: a rename with no hunk is one file with no rows", () => {
 test("parse: a binary file has no rows and says so; a line of text that reads the same is a row", () => {
   const files = parse("diff --git a/p.png b/p.png\nindex 1..2 100644\nBinary files a/p.png and b/p.png differ\ndiff --git a/t b/t\n@@ -0,0 +1 @@\n+Binary files a and b differ\n");
   assert.deepEqual(files.map(f => [f.path, !!f.binary, f.rows.length]), [["p.png", true, 0], ["t", false, 2]]);
+});
+
+test("noRows: a file without rows says what happened to it", () => {
+  const says = (...lines) => { const [f] = parse(["diff --git a/old b/new", ...lines].join("\n")); assert.equal(f.rows.length, 0); return noRows(f); };
+  const renamed = ["similarity index 100%", "rename from old", "rename to new"], mode = ["old mode 100644", "new mode 100755"];
+  assert.equal(says("index 1..2 100644", "Binary files a/old and b/new differ"), "This is a binary file, so its content is not shown.");
+  assert.equal(says(...renamed), "Renamed from old, content unchanged.");
+  assert.equal(says(...mode), "Mode changed from 100644 to 100755, content unchanged.");
+  assert.equal(says(...mode, ...renamed), "Renamed from old, mode changed from 100644 to 100755, content unchanged.");
+  assert.equal(says("new file mode 100644", "index 0000000..e69de29"), "This file is empty.");
+  assert.equal(says("deleted file mode 100644", "index e69de29..0000000"), "This file was empty.");
+  assert.equal(says(), "No changed lines.");
 });
 
 test("parse: a '\\ No newline at end of file' marker is not a row", () => {
