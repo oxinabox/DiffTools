@@ -22,7 +22,7 @@ const setVerdict=(node,verdict,blocking,confirm)=>{
  const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm&&!own.unknown('v-'+node))return;   // nothing would change, and no write that may still land would change it
  // the versions written over, and this one, are this tab's own past: comments.js, `written`
  const id='v-'+node,over=[draftOf(node)?.at,vclicks.asked[node]?.r?.at].filter(Boolean),
-  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[],...written.get(id)??[]].map(t=>t+1))});
+  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...S.vsubs.filter(r=>r.node===node&&r.author===DB.author).map(r=>r.at),...sentIds.get(id)??[],...written.get(id)??[]].map(t=>t+1))});
  written.set(id,new Set([...written.get(id)??[],...over,rec.at]));
  return ask(node,rec)};
 const clearVerdict=node=>{if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
@@ -41,13 +41,13 @@ const paintVerdict=()=>{
  const n=S.sel,v=seen?curOf(n):null,btns=[...box.querySelectorAll('.vbtns button')],cb=box.querySelector('#vblock');
  btns.forEach((b,i)=>{const on=v?.verdict===b.dataset.v;b.setAttribute('aria-pressed',on);b.tabIndex=v?(on?0:-1):i?-1:0;b.disabled=!up});   // one Tab stop: the pressed one, else the first
  cb.checked=!!v?.blocking;cb.disabled=!up||!v||v.verdict==='approve';
- box.classList.toggle('stale',!!v?.stale);
+ box.classList.toggle('stale',!!v?.stale);const newer=v?.source==='draft'&&newerSent(v,[],S.vsubs);
  const later=S.older?' Some submitted rows could not be loaded, so this may not be the newest verdict.':S.loading&&v?' Still loading the submitted verdicts, so this may not be the newest one.':'';
  say(box.querySelector('#vstate'),S.db==='none'?`Verdicts need ${S.need}, so it cannot save a verdict.`:
   S.dl==='ended'?'Your drafts stopped updating: reload the page to set a verdict.'+(v?` The last one known here is ${v.source==='draft'?'a draft, not submitted':'submitted'}.`:''):
   S.dl==='late'?'The database has not answered, so verdicts are not shown and none can be set yet.':!seen?'Loading verdicts...':!v&&S.loading?'Loading submitted verdicts...':
-  (v?(v.source==='draft'?'Draft, not submitted.':`Submitted by ${label(v,DB?.author)}.`)+(v.stale?' '+staleLabel(v.changes,n):''):'No verdict yet.')+later+(S.db==='view'?' You can view verdicts, but not save one.':''));
- box.querySelector('#vconfirm').hidden=!up||!v?.stale;box.querySelector('#vclear').hidden=!up||v?.source!=='draft'};
+  (v?(v.source==='draft'?'Draft, not submitted.'+(newer?' '+newerText(newer):''):`Submitted by ${label(v,DB?.author)}.`)+(v.stale?' '+staleLabel(v.changes,n):''):'No verdict yet.')+later+(S.db==='view'?' You can view verdicts, but not save one.':''));
+ box.querySelector('#vconfirm').hidden=!up||!v?.stale||!!newer;box.querySelector('#vclear').hidden=!up||v?.source!=='draft'};
 // Called once by ui.js, after it has made `review`.
 const wireVerdicts=()=>{
  review.addEventListener('click',e=>{const b=e.target.closest('.vbtns button');

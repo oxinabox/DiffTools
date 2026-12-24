@@ -148,6 +148,14 @@ const variant = (name, f) => { const file = path.join(dir, name + ".html"); fs.w
     await ev(`__db.put(${q(P + "other")}, ${q({ ...want.file, body: "From another tab.", author: "u1", at: 9 })})`); await sleep(100); same("another tab's draft shows", await under(whole), [["From another tab."]]);
     await ev(`__db.remove(${q(P + "other")})`); await sleep(100); same("and goes", await under(whole), []);
 
+    // ---- a draft with an older wording than the one I submitted says so, with Delete first; also on a node that is gone, where a verdict does too
+    const sentAs = (id, d) => ({ [`review/b9/comments/${id}-50`]: { ...d, body: "Later wording.", author: "u1", at: 50, batch: "b9" } }), oldV = { node: "ZZ", tips: { ZZ: older }, author: "u1" };
+    await fresh({ seed: { "review/b9": { status: "submitted", count: 2, verdicts: 1, at: 60 }, ...sentAs("o1", want.node), ...sentAs("o2", { ...want.node, node: "ZZ" }), "review/b9/verdicts/ZZ": { ...oldV, verdict: "changes", blocking: false, at: 50, batch: "b9", sent: 60 },
+      [P + "o1"]: { ...want.node, body: "Old.", author: "u1", at: 30 }, [P + "o2"]: { ...want.node, node: "ZZ", body: "Old, gone.", author: "u1", at: 30 }, [P + "v-ZZ"]: { ...oldV, kind: "verdict", verdict: "approve", blocking: false, at: 30 }, [P + "o3"]: { ...want.node, body: "Not old.", author: "u1", at: 31 } } }); await ready();
+    same("an older wording says so, with Delete first", await ev(`[...document.querySelectorAll(".cmt.draft")].map(c => [c.querySelector("p").textContent, c.querySelector(".newer")?.textContent.match(/a later wording|approve|changes/)?.[0] ?? null, c.querySelector(".acts button").textContent]).sort()`),
+      [["Not old.", null, "Edit"], ["Old, gone.", "a later wording", "Delete"], ["Old.", "a later wording", "Delete"], ["Verdict on ZZ: approve", "changes", "Discard draft"]]);
+    same("and the bar names the nodes", await count(), "3 comments, 1 verdict, not submitted (dated before what you submitted: A1, ZZ)");
+
     // ---- no db, or a reader who may only view: no button
     for (const o of [{ noDb: true }, { canWrite: false }]) { await fresh(o); await sleep(200); same("no button without a place to save " + q(o), await ev(`${btns}.some(x => x.checkVisibility())`), false); }
 

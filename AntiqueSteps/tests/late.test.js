@@ -92,6 +92,11 @@ each("two wordings of a comment never have the same `at`, a failed one included:
   }
 });
 
+test("a verdict set where a later-timed one of the same reviewer is known gets a later time still, so a slow clock never makes the new draft look older", async t => {
+  clock(t); const ahead = Date.now() + 60000, { p, db } = await open({ seed: { "review/b1/verdicts/A1": { node: "A1", verdict: "changes", blocking: false, tips: { A1: T1 }, author: "u1", at: ahead, batch: "b1", sent: ahead }, "review/b1": { status: "submitted", count: 0, verdicts: 1, at: ahead } } });
+  p.setVerdict("A1", "approve", false); await run(500); assert.ok(db(V).at > ahead);
+});
+
 // another tab's writes: s.put and s.remove
 const byOther = (verdict, at) => ({ kind: "verdict", node: "A1", verdict, blocking: verdict === "changes", tips: { A1: T1 }, author: "u1", at });
 const noAnswer = p => { const h = p.DB(), { dropDraft } = h; h.dropDraft = async () => { h.dropDraft = dropDraft; await new Promise(r => setTimeout(r, 20000)); throw Object.assign(new Error("no answer"), { out: new Promise(() => {}) }); }; };
