@@ -182,11 +182,11 @@ git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-e
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
 fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
-# Without Pygments the build stops and names the command to run; it never writes a page without syntax colours.
-# (-S: Python without site-packages, so Pygments cannot be imported.)
+# Without its two packages (pyproject.toml) the build stops and names the command to run; it never writes a page without syntax colours.
+# (-S: Python without site-packages, so neither can be imported.)
 if python3 -S build.py "$tmp/stack.json" "$tmp/uncoloured.html" 2>"$tmp/bad.err" || [ -e "$tmp/uncoloured.html" ] ||
     ! grep -qF 'poetry install && poetry run python build.py' "$tmp/bad.err"; then
-    echo "AntiqueSteps check failed: without Pygments the build must stop and say what to run: $(cat "$tmp/bad.err")" >&2; exit 1
+    echo "AntiqueSteps check failed: without its packages the build must stop and say what to run: $(cat "$tmp/bad.err")" >&2; exit 1
 fi
 
 # A Latin-1 file ("café", the é as the single byte E9) is not UTF-8: the build goes on, with U+FFFD where the bytes do not decode.

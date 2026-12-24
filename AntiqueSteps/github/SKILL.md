@@ -5,7 +5,7 @@ description: Use when a user wants to review a GitHub repo's open pull requests,
 
 # AntiqueSteps for GitHub pull requests
 
-`../SKILL.md` is the core: the stack file, the build, publishing, and reading comments and verdicts. Read it too; this file adds only what GitHub changes. Paths are relative to this folder. Needs `git`, `python3` with Pygments and markdown-it-py, and `gh`, logged in.
+`../SKILL.md` is the core: the stack file, the build, publishing, and reading comments and verdicts. Read it too; this file adds only what GitHub changes. Paths are relative to this folder. Needs `git`, [Poetry](https://python-poetry.org) 2 and Python as `../SKILL.md` says, and `gh`, logged in.
 
 **Ask your user first** before anything that others see or that cannot be taken back: a comment, a review or an edited text on GitHub, a push to a branch that is not yours, a forced push, closing a PR, sharing the page. It is done in their name. A standing permission from them counts, for exactly what it names. **Never merge**, unless your user tells you to merge that PR.
 
@@ -15,9 +15,11 @@ description: Use when a user wants to review a GitHub repo's open pull requests,
 
 Keep the board's files in a folder of their own, outside the code under review.
 
+Run both from this folder; BOARD and the clone are absolute paths.
+
 ```bash
-python3 prs.py BOARD/stack.json --repo PATH/TO/CLONE        # --main develop, if the stacks go into another branch than main
-python3 ../build.py BOARD/stack.json BOARD/index.html --notes BOARD/notes.json   # leave out --notes if there are none
+poetry install && poetry run python prs.py BOARD/stack.json --repo PATH/TO/CLONE        # --main develop, if the stacks go into another branch than main
+poetry run python ../build.py BOARD/stack.json BOARD/index.html --notes BOARD/notes.json   # leave out --notes if there are none
 ```
 
 `prs.py` runs `git fetch origin` in the clone, reads the PRs with `gh`, and writes one node per open PR:

@@ -1,13 +1,10 @@
-import contextlib
-import io
 import json
 import re
 import subprocess
-import tempfile
-import unittest
-import unittest.mock
 from html.parser import HTMLParser
 from pathlib import Path
+
+import pytest
 
 import build
 import describe
@@ -64,109 +61,104 @@ def tags(html, name=None):
     return [(t, a) if name is None else a for t, a in Tags(html).found if name in (None, t)]
 
 
-class Markup(unittest.TestCase):
-    def test_hostile_text_brings_in_no_tag_attribute_or_address_but_the_known_ones(self):
-        out = describe.markup(HOSTILE, "PR1", lambda src: "img/p.png" if src == "docs/p.png" else None)
-        for tag, attrs in tags(out):
-            self.assertIn(tag, ALLOWED)
-            self.assertLessEqual(set(attrs), ALLOWED[tag], f"{tag} {attrs}")
-            if "href" in attrs:
-                self.assertRegex(attrs["href"], r"^https?://")
-            if "src" in attrs:
-                self.assertEqual(attrs["src"], "img/p.png")
-            if "style" in attrs:
-                self.assertRegex(attrs["style"], r"^text-align:\w+$")
-            if "id" in attrs:
-                self.assertRegex(attrs["id"], r"^desc-PR1-\d+$")
-            if "class" in attrs and tag == "div":
-                self.assertEqual(attrs["class"], "tbl")
-        self.assertIn("&lt;script&gt;window.__pwn=1&lt;/script&gt;", out, "raw HTML is shown as text, not dropped")
-
-    def test_links_tables_code_fold_outs_and_headings(self):
-        out = describe.markup("# Glow\n[docs](https://example.com/a?b=1&c=2)\n\n| a | b |\n|--|--|\n| 1 | 2 |\n\n```py\nx < 1\n```\n\n<details><summary>More</summary>\n\n- **bold** `code`\n\n</details>", "A1", lambda src: None)
-        self.assertIn("<h4>Glow</h4>", out)
-        self.assertIn('<a href="https://example.com/a?b=1&amp;c=2">docs</a>', out)
-        self.assertRegex(out, r'<div class="tbl"><table>[\s\S]*<td>2</td>[\s\S]*</table></div>')
-        self.assertIn('<pre><code class="language-py">x &lt; 1\n</code></pre>', out)
-        self.assertRegex(out, r'<details id="desc-A1-0"><summary>More</summary>[\s\S]*<strong>bold</strong> <code>code</code>[\s\S]*</details>')
-
-    def test_a_fold_out_starts_on_a_line_of_its_own_and_never_inside_a_link_or_bold_text(self):
-        out = describe.markup("[<details>x<summary>y](https://example.com) **<details>z**", "A1", lambda src: None)
-        self.assertEqual(tags(out, "details") + tags(out, "summary"), [])
-        out = describe.markup("Text\n<details>\n<summary>More</summary>\n\ninside</details>\n\nafter", "A1", lambda src: None)
-        self.assertRegex(out, r'<details id="desc-A1-0">\s*<summary>More</summary>\s*<p>inside</details></p>\s*<p>after</p>')
-
-    def test_a_picture_that_cannot_be_shown_is_a_link_and_none_is_a_link_inside_a_link(self):
-        show = lambda text, found=None: describe.markup(text, "A1", lambda src: found)
-        self.assertEqual(show("![CI](https://example.com/ci.svg)"), '<p><a href="https://example.com/ci.svg">CI</a></p>\n')
-        self.assertEqual(show("[![CI](https://example.com/ci.svg)](https://example.com/run)"), '<p><a href="https://example.com/run">CI</a></p>\n')
-        self.assertEqual(show("![](docs/gone.png)"), "<p>picture</p>\n")
-        self.assertEqual(show("![Glow](https://example.com/g.png)", "img/1.png"), '<p><a href="https://example.com/g.png"><img src="img/1.png" alt="Glow" loading="lazy"></a></p>\n')
+def test_hostile_text_brings_in_no_tag_attribute_or_address_but_the_known_ones():
+    out = describe.markup(HOSTILE, "PR1", lambda src: "img/p.png" if src == "docs/p.png" else None)
+    for tag, attrs in tags(out):
+        assert tag in ALLOWED
+        assert set(attrs) <= ALLOWED[tag], f"{tag} {attrs}"
+        assert re.match(r"https?://", attrs.get("href", "https://"))
+        assert attrs.get("src", "img/p.png") == "img/p.png"
+        assert re.fullmatch(r"text-align:\w+", attrs.get("style", "text-align:left"))
+        assert re.fullmatch(r"desc-PR1-\d+", attrs.get("id", "desc-PR1-0"))
+        assert tag != "div" or attrs.get("class", "tbl") == "tbl"
+    assert "&lt;script&gt;window.__pwn=1&lt;/script&gt;" in out, "raw HTML is shown as text, not dropped"
 
 
-class Build(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
-        repo = self.tmp / "repo"
-        git = lambda *args: subprocess.run(["git", "-C", str(repo), "-c", "user.name=Ada", "-c", "user.email=ada@example.com", *args], check=True, capture_output=True)
-        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-        git("commit", "-q", "--allow-empty", "-m", "base")
-        git("checkout", "-q", "-b", "topic")
-        (repo / "docs").mkdir()
-        (repo / "docs" / "a glow.png").write_bytes(PNG)
-        (repo / "docs" / "fake.png").write_text("<script>window.__pwn=1</script>")
-        git("add", "-A")
-        git("commit", "-q", "-m", "glow")
+def test_links_tables_code_fold_outs_and_headings():
+    out = describe.markup("# Glow\n[docs](https://example.com/a?b=1&c=2)\n\n| a | b |\n|--|--|\n| 1 | 2 |\n\n```py\nx < 1\n```\n\n<details><summary>More</summary>\n\n- **bold** `code`\n\n</details>", "A1", lambda src: None)
+    assert "<h4>Glow</h4>" in out
+    assert '<a href="https://example.com/a?b=1&amp;c=2">docs</a>' in out
+    assert re.search(r'<div class="tbl"><table>[\s\S]*<td>2</td>[\s\S]*</table></div>', out)
+    assert '<pre><code class="language-py">x &lt; 1\n</code></pre>' in out
+    assert re.search(r'<details id="desc-A1-0"><summary>More</summary>[\s\S]*<strong>bold</strong> <code>code</code>[\s\S]*</details>', out)
 
-    def build(self, **node):
+
+def test_a_fold_out_starts_on_a_line_of_its_own_and_never_inside_a_link_or_bold_text():
+    out = describe.markup("[<details>x<summary>y](https://example.com) **<details>z**", "A1", lambda src: None)
+    assert tags(out, "details") + tags(out, "summary") == []
+    out = describe.markup("Text\n<details>\n<summary>More</summary>\n\ninside</details>\n\nafter", "A1", lambda src: None)
+    assert re.search(r'<details id="desc-A1-0">\s*<summary>More</summary>\s*<p>inside</details></p>\s*<p>after</p>', out)
+
+
+def test_a_picture_that_cannot_be_shown_is_a_link_and_none_is_a_link_inside_a_link():
+    def show(text, found=None):
+        return describe.markup(text, "A1", lambda src: found)
+    assert show("![CI](https://example.com/ci.svg)") == '<p><a href="https://example.com/ci.svg">CI</a></p>\n'
+    assert show("[![CI](https://example.com/ci.svg)](https://example.com/run)") == '<p><a href="https://example.com/run">CI</a></p>\n'
+    assert show("![](docs/gone.png)") == "<p>picture</p>\n"
+    assert show("![Glow](https://example.com/g.png)", "img/1.png") == '<p><a href="https://example.com/g.png"><img src="img/1.png" alt="Glow" loading="lazy"></a></p>\n'
+
+
+@pytest.fixture
+def built(tmp_path, capsys):
+    """built(**node): build a page of node A1, on a branch with a picture, and pending P; the two nodes in the page, stdout and stderr."""
+    repo = tmp_path / "repo"
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Ada", "-c", "user.email=ada@example.com", *args], check=True, capture_output=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("checkout", "-q", "-b", "topic")
+    (repo / "docs").mkdir()
+    (repo / "docs" / "a glow.png").write_bytes(PNG)
+    (repo / "docs" / "fake.png").write_text("<script>window.__pwn=1</script>")
+    git("add", "-A")
+    git("commit", "-q", "-m", "glow")
+
+    def make(**node):
         stack = {"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "topic", **node}, {"id": "P", "description": "later", "desc": "<b>x</b>"}]}
-        (self.tmp / "stack.json").write_text(json.dumps(stack))
-        err, out = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-            build.build(self.tmp / "stack.json", self.tmp / "out.html")
-        self.out = out.getvalue()
-        return data_of(self.tmp / "out.html")["nodes"], err.getvalue()
-
-    def test_pictures_come_from_the_branch_as_files_beside_the_page(self):
-        (a1, _), _ = self.build(description=f"![one](docs/a%20glow.png) ![two]({WEB}docs/a%20glow.png?raw=true)", pictures=[WEB])
-        shown = tags(a1["desc"], "img")
-        self.assertEqual([s["alt"] for s in shown], ["one", "two"])
-        self.assertEqual(len({s["src"] for s in shown}), 1, "the same picture is one file")
-        self.assertRegex(shown[0]["src"], r"^img/[0-9a-f]{40}\.png$")
-        self.assertEqual((self.tmp / shown[0]["src"]).read_bytes(), PNG)
-
-    def test_what_is_not_a_picture_in_the_branch_is_not_copied(self):
-        (a1, _), err = self.build(description=f"![fake](docs/fake.png) ![gone]({WEB}docs/gone.png) ![other](https://example.com/foo/blob/main/x.png) ![out](../stack.json) ![nul](docs/a%00b.png)", pictures=[WEB])
-        self.assertEqual(tags(a1["desc"], "img"), [])
-        self.assertFalse((self.tmp / "img").exists())
-        self.assertIn("docs/fake.png", err)
-        self.assertIn("docs/gone.png", err)
-        self.assertIn("docs/a%00b.png", err)
-
-    def test_the_build_names_the_pictures_of_this_page_only(self):
-        (a1, _), _ = self.build(description="![one](docs/a%20glow.png) ![two](docs/a%20glow.png)")
-        self.assertEqual(self.out, tags(a1["desc"], "img")[0]["src"] + "\n")
-        self.build(description="The picture is gone.")
-        self.assertEqual(self.out, "", "the file of the build before is still in img/, but it is not of this page")
-
-    def test_the_page_never_takes_html_from_stack_json(self):
-        nodes, _ = self.build(desc="<script>window.__pwn=1</script>")
-        self.assertEqual([n["desc"] for n in nodes], ["", ""])
-
-    def test_the_description_is_at_the_top_of_the_node(self):
-        render = (Path(build.__file__).parent / "js" / "render.js").read_text()
-        self.assertRegex(render, r'<div class="node-body">\$\{n\.desc\?`<div class="desc"><h3>Description</h3><div></div></div>`:\'\'\}<div class="verdict"')
-        self.assertNotIn("${n.desc}", render, "a description is never joined into the page's own markup, where its nesting could get out (tests/describe.js)")
-
-    def test_a_page_over_the_artifact_limit_is_warned_about(self):
-        _, err = self.build()
-        self.assertNotIn("16 MiB", err)
-        with unittest.mock.patch.object(build, "LIMIT", 1000):
-            _, err = self.build()
-        self.assertRegex(err, r"out\.html is [\d.]+ MiB, over the .* an artifact")
+        (tmp_path / "stack.json").write_text(json.dumps(stack))
+        build.build(tmp_path / "stack.json", tmp_path / "out.html")
+        return data_of(tmp_path / "out.html")["nodes"], *capsys.readouterr()
+    return make
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_pictures_come_from_the_branch_as_files_beside_the_page(built, tmp_path):
+    (a1, _), _, _ = built(description=f"![one](docs/a%20glow.png) ![two]({WEB}docs/a%20glow.png?raw=true)", pictures=[WEB])
+    shown = tags(a1["desc"], "img")
+    assert [s["alt"] for s in shown] == ["one", "two"]
+    assert len({s["src"] for s in shown}) == 1, "the same picture is one file"
+    assert re.fullmatch(r"img/[0-9a-f]{40}\.png", shown[0]["src"])
+    assert (tmp_path / shown[0]["src"]).read_bytes() == PNG
+
+
+def test_what_is_not_a_picture_in_the_branch_is_not_copied(built, tmp_path):
+    (a1, _), _, err = built(description=f"![fake](docs/fake.png) ![gone]({WEB}docs/gone.png) ![other](https://example.com/foo/blob/main/x.png) ![out](../stack.json) ![nul](docs/a%00b.png)", pictures=[WEB])
+    assert tags(a1["desc"], "img") == []
+    assert not (tmp_path / "img").exists()
+    for path in ("docs/fake.png", "docs/gone.png", "docs/a%00b.png"):
+        assert path in err
+
+
+def test_the_build_names_the_pictures_of_this_page_only(built):
+    (a1, _), out, _ = built(description="![one](docs/a%20glow.png) ![two](docs/a%20glow.png)")
+    assert out == tags(a1["desc"], "img")[0]["src"] + "\n"
+    _, out, _ = built(description="The picture is gone.")
+    assert out == "", "the file of the build before is still in img/, but it is not of this page"
+
+
+def test_the_page_never_takes_html_from_stack_json(built):
+    nodes, _, _ = built(desc="<script>window.__pwn=1</script>")
+    assert [n["desc"] for n in nodes] == ["", ""]
+
+
+def test_the_description_is_at_the_top_of_the_node():
+    render = (Path(build.__file__).parent / "js" / "render.js").read_text()
+    assert """<div class="node-body">${n.desc?`<div class="desc"><h3>Description</h3><div></div></div>`:''}<div class="verdict\"""" in render
+    assert "${n.desc}" not in render, "a description is never joined into the page's own markup, where its nesting could get out (tests/describe.js)"
+
+
+def test_a_page_over_the_artifact_limit_is_warned_about(built, monkeypatch):
+    assert "16 MiB" not in built()[2]
+    monkeypatch.setattr(build, "LIMIT", 1000)
+    assert re.search(r"out\.html is [\d.]+ MiB, over the .* an artifact", built()[2])

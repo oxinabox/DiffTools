@@ -5,6 +5,14 @@ The tags may still be nested wrongly, so the page parses each description by its
 import html
 import itertools
 import re
+import sys
+from pathlib import Path
+
+try:
+    from markdown_it import MarkdownIt
+except ImportError as error:
+    sys.exit(f"build.py: markdown-it-py cannot be imported ({error}). In {Path(__file__).resolve().parent} run: "
+             "poetry install && poetry run python build.py STACK.json OUT.html")
 
 WEB = re.compile(r"(?i)(https?://|mailto:)")
 
@@ -13,10 +21,6 @@ def markup(text, node_id, picture):
     """`picture(address)` is the file to show for a picture's address, or None: then its alt text is shown, as a link if the address is on the web."""
     if not text:
         return ""
-    try:
-        from markdown_it import MarkdownIt
-    except ImportError:
-        raise SystemExit(f"node {node_id} has a description, which needs markdown-it-py (pip install markdown-it-py)")
     ids = itertools.count()  # the page keeps a fold-out open by its id
 
     def raw(tokens, i, options, env):
