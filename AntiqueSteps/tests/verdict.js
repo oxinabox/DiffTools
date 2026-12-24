@@ -299,6 +299,24 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await upto(`document.getElementById("err").textContent.startsWith("Submit failed")`, "no way to tell", 13000); await b.ev(`__db.hangRead(null); document.getElementById("retry").click()`); await sleep(300);
     same("Retry finds it, and the error goes", [await state(), await b.ev(`document.getElementById("err").textContent`)], [["Submitted by you.", true, "No drafts, nothing to submit"], ""]);
 
+    // ---- the marker's answer is lost and only the list has it: the draft stays in the db, hidden; a reload shows which it was, and a verdict changed before that is a new draft
+    const err = () => b.ev(`document.getElementById("err").textContent`), LOST = "Submitted, but the database's answer was lost. Reload to check.";
+    const lose = async () => { await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(`__db.failAfter(1, "timeout", "^review/[^/]+$")`); await submit(); await sleep(400); };
+    for (const landed of [true, false]) {
+      await lose(); same("the answer was lost", [await state(), await err(), Object.keys(await docs(DR))], [["Submitted by you.", true, "No drafts, nothing to submit"], LOST, [DR + "v-A1"]]);
+      const seed = await docs(""); if (!landed) for (const k of Object.keys(seed)) if (/^review\/[^/]+$/.test(k)) delete seed[k];
+      await fresh({ seed }); await ready(); await sleep(300);
+      same(landed ? "reloaded, the marker is there: the leftover is not offered" : "reloaded, the marker is not there: the draft is back", await state(), landed ? ["Submitted by you.", true, "No drafts, nothing to submit"] : ["Draft, not submitted.", false, "1 draft, not submitted"]);
+    }
+    await lose(); await press("changes"); await sleep(200); same("changed before the reload: a new draft", await state(), ["Draft, not submitted.", false, "1 draft, not submitted"]);
+    await submit(); await sleep(400); same("...and that is what is sent next", [(await state())[0], (await sentRows())[0], await docs(DR)], ["Submitted by you.", ["changes", false], {}]);
+
+    // ---- Approve is saved, the write of Changes gives an error and lands after a Submit sent the Approve: what the reader pressed last shows as a draft as soon as a snapshot has it
+    await fresh(); await ready(); await press("approve"); await sleep(200); await b.ev(`__db.failAfter(1, "timeout", ${q(DR)}, 1200)`); await press("changes"); await sleep(200);
+    same("Changes is not saved, and the page says so", [await state(), (await err()).startsWith("Could not save the verdict on A1")], [["Draft, not submitted.", false, "1 draft, not submitted"], true]);
+    await submit(); await sleep(400); same("Approve is sent", [await state(), (await sentRows())[0]], [["Submitted by you.", true, "No drafts, nothing to submit"], ["approve", false]]);
+    await sleep(1200); same("Changes landed after all: it is a draft", [(await b.ev(panel)).pressed, await state()], [["changes"], ["Draft, not submitted.", false, "1 draft, not submitted"]]);
+
     // ---- the drafts list ends with an error: the verdict drafted stays shown, nothing can be set, and the panel says to reload
     await fresh(); await ready(); await press("changes"); await sleep(200); await b.ev(`__db.endRead("lists/drafts$")`); await sleep(100);
     const over = await b.ev(panel); same("the drafts list ended", [over.pressed, over.off, over.blockOff, over.confirm, over.clear, over.state], [["changes"], true, true, false, false, "Your drafts stopped updating: reload the page to set a verdict. The last one known here is a draft, not submitted."]);
