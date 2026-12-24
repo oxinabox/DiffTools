@@ -39,6 +39,7 @@ const del = body => `(c => c ? (c.querySelector(".del").click(), true) : false)(
 const ACTIONS = {
   add: (m, k) => ({ js: `(r => { if (document.querySelector(".composer")) return false; r.querySelector("button.add").click(); return ${typeSave("N" + k)}; })(${fx.row("a", 2)})`,
     to: { bodies: [...m.bodies, "N" + k], touched: "N" + k, before: null } }),
+  "add on the node": (m, k) => ({ js: `(() => { if (document.querySelector(".composer")) return false; document.getElementById("w-A1").click(); return ${typeSave("W" + k)}; })()`, to: { bodies: [...m.bodies, "W" + k], touched: "W" + k, before: null } }),
   edit: (m, k) => m.bodies.includes("keep") && { js: edit("keep", "E" + k), to: { bodies: m.bodies.map(b => b === "keep" ? "E" + k : b), touched: "E" + k, before: "keep" } },
   "edit again": (m, k) => m.touched && m.bodies.includes(m.touched) && { js: edit(m.touched, "T" + k), to: { bodies: m.bodies.map(b => b === m.touched ? "T" + k : b), touched: "T" + k, before: m.touched } },
   // the same draft set back to the text it had before (what a reviewer does after trying another wording), so an older list can agree with the write by chance
@@ -81,13 +82,15 @@ const MACTIONS = {
 };
 const isExt = n => /^other tab/.test(n);
 // another tab acts second, after a write that makes or changes the draft it acts on
-const WRITES = ["add", "edit", "edit again", "edit back"], VWRITES = ["set verdict", "change verdict", "tick blocking", "confirm again"];
-const CN = Object.keys(ACTIONS).filter(a => !isExt(a)), CEXT = Object.keys(ACTIONS).filter(isExt), VN = Object.keys(VACTIONS).filter(a => !isExt(a)), VEXT = Object.keys(VACTIONS).filter(isExt), MIX = ["add", "edit", "delete"];
+const WIDE = "add on the node", WRITES = [WIDE, "add", "edit", "edit again", "edit back"], VWRITES = ["set verdict", "change verdict", "tick blocking", "confirm again"];
+const CN = Object.keys(ACTIONS).filter(a => !isExt(a) && a !== WIDE), CEXT = Object.keys(ACTIONS).filter(isExt), VN = Object.keys(VACTIONS).filter(a => !isExt(a)), VEXT = Object.keys(VACTIONS).filter(isExt), MIX = ["add", "edit", "delete"];
 const MN = Object.keys(MACTIONS).filter(a => !isExt(a)), MEXT = Object.keys(MACTIONS).filter(isExt), BESIDE = ["add", "set verdict"];
 const ALL = { ...ACTIONS, ...VACTIONS, ...MACTIONS };
 // every ordered pair of comment actions, of verdict actions, and of a comment action with a verdict action (some of each, both orders: the comment ones that can stand next to a verdict)
 const PAIRS = [...CN.flatMap(a => [...CN, ...(WRITES.includes(a) ? CEXT : [])].map(b => [a, b])), ...VN.flatMap(a => [...VN, ...(VWRITES.includes(a) ? VEXT : [])].map(b => [a, b])),
   ...MIX.flatMap(a => VN.map(b => [a, b])), ...VN.flatMap(a => MIX.map(b => [a, b])),
+  // a comment on the whole node goes the way of a line's: a few pairs, not all
+  ...["add", "edit again", "delete the last touched", "set verdict", ...CEXT].map(b => [WIDE, b]), ...["add", "delete", "set verdict"].map(a => [a, WIDE]),
   ...MN.flatMap(a => [...MN, ...MEXT, ...BESIDE].map(b => [a, b])), ...BESIDE.flatMap(a => MN.map(b => [a, b]))];
 const sorted = l => [...l].sort();
 // the actions that always leave a draft, so they also run with no submitted verdict at all (`bare`): there a gap after Submit would read 'No verdict yet.'
