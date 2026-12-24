@@ -27,7 +27,7 @@ def repo(tmp_path_factory):
     def git(*args):
         return subprocess.run(["git", "-C", str(path), "-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "core.autocrlf=false", *args], check=True, capture_output=True).stdout
     git("init", "-q", "-b", "main")
-    for side, message in enumerate(["before", "after \r \u2028 a\x0cb \x1c c"]):
+    for side, message in enumerate(["before", "after \r \u2028 a\x0cb \x1c c \x1f d"]):
         for name, both in FILES.items():
             (path / name).write_bytes(both[side])
         git("add", "-A")
@@ -56,7 +56,7 @@ def test_the_diff_and_the_files_are_git_s_line_for_line(repo):
 def test_a_commit_s_subject_may_hold_other_line_breaks(repo):
     path, _, old, new = repo
     found, = gitread.commits(str(path), {}, "A1", new, [old])
-    assert found["subject"] == "after \r \u2028 a\x0cb \x1c c"
+    assert found["subject"] == "after \r \u2028 a\x0cb \x1c c \x1f d"
 
 
 def test_a_file_name_with_a_cr_is_refused_by_name(tmp_path):

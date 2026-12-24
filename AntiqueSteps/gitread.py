@@ -149,10 +149,10 @@ def merged_tree(repo, branches):
 
 
 def commits(repo, blobs, node_id, branch, bases):
-    log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%s%x1f%ad", branch, "--not", *bases)
+    log = git(repo, "log", "--reverse", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x1f%ad%x1f%s", branch, "--not", *bases)
     found = []
     for line in filter(None, log.split("\n")):
-        sha, subject, date = line.split("\x1f")
+        sha, date, subject = line.split("\x1f", 2)  # the subject last: it may hold any character
         # first parent, so a merge commit shows what it brought into this branch
         text, files, olds, generated, widths, pics = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
         found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated, "widths": widths, "pics": pics})
