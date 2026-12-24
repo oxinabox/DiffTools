@@ -53,15 +53,43 @@ test("...also when the device's clock stood still or was set back meanwhile: the
   s.failAfter(1, "timeout", "v-A1$", 9000); p.setVerdict("A1", "approve", false); await run(0); p.setVerdict("A1", "changes", false); await run(15000); assert.deepEqual([db(V).verdict, p.curOf("A1").verdict], ["changes", "changes"]); assert.equal(new Set(s.log.map(w => w.data.at)).size, 3);
 });
 
+// the next write of the doc whose DB call is `name` goes out late: ms later it lands, and its outcome is an error (a code), or nothing for 20 s and then the answer
+const lateNext = (s, p, name, pattern, code, ms) => {
+  if (code !== "no answer") return s.failAfter(1, code, pattern, ms);
+  const h = p.DB(), was = h[name]; h[name] = async (...a) => { h[name] = was; const out = new Promise(r => setTimeout(r, ms)).then(() => was(...a)); await new Promise(r => setTimeout(r, 20000)); throw Object.assign(new Error("no answer"), { out }); };
+};
+
+test("a discard that is still out, a second one that works, then a new verdict (or tick): when the first lands, the new one is written again", async t => {
+  clock(t);
+  for (const lag of [0, 300]) for (const code of ["timeout", "internal", "no answer"]) {
+    const at = code + ", lag " + lag, { s, p, db } = await open({ snapshotLag: lag }), id = p.fileMark("A1", "f"), first = code === "no answer" ? 21000 : 2000;
+    p.setVerdict("A1", "changes", false); await run(4000); lateNext(s, p, "dropDraft", "v-A1$", code, first + 10000); p.clearVerdict("A1"); await run(first); assert.notEqual(p.S.err, "", at); p.clearVerdict("A1"); await run(1500);
+    assert.deepEqual([db(V), p.own.waits(), p.S.err], [undefined, false, ""], at); p.setVerdict("A1", "comment", false); await run(1500); assert.equal(p.curOf("A1").verdict, "comment", at); await run(20000); assert.deepEqual([db(V)?.verdict, p.curOf("A1")?.verdict, p.own.waits()], ["comment", "comment", false], at);
+    const tick = () => p.toggleMark("A1", "f"), on = () => [!!p.markNow(id), Object.keys(s.docs(HOME + "marks/")).length];
+    tick(); await run(4000); lateNext(s, p, "putMark", "marks/", code, first + 10000); tick(); await run(first); tick(); await run(1500); tick(); await run(1500); assert.deepEqual(on(), [true, 1], at); await run(20000); assert.deepEqual(on(), [true, 1], at);
+  }
+});
+
+test("...the same with Submit's delete as one of the two", async t => {
+  clock(t);
+  for (const lag of [0, 300]) for (const code of ["timeout", "internal", "no answer"]) for (const how of ["the discard is out, Submit's delete works", "both are out", "Submit's delete is out, a verdict is set and discarded"]) {
+    const at = [how, code, "lag " + lag].join(", "), { s, p, db } = await open({ snapshotLag: lag }), first = code === "no answer" ? 21000 : 2000, late = ms => lateNext(s, p, "dropDraft", "v-A1$", code, first + ms); p.setVerdict("A1", "changes", false); await run(4000);
+    if (how.startsWith("Submit")) { late(10000); p.submit(); await run(first); p.setVerdict("A1", "approve", false); await run(1500); p.clearVerdict("A1"); await run(1500); }
+    else { late(10000); p.clearVerdict("A1"); await run(first); if (how === "both are out") late(4000); p.submit(); await run(first); }
+    p.setVerdict("A1", "comment", false); await run(1500); assert.equal(p.curOf("A1").verdict, "comment", at); await run(40000); assert.deepEqual([db(V)?.verdict, p.curOf("A1").source, p.curOf("A1").verdict, p.own.waits()], ["comment", "draft", "comment", false], at);
+  }
+});
+
+
 // another tab's writes: s.put and s.remove
 const byOther = (verdict, at) => ({ kind: "verdict", node: "A1", verdict, blocking: verdict === "changes", tips: { A1: T1 }, author: "u1", at });
 const noAnswer = p => { const h = p.DB(), { dropDraft } = h; h.dropDraft = async () => { h.dropDraft = dropDraft; await new Promise(r => setTimeout(r, 20000)); throw Object.assign(new Error("no answer"), { out: new Promise(() => {}) }); }; };
 
 test("a delete in doubt, the next verdict, and then another tab replaces that one and submits or discards its own: nothing is brought back", async t => {
   clock(t);
-  for (const how of ["submit", "clearVerdict"]) for (const doubt of ["error", "no answer"]) for (const end of ["submits", "discards"]) {
-    const at = [how, doubt, end].join(", "), { s, p, db } = await open(); p.setVerdict("A1", "comment", false); await run(4000); if (doubt === "error") s.failWrite(1, "timeout", "v-A1$"); else noAnswer(p); p[how]("A1"); await run(21000);
-    p.setVerdict("A1", "approve", false); await run(4000); assert.equal(db(V).verdict, "approve", at); const other = byOther("changes", Date.now()); s.put(V, other); await run(4000); assert.deepEqual([p.curOf("A1").source, p.curOf("A1").verdict], ["draft", "changes"], at);
+  for (const how of ["submit", "clearVerdict"]) for (const doubt of ["error", "no answer"]) for (const end of ["submits", "discards"]) for (const gap of [4000, 1000]) {   // 1000: this tab's own verdict is still believed over a snapshot (ACK_MS)
+    const at = [how, doubt, end, gap].join(", "), { s, p, db } = await open(); p.setVerdict("A1", "comment", false); await run(4000); if (doubt === "error") s.failWrite(1, "timeout", "v-A1$"); else noAnswer(p); p[how]("A1"); await run(21000);
+    p.setVerdict("A1", "approve", false); await run(gap); assert.equal(db(V).verdict, "approve", at); const other = byOther("changes", Date.now()); s.put(V, other); await run(gap); if (gap > 3000) assert.deepEqual([p.curOf("A1").source, p.curOf("A1").verdict], ["draft", "changes"], at);
     if (end === "submits") { const { kind, ...sent } = other; s.put("review/zz/verdicts/A1", { ...sent, batch: "zz", sent: Date.now() }); s.put("review/zz", { status: "submitted", count: 0, verdicts: 1, author: "u1", at: Date.now(), tips: {} }); await run(500); } s.remove(V); const n = s.log.length; await run(10000);
     assert.deepEqual([db(V), s.log.length, p.left().length], [undefined, n, 0], at); if (end === "submits") assert.deepEqual([p.curOf("A1").source, p.curOf("A1").verdict], ["submitted", "changes"], at);
   }
@@ -100,6 +128,14 @@ test("...it lands after the draft was deleted, or after its later wording was su
     const o = await open(), { s, p } = o; s.failAfter(1, "unavailable", "drafts/", 8000); write(p, "One."); await run(1500); const { id } = p.left()[0];
     if (end === "deleted") p.inTurn(id, () => p.track(p.DB().dropDraft(id, p.unsure(id, null)), id, null)); else { write(p, "Two.", id); await run(1500); p.submit(); } await run(12000);
     assert.deepEqual([Object.keys(s.docs(HOME + "drafts/")), bodies(p), bodies(await o.reload())], [[], [], []], end); assert.deepEqual(sent(s, "comments"), end === "deleted" ? [] : ["Two."]);
+  }
+});
+
+test("a comment's delete that ended in an error lands after the comment was reworded: it is written again, also when a snapshot has the new words before their answer", async t => {
+  clock(t);
+  for (const lag of [0, 300]) {
+    const { s, p } = await open({ snapshotLag: lag }); write(p, "One."); await run(4000); const { id } = p.left()[0]; s.failAfter(1, "timeout", "drafts/", 9000); p.inTurn(id, () => p.track(p.DB().dropDraft(id, p.unsure(id, null)), id, null)).catch(() => {}); await run(1500); assert.deepEqual(bodies(p), ["One."]);
+    write(p, "Two.", id); await run(1500); assert.deepEqual(bodies(p), ["Two."]); await run(12000); assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body)], [["Two."], ["Two."]], "lag " + lag);
   }
 });
 
