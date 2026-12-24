@@ -87,7 +87,7 @@ const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!
 // (refusedEdit: the draft's id. Asked at the refusal and again at every list, since the one that proves it may come later.)
 let refusedEdit=null;
 const editGone=()=>{const id=refusedEdit,c=S.compose;if(!id||S.saving||c?.edit!==id||S.dl!=='ok'||!own.confirmed()||own.waits(id)||own.raw().some(r=>r.id===id))return;
- const sent=S.subs.some(x=>x.id.startsWith(id+'-'));refusedEdit=newId=null;focusNext=stayed();
+ const sent=S.subs.some(x=>x.id.startsWith(id+'-'));refusedEdit=newId=null;own.forget([id]);focusNext=stayed();   // forget: its last save is believed for a while (writes.js), so it would still be shown and sent
  set({compose:{...c,edit:null},err:`This draft was ${sent?'submitted':S.loading||S.older?'deleted or submitted':'deleted'}. Your text is still here: Save draft keeps it as ${sent?'a second comment':'a new one'}.`})};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;refusedEdit=null;set({saving:true});
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again

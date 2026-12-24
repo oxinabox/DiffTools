@@ -180,6 +180,12 @@ test("the edit of a draft that is gone: refused once, then the box is a new comm
   }
 });
 
+test("...and the draft that is said to be gone is not shown and not sent, also right after its own save", async t => {
+  clock(t); const { s, p } = await open(); write(p, "One."); await run(200); const { id } = p.left()[0]; s.remove(`${HOME}drafts/${id}`);
+  await run(300); write(p, "Two.", id); await run(300); assert.match(p.S.err, /^This draft was deleted\./); assert.deepEqual([bodies(p), p.S.compose.body], [[], "Two."]);
+  p.submit(); await run(3000); assert.deepEqual([sent(s, "comments"), bodies(p)], [[], []]);
+});
+
 test("...a submitted batch that could not be read may hold it: then it says both", async t => {
   clock(t); const { s, p, id, save } = await editing({ hangRead: "^review/bx/comments" }); s.put("review/bx", { status: "submitted", count: 1, verdicts: 0, author: "u1", at: 5, tips: {} }); s.remove(`${HOME}drafts/${id}`); await run(12000); await save();
   assert.equal(p.S.err, `This draft was deleted or submitted. ${GONE}a new one.`);

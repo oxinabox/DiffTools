@@ -556,11 +556,12 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
 
     // ---- the draft whose edit box is open goes in another tab: Save is refused, the box stays with its text and the focus as a new comment, Submit is on again, and the next Save stores it
     for (const how of ["deleted", "submitted"]) {
-      await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await draft("a", 0, "First words."); await draft("a", 2, "Another one."); await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "editing"); await type(".composer textarea", "First words, better.");
+      await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await draft("a", 2, "Another one."); await draft("a", 0, "First words."); await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "editing"); await type(".composer textarea", "First words, better.");
       await ev(`(([p, d]) => { const id = p.split("/").at(-1); if (${how === "submitted"}) { __db.put("review/bx/comments/" + id + "-" + d.at, { ...d, batch: "bx" }); __db.put("review/bx", { status: "submitted", count: 1, verdicts: 0, author: "u1", at: Date.now(), tips: {} }); } __db.remove(p); })(Object.entries(__db.docs(${q(DRAFTS)})).find(([, d]) => d.body === "First words."))`); await sleep(100);
       await ev(`document.querySelector(".composer textarea").focus()`); await click(".composer .save"); await sleep(200);
       assert.deepEqual(await ev(`[document.querySelector(".composer textarea")?.value, document.activeElement?.matches(".composer textarea"), document.getElementById("submit").disabled, document.querySelector(".composer .where").textContent.slice(0, 11)]`), ["First words, better.", true, false, "New comment"], how + ": the box is a new comment");
       assert.match(await text("#err"), new RegExp(`^This draft was ${how}\\. Your text is still here`));
+      assert.deepEqual(await ev(`[...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent)`), ["Another one."], how + ": the card of the draft that is gone goes too, though it was saved a moment ago");
       await click(".composer .save"); await until(`!document.querySelector(".composer")`, "saved"); assert.deepEqual([Object.values(await ev(`__db.docs(${q(DRAFTS)})`)).map(d => d.body).sort(), await text("#err")], [["Another one.", "First words, better."], ""], how);
     }
 
