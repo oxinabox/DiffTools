@@ -24,6 +24,14 @@ for (const [name, [command, ...args]] of Object.entries(starters)) test(`${name}
   } finally { child.kill(); }
 });
 
+const script = dir => fs.readFileSync(path.join(root, dir, "check.sh"), "utf8");
 test("the check scripts start their browser through chromium.sh", () => {
-  for (const dir of ["AntiqueSteps", "BrightFlow", "Diffagram"]) assert.doesNotMatch(fs.readFileSync(path.join(root, dir, "check.sh"), "utf8"), /chromium\}" +-/, dir);
+  for (const dir of ["AntiqueSteps", "BrightFlow"]) assert.doesNotMatch(script(dir), /chromium\}" +-/, dir);
+});
+
+test("Diffagram's check script needs nothing outside its folder, and gives every browser the flags itself", () => {
+  assert.doesNotMatch(script("Diffagram"), /\.\.\/shared/);
+  const starts = script("Diffagram").replaceAll("\\\n", "").split("\n").filter(l => /chromium\}" +-/.test(l));
+  assert.ok(starts.length, "it starts a browser");
+  for (const line of starts) assert.deepEqual(SOFTWARE.filter(f => !line.split(/\s+/).includes(f)), [], "missing flags");
 });
