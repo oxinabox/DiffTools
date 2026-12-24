@@ -1,6 +1,17 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const { load } = require("./load.js");
-const { hunkGaps, fileOrder } = load(["hunkGaps", "fileOrder"], "AntiqueSteps/js/files.js");
+const { linesOf, hunkGaps, fileOrder } = load(["linesOf", "hunkGaps", "fileOrder"], "AntiqueSteps/js/files.js");
+
+test("linesOf: a file's lines from the table, without the empty one after its last newline", () => {
+  // the example of tests/test_page.py: "one\ntwo\nthree\n" and "one\nnew\nthree\n"
+  const lines = ["one", "two", "three", "", "new", "a\rb\u2028c"], of = (...runs) => [...linesOf(lines, runs)];
+  assert.deepEqual(of(0, 4), ["one", "two", "three"]);
+  assert.deepEqual(of(0, 1, 4, 1, 2, 2), ["one", "new", "three"]);
+  assert.deepEqual(of(0, 2), ["one", "two"], "no newline at the end");
+  assert.deepEqual(of(3, 1), [""], "an empty file");
+  assert.deepEqual(of(0, 1, 3, 1, 3, 1), ["one", ""], "a blank last line stays");
+  assert.deepEqual(of(5, 1, 3, 1), ["a\rb\u2028c"], "only \\n ends a line");
+});
 
 const h = t => ({ k: "h", t }), ctx = { k: " ", t: "x" };
 
