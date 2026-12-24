@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title><!--TITLE--></title>
+<meta name="claude:search" content="A code review page for a stack of git branches, styled as an antique wood-panelled library. A diagram shows each branch as a leather-bound book with its short hash and state; tick the branches to review and read their commits and diffs on parchment, with removed lines in red and added lines in green, and moved code joined by a red-to-green ribbon. Agent notes are pinned beside their lines, and every line has a + to comment on it.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* Light is a daylight reading room, dark a lamplit library at night; both stay wood and parchment. */
+:root{color-scheme:light dark;
+/* Local fonts only, so the page makes no network request: an old book face, else Georgia. */
+--serif:Palatino,'Palatino Linotype','Book Antiqua',Georgia,serif;
+--wood1:light-dark(#7a4d27,#2b170b);--wood2:light-dark(#8e5c30,#3a2010);--seam:light-dark(#4a2c12,#120904);
+--grain:light-dark(#00000014,#00000040);--grain2:light-dark(#ffffff0d,#ffffff08);--lamp:light-dark(#fff3d04d,#ffb44a38);
+--on-wood:light-dark(#fff6e2,#f3e2bd);--on-wood-soft:light-dark(#f1dfbd,#cdb68c);
+--paper:light-dark(#f7eed6,#2a2219);--paper2:light-dark(#fbf5e4,#231c14);--edge:light-dark(#d9c497,#4a3c29);
+--ink:light-dark(#2b1d0e,#f1e6cc);--soft:light-dark(#6e5636,#b8a37d);
+--brass:#c9a24a;--brass-hi:#f3dc94;--brass-lo:#7d5a1d;--gilt:#f1d48a;
+--leather:#4a3220;--ok:#2e5a38;--warn:#7c2a22;--idle:#5a4634;
+--add:light-dark(#d4ebc0,#23401d);--del:light-dark(#f4cfc4,#4e231d);
+--add-strong:light-dark(#aed892,#2f6526);--del-strong:light-dark(#e8a593,#7d2f24);
+/* Syntax: muted inks for parchment, each at least 4.5:1 on every row tint in both themes. */
+--syn-k:light-dark(#6a2a08,#fbd2ad);--syn-s:light-dark(#1d4522,#c4e6a8);--syn-c:light-dark(#4a4034,#e0d7c4);
+--syn-n:light-dark(#5a3c00,#f3d697);--syn-b:light-dark(#1b4750,#b3e0e2);--syn-f:light-dark(#1a3966,#c3dbf6);
+--ribbon:light-dark(#8e1f2b,#b2343f);--focus:#ffd257}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{color:var(--on-wood);font:18px/1.55 var(--serif);font-variant-numeric:lining-nums;overflow-x:clip;
+ background:radial-gradient(ellipse 80% 45% at 50% 0,var(--lamp),transparent 70%) fixed,
+ repeating-linear-gradient(90deg,var(--seam) 0 3px,transparent 3px 260px),
+ repeating-linear-gradient(91deg,var(--grain) 0 1px,transparent 1px 9px,var(--grain2) 9px 11px,transparent 11px 23px),
+ repeating-linear-gradient(89.3deg,transparent 0 37px,var(--grain) 37px 40px,transparent 40px 71px),
+ linear-gradient(90deg,var(--wood1),var(--wood2) 50%,var(--wood1))}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,5vw,56px)}
+h2{font-size:30px}
+h3{font-size:23px;margin:22px 0 8px}
+code,pre,.mono{font-family:'IBM Plex Mono',monospace}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 6px #1a0e07}
+/* Wide enough for 120-character lines at 1366px; margins stay at most 24px. */
+.wrap{max-width:2200px;margin:0 auto;padding:0 clamp(8px,1.5vw,24px)}
+body>header{padding:clamp(26px,4vw,52px) 0 18px}
+.eyebrow{font:600 14px 'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-hi)}
+body>header p{max-width:70ch;color:var(--on-wood-soft)}
+/* A shelf: content resting on a plank. */
+.shelf{margin:18px 0 44px}
+.shelf::after{content:"";display:block;height:16px;margin:10px -10px 0;border-radius:2px;background:repeating-linear-gradient(92deg,#0000 0 13px,#00000022 13px 15px),linear-gradient(#a8703a,#6f4521 55%,#3a2210);box-shadow:0 10px 14px #0008}
+.paper{background:radial-gradient(ellipse at 50% 40%,var(--paper2),var(--paper));color:var(--ink);border:1px solid var(--edge);border-radius:4px;box-shadow:inset 0 0 40px #8a6a3022,0 6px 16px #0006}
+.scroll{overflow-x:auto;padding:14px}
+#diagram{display:block;width:100%;min-width:640px;height:auto}
+.book .cover{fill:var(--idle);stroke:#0007;stroke-width:1}.book.ok .cover{fill:var(--ok)}.book.warn .cover{fill:var(--warn)}
+.book.idle .cover{stroke:var(--gilt);stroke-dasharray:5 4;stroke-width:1.5}
+.book .band{fill:url(#brass)}
+.book text,.base text{fill:var(--gilt);text-anchor:middle}
+.t1{font:700 19px var(--serif);font-variant-numeric:lining-nums}.t2{font:12px 'IBM Plex Mono',monospace}.t3{font:600 13px var(--serif);letter-spacing:.04em}
+.book.off>:not(.ring){opacity:.38;filter:grayscale(1)}
+.book{cursor:pointer}.book:focus-visible{outline:none}
+.ring{fill:none;stroke:none;stroke-width:3}.book:hover .ring{stroke:var(--soft)}.book:focus-visible .ring{stroke:var(--ink)}
+/* A pending step: an empty parchment outline of a book, labelled "pending", not a control. */
+.book.pending{cursor:default}.book.pending:hover .ring{stroke:none}
+.book.pending .cover{fill:var(--paper);stroke:var(--soft);stroke-dasharray:6 4;stroke-width:2}.book.pending .band{opacity:.35}.book.pending text{fill:var(--ink)}
+#catalogue li.pending{border-left:12px dashed var(--soft)}
+.plank{fill:url(#plank)}
+.base rect{fill:url(#brass);stroke:var(--brass-lo)}.base text{fill:#2b1d0e}
+.edge{stroke:var(--soft);stroke-width:2;fill:none}.arrow{fill:var(--soft)}
+#catalogue{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+#catalogue li{padding:12px 16px;border-left:12px solid var(--leather)}
+#catalogue li.ok{border-left-color:var(--ok)}#catalogue li.warn{border-left-color:var(--warn)}
+#catalogue label{display:flex;gap:10px;align-items:baseline;cursor:pointer;font-weight:600}
+#catalogue input{accent-color:var(--brass);width:20px;height:20px;flex:none;align-self:center}
+#catalogue p{margin:6px 0 0}
+.meta{color:var(--soft);font-size:15px;overflow-wrap:anywhere}
+.state{display:inline-block;border:1px solid currentColor;border-radius:3px;padding:0 7px;font-size:14px;font-variant:small-caps;letter-spacing:.05em}
+section.node{margin:0 0 34px;padding:0 0 18px;border:2px solid var(--brass-lo);box-shadow:0 0 0 6px var(--leather),0 0 0 8px var(--brass),0 18px 30px #0009}
+section.node>header{background:linear-gradient(var(--leather),#2e1e12);color:var(--gilt);padding:14px 20px;margin:0 0 6px}
+section.node>header p{color:#e8d5a6;margin:4px 0 0}
+.node-body{padding:0 12px}
+.spine{display:inline-block;background:linear-gradient(90deg,var(--brass-lo),var(--brass-hi) 45%,var(--brass) 60%,var(--brass-lo));color:#2b1d0e;border-radius:3px;padding:0 10px;margin-right:10px;font-family:'IBM Plex Mono',monospace;font-size:22px}
+.commits{list-style:none;padding:0;margin:0}
+.commits details{border-top:1px solid var(--edge)}
+.commits summary::before{content:"▸";color:var(--soft)}.commits details[open] summary::before{content:"▾"}
+.commits summary{list-style:none;cursor:pointer;padding:6px 4px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.commits summary code{color:var(--soft)}
+.commits time{color:var(--soft);font-size:15px;margin-left:auto}
+.diffset{position:relative;margin:10px 0}.diffset.moves{padding-left:44px}
+.diffset>svg{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none;z-index:1}
+.files{display:grid;gap:16px}
+.file{background:var(--paper2);border:1px solid var(--edge);border-radius:4px;overflow:hidden;box-shadow:0 3px 8px #0003}
+.file h4{margin:0;font:600 14px 'IBM Plex Mono',monospace;padding:9px 14px;background:var(--paper);border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.file h4 em{font:600 13px var(--serif);font-style:normal;background:var(--leather);color:var(--gilt);border-radius:3px;padding:0 8px;margin-left:8px;white-space:nowrap}
+/* One grid track as wide as the widest row (or the box), so every row's tint reaches the edge when the box scrolls. */
+.code{overflow-x:auto;display:grid}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
+.row{display:grid;grid-template-columns:3em 3em 2.2em minmax(max-content,1fr) 40px;align-items:center;font:13px/1.6 'IBM Plex Mono',monospace}
+.row pre{margin:0;white-space:pre;padding-right:12px}
+.row .n{color:var(--soft);text-align:right;padding-right:8px;user-select:none}
+.row .s{font-weight:600;text-align:center;white-space:nowrap}
+.row.a{background:var(--add)}.row.d{background:var(--del)}
+/* Syntax classes from build.py: keyword, string, comment, number or constant, type or builtin, function or macro. */
+.t-k{color:var(--syn-k)}.t-s{color:var(--syn-s)}.t-c{color:var(--syn-c);font-style:italic}.t-n{color:var(--syn-n)}.t-b{color:var(--syn-b)}.t-f{color:var(--syn-f)}
+/* Changed words in a paired line: the stronger tint, and an underline so it is not colour alone. */
+.row .w{text-decoration:underline 2px color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:3px}
+.row.a .w{background:var(--add-strong)}.row.d .w{background:var(--del-strong)}
+/* Moved lines keep the removed/added colours; the ⇢ and the left band mark them as moved. */
+.row.m{box-shadow:inset 4px 0 0 var(--soft)}
+.row.m .s::after{content:"⇢"}
+.row.h{background:var(--paper);color:var(--soft);font-style:italic}
+.row pre.gap{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.row pre.gap:hover,.row pre.gap:focus-visible{color:var(--ink)}
+.row button{width:34px;height:26px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:700 16px var(--serif);cursor:pointer;opacity:0;justify-self:center;position:sticky;right:5px}
+.row:hover button,.row button:focus-visible{opacity:1}
+@media(hover:none){.row button{opacity:.85}}
+/* A folded generated file: its counts and a brass button to show its diff. */
+.file h4 .counts{font-weight:400;color:var(--soft);margin-left:8px}
+.show-gen{margin-left:12px;padding:2px 12px;border:1px solid var(--brass-lo);border-radius:4px;background:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));color:#2b1d0e;font:600 14px var(--serif);cursor:pointer}
+.tag{font:600 14px var(--serif);background:var(--leather);color:var(--gilt);border-radius:3px;padding:1px 10px;margin:6px 0 6px 8em;display:inline-block}
+.ribbon-arrow{fill:none;stroke:var(--soft);stroke-width:4;stroke-linecap:round}.ribbon-head{fill:var(--soft)}
+/* A margin note: parchment slip pinned with brass, marked with a bookmark ribbon. */
+.note{position:relative;margin:8px 14px 12px 8em;max-width:72ch;padding:8px 14px 8px 30px;background:var(--paper);border:1px solid var(--edge);box-shadow:2px 3px 6px #0004;font:16px/1.45 var(--serif);transform:rotate(-.3deg)}
+.note::before{content:"";position:absolute;left:8px;top:-4px;width:12px;height:calc(100% + 12px);background:var(--ribbon);clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%)}
+.note::after{content:"";position:absolute;right:10px;top:-6px;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,var(--brass-hi),var(--brass) 50%,var(--brass-lo))}
+.loose{margin:10px 0}.loose .note{margin-left:0}
+.empty{color:var(--soft);font-style:italic}
+footer{padding:10px 0 40px;font-size:16px;color:var(--on-wood-soft)}
+#tip{font-weight:600;color:var(--on-wood)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="eyebrow">AntiqueSteps · branch stack review</div>
+<h1 id="title"></h1>
+<p id="intro"></p>
+</div></header>
+<main class="wrap">
+<section class="shelf" aria-labelledby="h-stack">
+<h2 id="h-stack">The stack</h2>
+<div class="paper scroll" style="margin-top:12px"><svg id="diagram" role="group"></svg></div>
+<ul id="catalogue" aria-label="Branches to review"></ul>
+</section>
+<p id="none" class="paper" style="padding:14px 18px" hidden>No branches are ticked. Tick one in the catalogue above to read its commits and diff.</p>
+<div id="review"></div>
+</main>
+<footer><div class="wrap"><span id="tip">Comments are saved on this page, so Claude can read them back later.</span> Each branch's diff is against its parent branch from where they meet, or, for a branch with several parents, against the merge of them. Red lines were removed, green lines added. In a changed line, the words that changed are a darker red or green, underlined. Lines with a ⇢ and a band on the left moved unchanged, and a ribbon runs from where they were (red) to where they go (green).</div></footer>
+<!--DATA-->
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent),byId=Object.assign(Object.create(null),Object.fromEntries(D.nodes.map(n=>[n.id,n])));
+// Tables keyed by node id have no prototype, so ids like toString or constructor are plain keys.
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tone=n=>['ok','warn','idle'].includes(n.tone)?n.tone:'idle';
+document.getElementById('title').textContent=D.title;document.getElementById('intro').textContent=D.intro;
+
+// BrightFlow's diff parser and move finder, inserted by build.py: parse(text) -> files, findMoves(files) -> moves.
+/*BRIGHTFLOW*/
+
+const cls={'+':'a','-':'d',' ':'',h:'h'},sign={'+':'+','-':'−',' ':'',h:''};
+const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.text)}</aside>`;
+const sets=[];
+// Changed words. Tokens are words, whitespace runs and single other characters; L[i][j] is the LCS length of x[i..] and y[j..].
+const toks=s=>s.match(/\w+|\s+|[^\w\s]/gu)??[];// u: a character outside the BMP is one token, not two halves
+const lcs=(x,y)=>{const L=Array.from({length:x.length+1},()=>new Uint16Array(y.length+1));
+ for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)L[i][j]=x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);return L};
+const sim=(a,b)=>{const x=toks(a),y=toks(b);return x.length>400||y.length>400?0:lcs(x,y)[0][0]/Math.max(x.length,y.length,1)};
+// [ranges of a, ranges of b]: [start, end) character ranges of the tokens outside the LCS, adjacent ones merged.
+// null when either line is over 400 tokens or they share under 30% of the longer one's tokens: a rewrite is just tinted.
+const wordDiff=(a,b)=>{const x=toks(a),y=toks(b);if(x.length>400||y.length>400)return null;
+ const L=lcs(x,y),kx=new Set(),ky=new Set();if(L[0][0]<.3*Math.max(x.length,y.length))return null;
+ for(let i=0,j=0;i<x.length&&j<y.length;)if(x[i]===y[j]){kx.add(i++);ky.add(j++)}else if(L[i+1][j]>=L[i][j+1])i++;else j++;
+ const ranges=(t,kept)=>{const out=[];let at=0;
+  t.forEach((s,i)=>{if(!kept.has(i)){if(out.at(-1)?.[1]===at)out.at(-1)[1]+=s.length;else out.push([at,at+s.length])}at+=s.length});return out};
+ return [ranges(x,kx),ranges(y,ky)]};
+// In each block of removed then added rows (moved rows left out), pair line i with line i when the runs are the same
+// length, else greedily by similarity of at least 0.5, and mark each pair's changed words on its rows (r.w).
+// shortcut: the greedy pairing compares every removed line with every added one; cap the block if huge blocks get slow.
+const markWords=f=>{for(let i=0;i<f.rows.length;){if(f.rows[i].k!=='-'){i++;continue}
+ let j=i,e;while(f.rows[j]?.k==='-')j++;for(e=j;f.rows[e]?.k==='+';)e++;
+ const del=f.rows.slice(i,j).filter(r=>!r.mv),add=f.rows.slice(j,e).filter(r=>!r.mv),used=new Set();
+ const pairs=del.length===add.length?del.map((d,x)=>[d,add[x]]):del.flatMap(d=>add.map(a=>[sim(d.t,a.t),d,a])).filter(p=>p[0]>=.5)
+  .sort((p,q)=>q[0]-p[0]).filter(([,d,a])=>!used.has(d)&&!used.has(a)&&used.add(d).add(a)).map(([,d,a])=>[d,a]);
+ for(const [d,a] of pairs){const w=wordDiff(d.t,a.t);if(w)[d.w,a.w]=w}
+ i=e}};
+// A row's code: syntax spans from build.py's runs (a class letter and a length per run; '.' is plain), and over them the
+// changed-word marks (ranges), each mark wrapping the syntax spans inside it. Runs that do not add up to the line are ignored.
+const synLines=Object.create(null);
+const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
+ return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
+const code=(t,runs,marks=[])=>{let seg=[],at=0;
+ for(const [,c,n] of (runs??'').matchAll(/([a-z.])(\d+)/g)){seg.push([at,at+ +n,c]);at+=+n}
+ if(at!==t.length)seg=[[0,t.length,'.']];
+ const paint=(a,b)=>seg.filter(([s,e])=>e>a&&s<b).map(([s,e,c])=>{const x=esc(t.slice(Math.max(s,a),Math.min(e,b)));return c==='.'?x:`<span class="t-${c}">${x}</span>`}).join('');
+ let html='';at=0;for(const [a,b] of marks){html+=paint(at,a)+`<span class="w">${paint(a,b)}</span>`;at=b}return html+paint(at,t.length)};
+// ?order=original keeps git's file order in moved-code columns; check.sh uses it to measure what the greedy order saves.
+const ORIGINAL_ORDER=new URLSearchParams(location.search).get('order')==='original';
+// One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
+// blobs: {path: blob id} of the files' new sides; their text in D.blobs fills in the lines git left out.
+// generated: paths of generated files, shown collapsed and left out of move detection.
+const diffset=(id,text,notes=[],blobs={},generated=[],olds={})=>{
+ const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f));
+ files.forEach(f=>gen(f)||markWords(f));
+ if(!files.length)return '<p class="empty">No file changes.</p>';
+ // g: hidden lines this row toggles, shown `where` (above or below) it
+ const row=(f,fi,r,rid,ri,g,where)=>{
+  const out=moves.find(m=>m.from[0]===fi&&m.from[1]===ri),inn=moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
+  const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
+  return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
+  `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(olds[f.path]??[]),r.o):runsOf(f.path,blobs[f.path],r.n),r.w)}</pre>`)+
+  `<button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
+ // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
+ // A deleted generated file is its name only: build.py cut its lines.
+ const file=(f,fi)=>{if(gen(f)&&f.tag==='deleted')return `<div class="file"><h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
+  const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let end=0,off=0,html='';
+  // New lines a..b as context rows (old = new + off), hidden unless a note sits in them.
+  const gap=(a,b)=>{if(!lines||a>b)return null;const rows=Array.from({length:b-a+1},(_,i)=>row(f,fi,{k:' ',t:lines[a+i-1],o:a+i+off,n:a+i},`${p}-x${a+i}`)).join('');
+   const g={id:`${p}-g${a}`,n:b-a+1,open:rows.includes('class="note"')};g.html=`<div class="gaprows" id="${g.id}"${g.open?'':' hidden'}>${rows}</div>`;return g};
+  f.rows.forEach((r,ri)=>{let g=null;
+   if(r.k==='h'){// a zero-length side starts after its line, not on it
+    const h=r.t.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?/),ol=+(h[2]??1),nl=+(h[4]??1),os=+h[1]+!ol,ns=+h[3]+!nl;
+    off=os-ns;g=gap(end+1,ns-1);end=ns+nl-1;off+=ol-nl}
+   html+=(g?g.html:'')+row(f,fi,r,`${p}-r${ri}`,ri,g,'above')});
+  const below=gap(end+1,lines?.length??0);
+  if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
+  if(!gen(f))return `<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${html}</div></div>`;
+  const count=k=>f.rows.filter(r=>r.k===k).length,n=count('+')+count('-');
+  return `<div class="file"><h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>
+<button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4><div class="code" id="${p}-code" hidden>${html}</div></div>`};
+ // Greedy, to keep arrows short: rank file pairs by lines moved between them; going down the ranking, a pair's files are
+ // placed next to each other, or the unplaced one next to its placed partner. Unmoved files keep git's order above.
+ const weight={};moves.forEach(m=>{const k=m.from[0]+' '+m.to[0];weight[k]=(weight[k]||0)+m.len});
+ const linked=[];
+ for(const [s,d] of Object.keys(weight).sort((a,b)=>weight[b]-weight[a]).map(k=>k.split(' ').map(Number))){
+  const si=linked.indexOf(s),di=linked.indexOf(d);
+  if(si<0&&di<0)linked.push(s,d);else if(di<0)linked.splice(si+1,0,d);else if(si<0)linked.splice(di,0,s)}
+ const order=ORIGINAL_ORDER?[...files.keys()]:[...files.keys()].filter(i=>!linked.includes(i)).concat(linked);
+ moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
+ if(moves.length)sets.push({id,moves});
+ return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${order.map(i=>file(files[i],i)).join('')}</div></div>`};
+
+const short=s=>s.slice(0,9);
+// A pending node already says pending, so a state of 'pending' is not repeated.
+const stateOf=n=>n.pending&&n.state==='pending'?'':n.state||'';
+// Pending steps have no branch yet: a book in the diagram and a line in the catalogue, nothing to review.
+const R=D.nodes.filter(n=>!n.pending);
+document.getElementById('catalogue').innerHTML=D.nodes.map(n=>n.pending?`<li class="paper pending"><b><span class="mono">${n.id}</span> ${esc(n.title||'')}</b>
+<div class="meta"><span class="state">${esc(stateOf(n))}</span> pending: no branch yet</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`:`<li class="paper ${tone(n)}"><label><input type="checkbox" value="${n.id}"><span><span class="mono">${n.id}</span> ${esc(n.title||n.branch)}</span></label>
+<div class="meta"><span class="state">${esc(n.state||'')}</span> <code>${esc(n.branch)}</code> <code>${short(n.tip)}</code> · ${n.commits.length} commit${n.commits.length===1?'':'s'}</div>${n.summary?`<p>${esc(n.summary)}</p>`:''}</li>`).join('');
+
+document.getElementById('review').innerHTML=R.map(n=>{
+ const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds),loose=notes.filter(x=>!x.shown);
+ return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
+<p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)} · ${esc(n.state||'')}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
+<div class="node-body">${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="c-${n.id}-${c.sha.slice(0,12)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`}).join('');
+
+// Stack diagram: a column per depth, the base ref first; each branch a leather-bound book on a shelf.
+const W=150,H=66,GX=60,GY=34,depth=Object.create(null);
+const d=n=>depth[n.id]??=n.parents?.length?Math.max(...n.parents.map(p=>d(byId[p])))+1:1;
+D.nodes.forEach(d);
+const cols=[[null]];D.nodes.forEach(n=>(cols[depth[n.id]]??=[]).push(n));
+const BW=Math.max(W,D.main.length*7.4+24),rows=Math.max(...cols.map(c=>c.length)),pos=Object.create(null);
+cols.forEach((c,ci)=>c.forEach((n,ri)=>pos[n?n.id:'']={x:ci?BW+GX+(ci-1)*(W+GX):0,y:GY/2+((rows-c.length)/2+ri)*(H+GY)}));
+// An edge that skips a column runs along a lane below the rows, so it never crosses a book.
+const lane=rows*(H+GY)+4,skips=D.nodes.some(n=>n.parents?.some(p=>depth[n.id]-depth[p]>1));
+const w=BW+(cols.length-1)*(W+GX),h=rows*(H+GY)+(skips?12:0);
+const edge=(a,b)=>{const p=pos[a],q=pos[b],x1=p.x+(a?W:BW),y1=p.y+H/2,y2=q.y+H/2,xm=q.x-GX/2;
+ return `<path class="edge" d="M${x1} ${y1}${a&&depth[b]-depth[a]>1?`H${x1+GX/2}V${lane}`:''}H${xm}V${y2}H${q.x-2}" marker-end="url(#ah)"/>`};
+const dg=document.getElementById('diagram');
+dg.setAttribute('viewBox',`0 0 ${w} ${h}`);dg.setAttribute('width',w);dg.setAttribute('height',h);
+dg.setAttribute('aria-label',D.nodes.map(n=>`${n.id} (${[n.pending&&'pending',stateOf(n)].filter(Boolean).join(', ')||'no state'}) ${n.parents?.length?'builds on '+n.parents.join(' and '):'starts from '+D.main}`).join('; '));
+dg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="arrow" d="M0 0L10 5L0 10z"/></marker>
+<linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d5a1d"/><stop offset=".45" stop-color="#f3dc94"/><stop offset=".6" stop-color="#c9a24a"/><stop offset="1" stop-color="#7d5a1d"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+<linearGradient id="plank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8703a"/><stop offset="1" stop-color="#3a2210"/></linearGradient></defs>`+
+ D.nodes.flatMap(n=>n.parents?.length?n.parents.map(p=>edge(p,n.id)):[edge('',n.id)]).join('')+
+ `<g class="base"><rect x="0" y="${pos[''].y+H/2-22}" width="${BW}" height="44" rx="4"/><text class="t3" x="${BW/2}" y="${pos[''].y+H/2-4}">base</text><text class="t2" x="${BW/2}" y="${pos[''].y+H/2+13}">${esc(D.main)}</text></g>`+
+ D.nodes.map(n=>{const {x,y}=pos[n.id],c=x+W/2;return (n.pending?`<g class="book pending" id="book-${n.id}"><title>${esc(n.title||'')} (pending)</title>`:
+ `<g class="book ${tone(n)}" id="book-${n.id}" tabindex="0" role="checkbox" aria-checked="false" aria-label="${n.id} ${esc(n.title||n.branch)}"><title>${esc(n.title||n.branch)}</title>`)+`
+<rect class="ring" x="${x-8}" y="${y-6}" width="${W+16}" height="${H+19}" rx="7"/><rect class="plank" x="${x-6}" y="${y+H}" width="${W+12}" height="7" rx="1"/>
+<rect class="cover" x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5" fill="url(#sheen)"/><rect class="band" x="${x+10}" y="${y}" width="5" height="${H}"/><rect class="band" x="${x+W-15}" y="${y}" width="5" height="${H}"/>
+<text class="t1" x="${c}" y="${y+23}">${esc(n.id)}</text><text class="t2" x="${c}" y="${y+40}">${n.pending?'pending':short(n.tip)}</text><text class="t3" x="${c}" y="${y+57}">${esc(stateOf(n))}</text></g>`}).join('');
+
+// Moved-code ribbons, drawn over each visible diff that has moves: a band through the left gutter from the moved-from
+// rows (red) to the moved-to rows (green), with an arrow along it.
+const draw=()=>{for(const {id,moves} of sets){const el=document.getElementById(id);if(!el.offsetParent)continue;
+ const svg=el.querySelector('svg'),box=el.getBoundingClientRect(),hh=el.scrollHeight;
+ svg.setAttribute('height',hh);svg.setAttribute('viewBox',`0 0 ${box.width} ${hh}`);
+ const r=i=>document.getElementById(i).getBoundingClientRect(),t=y=>y-box.top;
+ let total=0;// vertical length of all arrows, for check.sh
+ svg.innerHTML=`<defs><marker id="mv-${id}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path class="ribbon-head" d="M0 0L10 5L0 10z"/></marker></defs>`+
+ moves.map((m,i)=>{const [a1,a2,b1,b2]=m.ids.map(r),ya=t(a1.top),yA=t(a2.bottom),yb=t(b1.top),yB=t(b2.bottom),ym=(ya+yA)/2,yn=(yb+yB)/2;
+  const xa=document.getElementById(m.ids[0]).closest('.file').getBoundingClientRect().left-box.left,gx=4+Math.min(i,4)*6,gi=gx+12,gm=gx+6;
+  total+=Math.abs(ym-yn);
+  // both outlines start at the first moved-from row, and the outer one joins the far ends of the two blocks
+  const band=ya<yb?`M${xa} ${ya}C${gx} ${ya} ${gx} ${yB} ${xa} ${yB}L${xa} ${yb}C${gi} ${yb} ${gi} ${yA} ${xa} ${yA}z`
+   :`M${xa} ${ya}L${xa} ${yA}C${gx} ${yA} ${gx} ${yb} ${xa} ${yb}L${xa} ${yB}C${gi} ${yB} ${gi} ${ya} ${xa} ${ya}z`;
+  return `<linearGradient id="rg-${id}-${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${ym}" x2="0" y2="${yn}"><stop offset="0" style="stop-color:var(--del)"/><stop offset="1" style="stop-color:var(--add)"/></linearGradient>`+
+   `<path class="ribbon" fill="url(#rg-${id}-${i})" d="${band}"/><path class="ribbon-arrow" d="M${xa} ${ym}C${gm} ${ym} ${gm} ${yn} ${xa-6} ${yn}" marker-end="url(#mv-${id})"/>`}).join('');
+ el.dataset.arrows=Math.round(total)}};
+new ResizeObserver(draw).observe(document.getElementById('review'));
+document.fonts?.ready.then(draw);
+
+// Selection lives in the checkboxes; it and the open commits survive a republish through the viewer's hot snapshot.
+const boxes=[...document.querySelectorAll('#catalogue input')];
+const apply=()=>{const sel=new Set(boxes.filter(b=>b.checked).map(b=>b.value));
+ for(const n of R){const bk=document.getElementById('book-'+n.id);document.getElementById('node-'+n.id).hidden=!sel.has(n.id);bk.classList.toggle('off',!sel.has(n.id));bk.setAttribute('aria-checked',sel.has(n.id))}
+ document.getElementById('none').hidden=sel.size>0;draw()};
+document.getElementById('catalogue').addEventListener('change',apply);
+// A book in the diagram is a second tick box for its node.
+const toggle=g=>{const b=boxes.find(b=>'book-'+b.value===g.id);b.checked=!b.checked;apply()};
+dg.addEventListener('click',e=>{const g=e.target.closest('.book:not(.pending)');if(g)toggle(g)});
+dg.addEventListener('keydown',e=>{const g=e.target.closest('.book:not(.pending)');if(g&&(e.key===' '||e.key==='Enter')){e.preventDefault();toggle(g)}});
+const start=s=>{const sel=new Set(s.sel??D.selected);boxes.forEach(b=>b.checked=sel.has(b.value));
+ (s.open??[]).forEach(id=>{const e=document.getElementById(id);if(e)e.open=true});apply()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({sel:boxes.filter(b=>b.checked).map(b=>b.value),open:[...document.querySelectorAll('details[open]')].map(e=>e.id)}));
+hot?.ready?hot.ready(start):start(hot?.data??{});
+
+// A hunk header (or the row after the last hunk) shows or hides the unchanged lines git left out there.
+const reveal=g=>{const w=document.getElementById(g.getAttribute('aria-controls'));w.hidden=!w.hidden;g.setAttribute('aria-expanded',!w.hidden);draw()};
+const review=document.getElementById('review');
+review.addEventListener('click',e=>{const g=e.target.closest('pre.gap');if(g)reveal(g)});
+// A generated file's diff stays folded until asked for.
+review.addEventListener('click',e=>{const b=e.target.closest('.show-gen');if(!b)return;const c=document.getElementById(b.getAttribute('aria-controls'));
+ c.hidden=!c.hidden;b.setAttribute('aria-expanded',!c.hidden);b.textContent=b.textContent.replace(/^\w+/,c.hidden?'Show':'Hide');draw()});
+review.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&e.target.matches('pre.gap')){e.preventDefault();reveal(e.target)}});
+
+const cm=window.claude?.use?.('comments');
+document.getElementById('review').addEventListener('click',async e=>{
+ const b=e.target.closest('.row button');if(!b)return;
+ const c=await cm;
+ if(!c){document.getElementById('tip').textContent='Commenting isn\'t available in this view. Use the Comment button at the top of the page instead.';return}
+ try{await c.openComposer({element:b.closest('.row')})}catch{document.getElementById('tip').textContent='Couldn\'t open the comment box. Try the Comment button at the top of the page.'}
+});
+}
+</script>
+</body>
+</html>

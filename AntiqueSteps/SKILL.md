@@ -1,0 +1,98 @@
+---
+name: antiquesteps
+description: Use when a user wants to review a stack of git branches (each branch building on another) in one page, e.g. "show me the A1..B3 stack so I can review it". Draws the stack as a diagram, groups each branch's own commits with their diffs, and publishes a commentable diff browser artifact in an antique library style, with agent notes pinned to lines.
+---
+
+# AntiqueSteps
+
+One page for a stack of branches: a diagram of the stack, a tick box per branch, and for each ticked branch its own commits and its whole diff against its parent branch.
+
+Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `chromium` only for `check.sh`. It reads `../BrightFlow/page.html` for the diff parser and move finder, so keep the two folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+
+| File | Use |
+|---|---|
+| `build.py` + `page.html` | `stack.json` (+ `notes.json`) and git into one HTML page |
+| `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json` and `notes.json` |
+| `check.sh` | builds and renders the example; run after changing `page.html` or `build.py` |
+
+## 1. Describe the stack
+
+Write `stack.json` anywhere; keep it outside this folder when it describes a real project.
+
+```json
+{"title": "Foo stack", "intro": "Plain text shown under the title.",
+ "repo": "/path/to/repo", "main": "main",
+ "nodes": [
+  {"id": "A1", "title": "Move the feed", "branch": "foo-a1", "parents": [], "state": "verified", "tone": "ok", "summary": "Plain text."},
+  {"id": "B1", "title": "Use the feed", "branch": "foo-b1", "parents": ["A1"], "state": "changes asked", "tone": "warn", "summary": "..."}]}
+```
+
+- `repo` is absolute or relative to `stack.json`. `main` is the ref that root nodes (no `parents`) build on.
+- `id`: ASCII letters, digits and hyphens, unique. It prefixes every line's element id, so keep it stable.
+- `repo`, `main` and branch names must not start with `-`. File names that git quotes (a tab, newline or quote in them) or that contain ` b/` are not supported; the build stops on them.
+- Parents must not form a cycle (a node its own ancestor); build.py refuses one and names the nodes on it.
+- A node with no `branch` is a pending step: drawn in the diagram as an outlined "pending" book, with no tick box, commits or diff. Its parents may be pending; a node with a branch may not have a pending parent.
+- `state` is free text shown on the node. `tone` is `ok`, `warn` or `idle` (the default) and sets its colour.
+- A node's commits are `git log BRANCH --not PARENT_BRANCHES...` (or `--not main`), oldest first. Its whole diff is `git diff PARENT...BRANCH`; a node with several parents diffs against the tree `git merge-tree --write-tree` makes from their branches (conflict markers included), so it shows only what the node adds. Needs git 2.42+.
+- Each commit's diff is against its first parent, so a merge commit shows what it brought in.
+
+Optional `notes.json`, plain text, shown as pinned notes under their lines in the node's whole diff:
+
+```json
+[{"node": "A1", "file": "src/foo.py", "line": 12, "text": "Why this line matters.", "author": "reviewer"},
+ {"node": "A1", "file": "src/foo.py", "line": 30, "old": true, "text": "A removed line: line is its old number."}]
+```
+
+`line` is the line number in the branch's version of the file; add `"old": true` for a removed line's number in the base. A note whose line is not in the diff is listed at the top of its node instead.
+
+## 2. Build
+
+```bash
+python3 build.py stack.json index.html [--notes notes.json] [--nodes A1,B2]
+```
+
+The page is self-contained: local fonts only (a Palatino-style serif stack), no network requests.
+
+build.py runs no external diff or textconv commands: diffs use `--no-ext-diff --no-textconv`.
+
+`--nodes` picks which nodes start ticked; the default is all. Readers can change the ticks on the page; the page keeps their choice across republishes.
+
+Clicking a book in the diagram (or Space or Enter on it) toggles its node's tick box, the same as ticking the box itself. The diagram puts each node one column right of its furthest parent; an edge that skips columns runs along a lane below the books.
+
+The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open. Binary files and submodules (shown as their `Subproject commit` lines) have no text embedded and nothing to expand.
+
+Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and a red-to-green ribbon runs through a gutter on the left from the old lines to the new ones.
+
+Every file box is full width, in one column, so 120-character lines fit at 1366px wide. Files that code moves between are ordered greedily to keep the ribbons short: going down the file pairs by moved lines, each pair's files are placed next to each other. Files with no moves keep git's order above them.
+
+In a block of removed then added lines, lines are paired (index by index when the runs are the same length, else by at least 50% shared tokens) and the tokens (words, whitespace runs, single characters, an emoji counting as one) outside their longest common subsequence get a darker red or green with an underline; rewrites under 30% shared, lines over 400 tokens and moved lines are only tinted.
+
+### Syntax highlighting
+
+build.py highlights each changed file with [Pygments](https://pygments.org) (BSD-2-Clause; install with `pip install pygments`; without it the page is plain and build.py says so). It lexes the whole old and new file, so a string or `#= =#` comment over several lines is coloured right on deleted, added and hidden lines alike, and stores only a class letter and length per run; unknown extensions stay plain, as does a file whose lexer raises (build.py names it on stderr). `.dyad` files use Pygments' Modelica lexer with Dyad's `#` comments and its keywords that Modelica lacks (`component`, `variable`, `relations` and a few more) added: `DyadLexer` in build.py. Why Pygments:
+- Highlight.js or Prism would add tens of KB of script, highlight at load, and need every changed file's old text in the page for deleted lines.
+- Shiki has the best grammars (VS Code's) but needs hundreds of KB of WebAssembly and grammars in the page, or Node at build.
+- Pygments runs at build, so the page has no library and no highlighting work at load; no Pygments code or file is copied into DiffTools or the page, so there is no licence file to vendor.
+- Its Julia lexer handles nested `#= =#` comments and triple-quoted strings, which the Julia tests use heavily, and it ships a Modelica lexer to build Dyad's on.
+- The page grows by the class runs only: about 12% on a 1.6 MB stack page.
+
+### Generated files
+
+Generated files are folded: their box shows the path, a "generated" tag, `+N −M` counts and a button that shows their diff; the node's header says how many it hides. Their text is not embedded, and code moving into or out of them is not drawn as a move. A deleted generated file is its path and the tags "deleted" and "generated" only: build.py cuts its lines, so it has no button and its lines are not in the page.
+
+A file is generated if `linguist-generated` is set for it in the `.gitattributes` at the node's tip (or, for a commit's diff, at that commit); for a deleted file, in the `.gitattributes` of the diff's old side (the node's base, or the commit's parent), since the commit that deletes a generated file often deletes its `.gitattributes` line too. The attribute is read with `git check-attr --source` (git 2.40+). Only committed `.gitattributes` count: this clone's `.git/info/attributes`, `core.attributesFile` and the system attributes file are ignored. If the attribute is unset (`-linguist-generated`) it is not generated, whatever its name. If unspecified, `linguist.py` decides, with a subset of GitHub Linguist's `generated.rb` rules (from github-linguist/linguist commit ebda35ed17a8c60935e25f0a9845507b1417e479, read 2026-12-21; MIT licence, notice in `LICENSE-linguist`):
+
+- By path: lock files (`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `bun.lock`, `Cargo.lock`, `composer.lock`, `poetry.lock`, `pdm.lock`, `uv.lock`, `pixi.lock`, `Pipfile.lock`, `deno.lock`, `flake.lock`, `MODULE.bazel.lock`, `.terraform.lock.hcl`, Gopkg/glide, mise, esy, apm), `Package.resolved`, Julia `Manifest.toml`, `node_modules/`, Go vendor trees with a domain in the path, `Godeps/`, `Pods/`, `Carthage/Build/`, `.idea/`, Xcode `.nib`/`.xcworkspacedata`/`.xcuserstate`, `__generated__/`, `htmlcov/`, Yarn `.pnp.*`, `.js.map`/`.css.map`, gradle and maven wrappers, `.secrets.baseline`, `.sqlx/query-*.json`, Zephir, .NET designer files.
+- By content: `.js`/`.css` averaging over 110 characters a line (minified), and first-line markers from Go (`// Code generated `), protobuf, go-to-protobuf, ts_proto, Thrift, JNI, ANTLR, Cython, gRPC C++ and Python, Dart, jOOQ and Haxe.
+- Not ported: Linguist's other content rules (source-map contents, CoffeeScript, PEG.js, PostScript, .NET code comments, Racc, JFlex, roxygen2, HTML generators, Sorbet and a few more). Mark such files in `.gitattributes`.
+
+## 3. Publish and read back
+
+- Publish `index.html` as an artifact, then declare `{"comments": {"composer_only": true}}`. The **+** on each line opens the shell's comment box, anchored to that line.
+- Read comments later with `read_comments`. An anchor's element id is `NODE-all-fFILE-rROW` for the node's whole diff and `NODE-SHA12-fFILE-rROW` for one commit's diff, where `SHA12` is the commit hash's first 12 characters.
+- After new commits, rebuild and republish the same artifact. `FILE` is the file's position in that diff, in git's (path) order. A commit's diff never changes, so its ids and comments stay put. A node's whole diff keeps them only while no file is added or removed ahead of a file: if one is, the later files' ids shift and their comments lose their anchor.
+
+## Limits
+
+- A node with several parents is diffed against `git merge-tree` of their branches, which runs the merge drivers defined in git config (`merge.<name>.driver`, picked by a `merge=<name>` attribute); the repo's files can pick a driver but not define one. To see if any are defined, run `git -C REPO config --get-regexp '^merge\..*\.driver$'`. `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 python3 build.py ...` skips global and system ones, but not ones in the repo's own `.git/config`; remove those, or build from a fresh clone.
+- The repo may be a worktree, a bare repo, SHA-1 or SHA-256. A shallow clone needs history back to each node's merge base, or the build stops with git's "no merge base" error (run `git fetch --unshallow`). A partial clone fetches the blobs it lacks, so its remote must be reachable; if it is not, the build stops with git's error.

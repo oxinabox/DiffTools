@@ -1,0 +1,6 @@
+[
+ {"node": "A1", "file": "src/fixtures.py", "line": 1, "text": "The kryptonite constant moves with the feed, so the tests no longer own it.", "author": "reviewer"},
+ {"node": "A1", "file": "README.md", "line": 3, "old": true, "text": "The README named the old location.", "author": "reviewer"},
+ {"node": "A2", "file": "README.md", "line": 1, "text": "A2 does not touch this file, so the note shows above the commits.", "author": "reviewer"},
+ {"node": "A2", "file": "catalogue.py", "line": 31, "text": "A note below the last hunk opens the lines hidden there.", "author": "reviewer"}
+]
