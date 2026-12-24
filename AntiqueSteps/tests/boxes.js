@@ -15,8 +15,8 @@ const measureBoxes = () => {
       scrolls: c.scrollWidth > c.clientWidth, overflow: css(c).overflowX, inFile: within(box, f),
       full: rows.every(r => r.offsetWidth === c.scrollWidth), gutter: n.left >= box.left && n.right <= box.right && code.left >= s.right,
       longest: Math.max(...rows.map(r => r.querySelector("pre").textContent.length)),
-      // each line's text, hunk labels included, fits its cell, and the + button (a hunk header has none) sits right of the cell
-      clear: rows.every(r => { const p = r.querySelector("pre"); const bt = r.querySelector("button"); return p.scrollWidth <= p.clientWidth && (!bt || bt.getBoundingClientRect().left >= p.getBoundingClientRect().right - .5); }),
+      // each line's text, hunk labels included, fits its cell, and the + button (a hunk header has none) sits left of the line numbers
+      clear: rows.every(r => { const p = r.querySelector("pre"); const bt = r.querySelector("button"); return p.scrollWidth <= p.clientWidth && (!bt || bt.getBoundingClientRect().right <= r.querySelector(".n").getBoundingClientRect().left + .5); }),
       // a note or a move tag is inside its box, not past its edge
       notesIn: [...c.querySelectorAll(".note, .tag")].filter(x => x.offsetParent).every(x => within(x.getBoundingClientRect(), f)) };
   });

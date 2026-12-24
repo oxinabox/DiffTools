@@ -214,6 +214,8 @@ node tests/comments.js "$tmp/index.html"
 node tests/verdict.js "$tmp/index.html"
 # Read marks: private, at once, stale ones remembered, never "not viewed" when they could not be read, counts on the books (tests/marks.js, against the same stub).
 node tests/marks.js "$tmp/index.html"
+# The + of a line: left of the numbers, over nothing, in sight when the code is scrolled sideways, not copied with the code (tests/plus.js, every theme).
+node tests/plus.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)

@@ -23,7 +23,9 @@ section.node>header p{color:var(--node-head-ink-soft);margin:4px 0 0}
 .code{overflow-x:auto;display:grid}.code[hidden]{display:none}.code>.row,.code>.gaprows{min-width:max-content}.code>.tag,.code>.note{justify-self:start}
 /* A tag or note wraps inside its box (100cqw is the box's width) rather than widening the box's scrollable area. */
 .code .tag{max-width:calc(100cqw - 150px)}.code .note{max-width:min(72ch,calc(100cqw - 150px))}
-.row{display:grid;grid-template-columns:3em 3em 2.2em minmax(max-content,1fr) 40px;align-items:center;font:13px/1.6 var(--font-code)}
+/* The + is last in the row's HTML and first on screen; its column stays when a row or the page has no +, so the numbers line up. */
+.row{display:grid;grid-template-columns:40px 3em 3em 2.2em minmax(max-content,1fr);align-items:center;font:13px/1.6 var(--font-code)}
+.row>.n:first-of-type{grid-column:2}
 .row pre{margin:0;white-space:pre;padding-right:12px}
 .row .n{color:var(--ink-soft);text-align:right;padding-right:8px;user-select:none}
 .row .s{font-weight:600;text-align:center;white-space:nowrap}
@@ -38,7 +40,7 @@ section.node>header p{color:var(--node-head-ink-soft);margin:4px 0 0}
 .row.m .s::after{content:"⇢"}
 .row.h{background:var(--surface-alt);color:var(--ink-soft);font-style:italic}
 .row pre.gap{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.row pre.gap:hover,.row pre.gap:focus-visible{color:var(--ink)}
-.row button{width:34px;height:26px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:700 16px var(--font-text);cursor:pointer;opacity:0;justify-self:center;position:sticky;right:5px}
+.row button{width:34px;height:26px;border:var(--button-border);border-radius:var(--radius);background:var(--button-bg);color:var(--button-ink);font:700 16px var(--font-text);cursor:pointer;opacity:0;grid-area:1/1;justify-self:end;position:sticky;left:5px;user-select:none}
 .row:hover button,.row button:focus-visible{opacity:1}
 @media(hover:none){.row button{opacity:.85}}
 /* A folded generated file: its counts and a button to show its diff. */
