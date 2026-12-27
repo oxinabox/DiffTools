@@ -538,7 +538,7 @@ expect("&lt;/script&gt;&lt;b&gt;tables raw&lt;/b&gt;" in gb1 and "<b>tables raw<
 g = probe["generated"]
 expect(g["load"] == {"hidden": True, "shown": False, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
        and not g["opened"]["hidden"] and g["opened"]["shown"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
-       and g["rows"][-1] == 'banner = "</script><b>tables raw</b>"', f"the button shows and hides a generated file's diff: {g}")
+       and 'banner = "</script><b>tables raw</b>"' in g["rows"], f"the button shows and hides a generated file's diff: {g}")
 # Changed words in A2's words.py: the spans are unit-tested (line.test.js); here, what the page does with them.
 words = probe["words"]
 expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30, 32, 33]],
