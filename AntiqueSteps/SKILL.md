@@ -11,11 +11,11 @@ Everything is in this folder except the diff parser and move finder, `../shared/
 
 | File | Use |
 |---|---|
-| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` and `js/`. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights |
+| `build.py` | `stack.json` (+ `notes.json`) and git into one HTML page: `assemble()` joins `page.html`, `css/` and `js/`. `stack.py` checks the stack file, `gitread.py` reads git, `syntax.py` highlights, `layout.py` gives each file box its preferred width (`--w`) |
 | `page.html` + `css/` + `js/` | the page: a skeleton, styles and script modules. In `js/`, `line.js`, `files.js` and `stack.js` are pure (unit-tested); `store.js` is the view state (`S.sel` is the shown node) |
-| `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json` and `notes.json` |
-| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, contrast, no network, Linguist, syntax) |
-| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools); run after any change to this folder or `../shared/` |
+| `example/` | a made-up stack: `make_repo.sh DIR` builds its repo, plus `stack.json`, `notes.json`, `tiny-stack.json` (the layout fixture: many tiny files and very long lines) and `moves-stack.json` (files merged into one, one file split) |
+| `tests/` | unit tests: `node --test 'tests/*.test.js' '../shared/*.test.js'` (words, hidden lines, file order, diagram layout, which node shows, parse and moves) and `python3 -B -m unittest discover -s tests` (stack checks, page assembly, file box widths, contrast, no network, Linguist, syntax) |
+| `check.sh` | runs both unit suites, then builds and renders the example and git fixtures in Chromium (`tests/probe.js`, `tiny.js`, `under.js`, `boxes.js`, `hotprobe.js` and `fit.js` run in the page; `keys.js` sends real key presses over DevTools); run after any change to this folder or `../shared/` |
 
 ## 1. Describe the stack
 
@@ -63,9 +63,9 @@ Books are buttons grouped in the diagram (`aria-pressed` is true on the selected
 
 The page embeds each changed file's new text once, so clicking a `@@` hunk header (or the "hidden lines below" row) shows or hides the unchanged lines git left out there. Those rows have ids `...-fFILE-xNEWLINE`; a gap with a note in it starts open. Binary files and submodules (shown as their `Subproject commit` lines) have no text embedded and nothing to expand.
 
-Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and a red-to-green ribbon runs through a gutter on the left from the old lines to the new ones.
+Moved code is detected as in BrightFlow: a run of 5+ removed lines that reappears, at least 90% the same, as added lines in another file. Its old lines stay red and its new lines green, marked with a ⇢, and a red-to-green ribbon joins the old lines to the new ones: across the gap when the two boxes sit side by side in one row, else down a gutter on the left.
 
-Every file box is full width, in one column, so 120-character lines fit at 1366px wide. Files that code moves between are ordered greedily to keep the ribbons short: going down the file pairs by moved lines, each pair's files are placed next to each other. Files with no moves keep git's order above them.
+File boxes are floating boxes in a wrapping row, not one column. Each prefers a width (`--w`, set by build.py from `layout.py`): its 90th-percentile line length, 40 to 122 characters, plus the gutters; it grows to fill its row, wraps when it does not fit (one column at 900px), and keeps its own height. A few longer lines scroll inside their box, so the page itself never scrolls sideways; rows still span the box's full scrollable width. Files that code moves between are ordered greedily to keep the ribbons short: going down the file pairs by moved lines, each pair's files are placed next to each other, starting a new row; the pieces of one file split into several just float. A ribbon passes behind the boxes in its way and its arrow is dotted there, with a dot where it starts. Files with no moves keep git's order above them. A moved pair sits side by side from about 1110px wide for the narrowest boxes, wider for longer lines; at 900px every box has a row to itself.
 
 In a block of removed then added lines, lines are paired (index by index when the runs are the same length, else by at least 50% shared tokens) and the tokens (words, whitespace runs, single characters, an emoji counting as one) outside their longest common subsequence get a darker red or green with an underline; rewrites under 30% shared, lines over 400 tokens and moved lines are only tinted.
 

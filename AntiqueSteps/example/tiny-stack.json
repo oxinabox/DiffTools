@@ -1,0 +1,10 @@
+{
+ "title": "Layout fixture",
+ "intro": "One branch with many tiny files, a 200-character line, a file of one very long line, and two files of long lines: how the file boxes float, wrap and scroll. Same repo as the feed example (make_repo.sh).",
+ "repo": "repo",
+ "main": "main",
+ "nodes": [
+  {"id": "T1", "title": "Tiny files and long lines", "branch": "feeds-t1", "state": "in review", "tone": "warn",
+   "summary": "Ten tiny files, one with a 200-character line, a file of one 600-character line, and two files of long lines."}
+ ]
+}
