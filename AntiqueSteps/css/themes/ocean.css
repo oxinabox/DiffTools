@@ -31,7 +31,7 @@
 --plate-edge:light-dark(#a8863f,#0a6a80);--plate-shine:light-dark(#fff4d0,#aaf8ff);--plate-body:light-dark(#e8cf98,#35d7e6);--plate-ink:light-dark(#2a2010,#012a35);
 --node-border:7px solid var(--rope1);--node-shadow:0 8px 20px light-dark(#0b3b4555,#000000a0);--node-head-bg:linear-gradient(var(--band1),var(--band2));--node-head-ink:light-dark(#ffffff,#e6faff);--node-head-ink-soft:light-dark(#d4f2f2,#a9d8ea);
 --chip-bg:light-dark(#0e5a66,#19c9d8);--chip-ink:light-dark(#ffffff,#02222c);--chip-radius:10px;
---button-bg:light-dark(linear-gradient(#ffb5a3,#ff8c75),linear-gradient(#7ff6ff,#19c9d8));--button-ink:light-dark(#2b0d07,#022230);--button-border:2px solid light-dark(#a63f2b,#0b7f95)}
+--button-bg:light-dark(linear-gradient(#ffb5a3,#ff8c75),linear-gradient(#7ff6ff,#19c9d8));--button-ink:light-dark(#2b0d07,#022230);--button-border:2px solid light-dark(#a63f2b,#0b7f95);--seal-radius:50%}
 
 /* The node is framed in twisted rope, its heading band ends in waves. */
 [data-look="ocean"] section.node{border-image:repeating-linear-gradient(-60deg,var(--rope1) 0 5px,var(--rope2) 5px 9px) 7;border-radius:0}

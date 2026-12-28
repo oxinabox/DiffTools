@@ -19,7 +19,7 @@
 --plate-edge:light-dark(#1a1a1a,#e6e6e6);--plate-shine:light-dark(#e6e3da,#262626);--plate-body:light-dark(#e6e3da,#262626);--plate-ink:light-dark(#1a1a1a,#e6e6e6);
 --node-border:1px solid light-dark(#1a1a1a,#e6e6e6);--node-shadow:none;--node-head-bg:var(--surface-alt);--node-head-ink:light-dark(#1a1a1a,#e6e6e6);--node-head-ink-soft:light-dark(#55524a,#b4b4b4);
 --chip-bg:light-dark(#1a1a1a,#e6e6e6);--chip-ink:light-dark(#fbfaf7,#121212);--chip-radius:2px;
---button-bg:light-dark(#fbfaf7,#121212);--button-ink:light-dark(#3b4a8a,#8fa8ff);--button-border:1px solid var(--page-accent)}
+--button-bg:light-dark(#fbfaf7,#121212);--button-ink:light-dark(#3b4a8a,#8fa8ff);--button-border:1px solid var(--page-accent);--seal-radius:50%}
 
 /* Headings are underlined with a hairline, as in a printed report. */
 [data-look="paperink"] h2,[data-look="paperink"] h3{padding-bottom:4px;border-bottom:1px solid var(--ink-soft)}

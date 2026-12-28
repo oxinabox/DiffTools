@@ -210,6 +210,8 @@ python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
 node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
 # Comments, against a stub of the artifact database: composer, drafts, counter, no-db note (and more as it grows; see the header of tests/comments.js).
 node tests/comments.js "$tmp/index.html"
+# Verdicts: the panel, the keys, what Submit writes, stale verdicts remembered and shown, the tone from the verdict only (tests/verdict.js, against the same stub).
+node tests/verdict.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
@@ -423,11 +425,11 @@ fit = books_of(dom)
 expect(not fit["bad"], f"every book's text is inside its book: {fit['bad']}")
 for n in stack:
     t = fit["texts"][n["id"]]
-    expect([t["ttl"], t["sum"], t["st"]] == [n.get("title") or n.get("branch"), n.get("summary", ""), "" if n["pending"] and n.get("state") == "pending" else n.get("state", "")], f"book {n['id']} carries its title, summary and state: {t}")
+    expect([t["ttl"], t["sum"], t["st"]] == [n.get("title") or n.get("branch"), n.get("summary", ""), "" if n["pending"] and n.get("state") == "pending" or not n.get("state") else "agent says: " + n["state"]], f"book {n['id']} carries its title, summary and state, the state as the agent's word: {t}")
 # E's state is 'pending': its book says pending once (where the hash goes) and leaves the state empty; D says pending and its state
 pending = lambda node: re.search(rf'id="book-{node}"[^>]*>(<span class="id">{node}</span><code>pending</code><span class="st">(.*?)</span>)', dom)
-expect(pending("E") and pending("E").group(2) == "" and pending("D").group(2) == "next", "pending books say pending once, with their state if it adds something")
-expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone")
+expect(pending("E") and pending("E").group(2) == "" and pending("D").group(2) == "agent says: next", "pending books say pending once, with their state if it adds something")
+expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"(?! id="vblock")|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone (a verdict's Blocking box apart)")
 a1, c1 = section("A1"), section("C1")
 # every file box says how wide it wants to be (layout.py, unit-tested), within the clamp
 widths = re.findall(r'<div class="file"( style="--w:(\d+)ch")?', "".join(probe["html"].values()))

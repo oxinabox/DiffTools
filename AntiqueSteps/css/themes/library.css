@@ -31,7 +31,7 @@
 --node-border:2px solid var(--brass-lo);--node-shadow:0 0 0 6px var(--leather),0 0 0 8px var(--brass),0 18px 30px #0009;
 --node-head-bg:linear-gradient(var(--leather),#2e1e12);--node-head-ink:light-dark(#f1d48a,#f1d48a);--node-head-ink-soft:light-dark(#e8d5a6,#e8d5a6);
 --chip-bg:light-dark(#4a3220,#4a3220);--chip-ink:light-dark(#f1d48a,#f1d48a);--chip-radius:3px;
---button-bg:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));--button-ink:light-dark(#2b1d0e,#2b1d0e);--button-border:1px solid var(--brass-lo)}
+--button-bg:linear-gradient(var(--brass-hi),var(--brass) 55%,var(--brass-lo));--button-ink:light-dark(#2b1d0e,#2b1d0e);--button-border:1px solid var(--brass-lo);--seal-radius:50%}
 
 /* A shelf: content resting on a plank. */
 [data-look="library"] .shelf::after{content:"";display:block;height:16px;margin:10px -10px 0;border-radius:2px;background:repeating-linear-gradient(92deg,#0000 0 13px,#00000022 13px 15px),linear-gradient(#a8703a,#6f4521 55%,#3a2210);box-shadow:0 10px 14px #0008}

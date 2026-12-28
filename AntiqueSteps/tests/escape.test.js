@@ -26,6 +26,10 @@ test("comments.js: text reaches the page as markup in one place only, and never 
   assert.equal((k.match(/innerHTML|insertAdjacentHTML|\besc\(/g) || []).length, 0, "cards.js only builds html`` values");
 });
 
+test("verdicts.js and verdict.js put text in the page only as textContent: no markup, no hand escaping (an author or a tip is whatever the database holds)", () => {
+  for (const f of ["verdicts.js", "verdict.js"]) assert.equal((src(f).match(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|srcdoc|\besc\(|\bmarkup\(/g) || []).length, 0, f);
+});
+
 test("render.js, the build data's renderer, never reads what the database gave the page", () => {
   assert.doesNotMatch(src("render.js"), /S\.(drafts|subs|compose|err)|\bDB\b|openDb|unsent/);
 });

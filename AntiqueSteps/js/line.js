@@ -41,7 +41,8 @@ const place=(c,rows)=>rows.filter(r=>r.path===c.path&&r.side===c.side&&r.text===
 // The id of a draft's shared row. An edit gives a draft a new time, so a new wording is a new row: the agent applies each row id once (SKILL.md, step 5).
 const rowIdOf=d=>d.id+'-'+d.at;
 // Drafts not yet in the shared rows: a Submit whose marker's answer was lost, or that could not delete a draft, leaves it in both places. One reworded since it was sent is a draft again.
-const unsent=(drafts,subs)=>{const done=new Set(subs.map(s=>s.id));return drafts.filter(d=>!done.has(rowIdOf(d)))};
+// A verdict draft (kind) is a shared verdict row (vsubs) of the same node, author and time.
+const unsent=(drafts,subs,vsubs=[])=>{const done=new Set(subs.map(s=>s.id));return drafts.filter(d=>d.kind?!vsubs.some(r=>r.node===d.node&&r.at===d.at&&r.author===d.author):!done.has(rowIdOf(d)))};
 // The only way text from the database (or anywhere not ours) becomes markup: html`<p>${text}</p>` escapes every value, unless it is another
 // html`` result (or an array of values), and markup() takes the string out of one, refusing anything else. A string is never trusted as markup.
 const SAFE=Symbol('safe');
