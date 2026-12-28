@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("fs"), path = require("path");
 const { load } = require("./load.js");
-const { planSubmit, mkVerdict } = load(["planSubmit", "mkVerdict"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
+const { planSubmit, mkVerdict, rowOk, anchorKey } = load(["planSubmit", "mkVerdict", "rowOk", "anchorKey"], "AntiqueSteps/js/line.js", "AntiqueSteps/js/verdict.js", "AntiqueSteps/js/db.js");
 const skill = fs.readFileSync(path.join(__dirname, "..", "SKILL.md"), "utf8");
 const block = info => JSON.parse(skill.match(new RegExp("```json " + info + "\\n([\\s\\S]*?)\\n```"))[1]);
 const kind = v => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
@@ -12,6 +12,9 @@ const drafted = { id: "d1", node: "A1", commit: null, tip: "t".repeat(40), path:
 test("SKILL.md's worked examples have the shapes the page writes", () => {
   const plan = planSubmit([drafted], "u_1", "b-1", 1766400000500);
   assert.deepEqual(shape(block("comment-row")), shape(plan.rows[0].data), "a comment row");
+  const { path: _, side, line, text, ...on } = drafted, sha = "c".repeat(40), kinds = { node: { ...on, scope: "node" }, file: { ...on, scope: "file", path: "src/foo.py" }, commit: { ...on, scope: "commit", commit: sha, tip: sha, subject: "Add the feed" } };
+  for (const [k, d] of Object.entries(kinds)) assert.deepEqual(shape(block(`comment-row-${k}`)), shape(planSubmit([d], "u_1", "b-1", 1766400000500).rows[0].data), `a comment row on a whole ${k}`);
+  for (const k of Object.keys(kinds)) { const r = block(`comment-row-${k}`); assert.ok(rowOk(r), k); assert.equal(r.key, anchorKey(r), `${k}: its key`); }
   assert.deepEqual(shape(block("batch-marker")), shape(plan.marker.data), "the batch marker");
   assert.deepEqual(shape(block("batch-marker").tips), { A1: "string" }, "tips maps a node id to its tip");
   assert.equal(block("batch-marker").status, "submitted");
@@ -104,4 +107,10 @@ test("SKILL.md: only comments are skipped as handled; the current verdicts come 
   assert.match(skill, /Only comments are skipped as handled/);
   assert.match(skill, /from every submitted batch, every time/);
   assert.match(skill, /While any submitted batch is not whole, take no node's verdict as current/);
+});
+
+test("SKILL.md: what the agent does with a comment on a whole node, file or commit, and with one whose commit is gone", () => {
+  const step = skill.slice(skill.indexOf("7. Find the line again"), skill.indexOf("8. **Verdicts are read"));
+  for (const m of [/`scope`/, /`"node"`.*whole branch/s, /`"file"`.*whole file/s, /`"commit"`.*that commit/s, /`subject`/, /say so/, /never assume/, /rewrite history only if your user allows it/, /not a verdict/]) assert.match(step, m);
+  assert.match(skill, /not in `stack.json` any more.*sends them too/);
 });

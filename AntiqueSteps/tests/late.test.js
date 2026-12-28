@@ -16,8 +16,11 @@ const clock = t => {
   run = async ms => { const end = now + ms; await settle(); for (;;) { const next = [...due].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0]; if (!next) break; due.delete(next[0]); now = Math.max(now, next[1].at); next[1].f(); await settle(); } now = end; };
 };
 const open = async opts => { const s = makeStub(opts ?? {}), p = page(s.claude); p.startComments(); await run(500); return { s, p, db: k => s.docs("")[k], reload: async () => (await open({ seed: s.docs("") })).p }; };
-const write = (p, body, edit = null) => { p.set({ compose: { node: "A1", commit: null, tip: T1, path: "f", side: "new", line: 1, text: "y", body, edit } }); p.saveCompose(); };
-const bodies = p => p.left().filter(d => !d.kind).map(d => d.body), sent = (s, kind) => Object.entries(s.docs("review/")).filter(([k]) => k.split("/")[2] === kind).map(([, d]) => d.verdict ?? d.body);
+// what a comment is on, one of each kind; `each` runs a test of a comment's writes once for every kind (ON is the one of the running test), and what the drafts are on is checked wherever their words are
+const KINDS = { line: { commit: null, path: "f", side: "new", line: 1, text: "y" }, node: { scope: "node", commit: null }, file: { scope: "file", commit: null, path: "f" }, "file in a commit": { scope: "file", commit: T2, subject: "S", path: "f" }, commit: { scope: "commit", commit: T2, subject: "S" } };
+let ON; const each = (name, f) => { for (const [kind, on] of Object.entries(KINDS)) test(`${name} (${kind})`, t => { ON = on; return f(t); }); };
+const write = (p, body, edit = null) => { p.set({ compose: { node: "A1", tip: ON.commit ?? T1, ...ON, body, edit } }); p.saveCompose(); };
+const bodies = p => p.left().filter(d => !d.kind).map(d => { for (const k of ["scope", "commit", "subject", "path", "side", "line", "text"]) assert.equal(d[k], ON[k], k); return d.body; }), sent = (s, kind) => Object.entries(s.docs("review/")).filter(([k]) => k.split("/")[2] === kind).map(([, d]) => d.verdict ?? d.body);
 
 test("a verdict that was written twice (unavailable): its first attempt lands after the next verdict, which is written again and is what Submit sends", async t => {
   clock(t); const { s, p, db } = await open(); s.failAfter(1, "unavailable", "v-A1$", 5000); p.setVerdict("A1", "approve", false); await run(1500); p.setVerdict("A1", "changes", true); await run(500);
@@ -80,10 +83,10 @@ test("...the same with Submit's delete as one of the two", async t => {
   }
 });
 
-test("two wordings of a comment never have the same `at`, a failed one included: an edit of a draft from a device whose clock is ahead, and a new comment while the clock stands still", async t => {
+each("two wordings of a comment never have the same `at`, a failed one included: an edit of a draft from a device whose clock is ahead, and a new comment while the clock stands still", async t => {
   clock(t);
   for (const edit of [true, false]) {
-    const { s, p } = await open(); if (edit) { s.put(HOME + "drafts/c1", { node: "A1", commit: null, tip: T1, path: "f", side: "new", line: 1, text: "y", key: "k", body: "One.", author: "u1", at: Date.now() + 60000 }); await run(500); }
+    const { s, p } = await open(); if (edit) { s.put(HOME + "drafts/c1", { node: "A1", tip: ON.commit ?? T1, ...ON, key: "k", body: "One.", author: "u1", at: Date.now() + 60000 }); await run(500); }
     s.failAfter(1, "internal", "drafts/", 6000); write(p, "Two.", edit ? "c1" : null); await run(edit ? 1500 : 0); assert.match(p.S.err, /Could not save the draft/); write(p, "Three.", edit ? "c1" : null); await run(15000);
     assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body)], [["Three."], ["Three."]], "edit " + edit); p.submit(); await run(3000); assert.deepEqual(sent(s, "comments"), ["Three."]);
   }
@@ -121,7 +124,7 @@ test("...the draft to remove was another tab's, and shows again before the delet
   assert.deepEqual([db(V)?.verdict, p.curOf("A1")?.verdict, s.log.map(w => w.op)], ["approve", "approve", ["set", "delete", "set"]]);
 });
 
-test("a comment draft whose save or edit was written twice: the first attempt lands after a later wording, which is written again and is what Submit sends", async t => {
+each("a comment draft whose save or edit was written twice: the first attempt lands after a later wording, which is written again and is what Submit sends", async t => {
   clock(t);
   for (const lag of [0, 300]) for (const first of ["save", "edit"]) {
     const { s, p } = await open({ snapshotLag: lag }), at = first + ", lag " + lag; if (first === "edit") { write(p, "Zero."); await run(1500); }
@@ -130,7 +133,7 @@ test("a comment draft whose save or edit was written twice: the first attempt la
   }
 });
 
-test("...it lands after the draft was deleted, or after its later wording was submitted: the draft does not come back, also after a reload", async t => {
+each("...it lands after the draft was deleted, or after its later wording was submitted: the draft does not come back, also after a reload", async t => {
   clock(t);
   for (const end of ["deleted", "submitted"]) {
     const o = await open(), { s, p } = o; s.failAfter(1, "unavailable", "drafts/", 8000); write(p, "One."); await run(1500); const { id } = p.left()[0];
@@ -139,7 +142,7 @@ test("...it lands after the draft was deleted, or after its later wording was su
   }
 });
 
-test("a comment's delete that ended in an error lands after the comment was reworded: it is written again, also when a snapshot has the new words before their answer", async t => {
+each("a comment's delete that ended in an error lands after the comment was reworded: it is written again, also when a snapshot has the new words before their answer", async t => {
   clock(t);
   for (const lag of [0, 300]) {
     const { s, p } = await open({ snapshotLag: lag }); write(p, "One."); await run(4000); const { id } = p.left()[0]; s.failAfter(1, "timeout", "drafts/", 9000); p.inTurn(id, () => p.track(p.DB().dropDraft(id, p.unsure(id, null)), id, null)).catch(() => {}); await run(1500); assert.deepEqual(bodies(p), ["One."]);
@@ -147,7 +150,7 @@ test("a comment's delete that ended in an error lands after the comment was rewo
   }
 });
 
-test("a comment's save that ended in an error, once or in both attempts, lands after the same comment was saved with other words: the later words stand", async t => {
+each("a comment's save that ended in an error, once or in both attempts, lands after the same comment was saved with other words: the later words stand", async t => {
   clock(t);
   for (const code of ["timeout", "unavailable"]) {
     const { s, p } = await open(); s.failAfter(1, code, "drafts/", 9000); write(p, "One."); if (code === "unavailable") { await run(100); s.failAfter(1, code, "drafts/", 5000); } await run(1500); assert.match(p.S.err, /Could not save the draft/, code);
@@ -155,12 +158,12 @@ test("a comment's save that ended in an error, once or in both attempts, lands a
   }
 });
 
-test("the first attempt lands while the next wording is being saved: the last wording asked for is what stands", async t => {
+each("the first attempt lands while the next wording is being saved: the last wording asked for is what stands", async t => {
   clock(t); const { s, p } = await open(); s.failAfter(1, "unavailable", "drafts/", 4000); write(p, "One."); await run(1500); const { id } = p.left()[0]; write(p, "Two.", id); await run(1000);
   s.slow("drafts/", 3000); write(p, "Three.", id); await run(20000); assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body)], [["Three."], ["Three."]]);
 });
 
-test("...and while the page writes the last wording again, and is told to wait: a wording saved in between is made after it", async t => {
+each("...and while the page writes the last wording again, and is told to wait: a wording saved in between is made after it", async t => {
   clock(t); const { s, p } = await open(); s.failAfter(1, "unavailable", "drafts/", 6000); write(p, "One."); await run(1500); const { id } = p.left()[0]; write(p, "Two.", id); await run(1000);
   s.failWrite(1, "resource_exhausted", "drafts/"); await run(3550); write(p, "Three.", id); await run(9000); assert.deepEqual(s.log.map(w => w.data.body), ["One.", "Two.", "One.", "Two.", "Three."]); assert.deepEqual(bodies(p), ["Three."]);
 });

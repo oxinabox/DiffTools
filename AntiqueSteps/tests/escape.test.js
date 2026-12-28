@@ -36,7 +36,8 @@ test("render.js, the build data's renderer, never reads what the database gave t
 
 test("a card and the composer made of hostile data in every field hold no element but their own (also side and line, which the db layer already refuses)", () => {
   const evil = { id: EVIL, node: EVIL, commit: EVIL, tip: EVIL, path: EVIL, side: EVIL, line: EVIL, text: EVIL, key: EVIL, body: EVIL, author: EVIL, at: EVIL };
-  for (const c of [{ ...evil, draft: true, outdated: true }, { ...evil, outdated: true }, { ...evil, draft: true }, evil, { ...evil, edit: EVIL }]) {
+  const kinds = ["node", "file", "commit"].flatMap(scope => (scope === "commit" ? [{}] : [{}, { commit: null }]).map(o => ({ ...evil, scope, subject: EVIL, older: EVIL, now: EVIL, outdated: true, ...o })));
+  for (const c of [...kinds, ...kinds.map(k => ({ ...k, draft: true, gone: true, outdated: false })), { ...evil, kind: "verdict", verdict: EVIL, blocking: EVIL }, { ...evil, draft: true, outdated: true }, { ...evil, outdated: true }, { ...evil, draft: true }, evil, { ...evil, edit: EVIL }]) {
     for (const out of [markup(card(c, "me")), markup(card(c, EVIL)), markup(composerHtml(c))]) {
       // every tag is one of ours, with only our attributes, whatever the values hold
       const tags = [...out.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>/gi)];
@@ -48,4 +49,9 @@ test("a card and the composer made of hostile data in every field hold no elemen
     }
   }
   assert.match(markup(card({ id: "1", body: "hi", author: "u2", path: "p", side: "new", line: 3, text: "t", outdated: true }, "me")), /<code>p:3 \(new\)<\/code>/);
+});
+
+test("the button of a whole file or commit: the path is text, in its name and in its data", () => {
+  const { wide, esc } = load(["wide", "esc"], ...["line", "render"].map(f => `AntiqueSteps/js/${f}.js`)), path = `a"b'<i>&.py`;
+  for (const at of [{ node: "A1" }, { node: "A1", commit: "c".repeat(40) }]) { const h = wide("x", at, path); assert.equal(h.match(/data-path="([^"]*)"/)[1], esc(path)); assert.ok(h.match(/aria-label="([^"]*)"/)[1].startsWith("Comment on file " + esc(path))); assert.deepEqual(h.match(/<[^>]*>/g).length, 4); }
 });

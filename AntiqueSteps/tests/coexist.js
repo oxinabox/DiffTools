@@ -43,7 +43,7 @@ const fitV = `(() => { const R = e => e.getBoundingClientRect(), w = innerWidth,
   if (c.left < -0.5 || c.right > w + 0.5) bad.push("the verdict panel is outside the window");
   const sc = document.getElementById("diagram").parentElement; if (sc.scrollHeight > sc.clientHeight + 1) bad.push("the seals make the diagram scroll up and down");
   return { bad: [...new Set(bad)], buttons: items.length }; })()`;
-const populate = async b => { await fx.populate(b); await addVerdicts(b); await addMarks(b); };
+const populate = async b => { await fx.populate(b); await fx.addWide(b); await addVerdicts(b); await addMarks(b); };
 const click = (b, s) => b.ev(`document.querySelector('#scheme button[data-scheme="${s}"]').click()`);
 const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("theme"); s.value = ${q(t)}; s.dispatchEvent(new Event("change")); })()`);
 
@@ -84,12 +84,12 @@ const pickTheme = (b, t) => b.ev(`(() => { const s = document.getElementById("th
 
     // --- cards and composer at phone widths, every theme: buttons as wide as their labels, labels and cards inside the card and the window ---
     const fit = `(() => { const R = e => e.getBoundingClientRect(), w = innerWidth, bad = [];
-      const bs = [...document.querySelectorAll(".cmt .acts button, .composer button")].filter(x => x.getClientRects().length);
-      for (const x of bs) { const r = R(x), c = R(x.closest(".cmt, .composer")), t = document.createRange(); t.selectNodeContents(x); const l = R(t), name = x.className + ":" + x.textContent.trim();
+      const bs = [...document.querySelectorAll(".cmt .acts button, .composer button, button.wide")].filter(x => x.getClientRects().length);
+      for (const x of bs) { const r = R(x), c = R(x.closest(".cmt, .composer, .fhead, .commits li, header")), t = document.createRange(); t.selectNodeContents(x); const l = R(t), name = x.className + ":" + x.textContent.trim();
         if (r.width < l.width - 0.5) bad.push(name + " is " + Math.round(r.width) + "px wide for " + Math.round(l.width) + "px of text");
-        if (l.left < r.left - 0.5 || l.right > r.right + 0.5) bad.push(name + " label sticks out of its button");
+        if (l.width && (l.left < r.left - 0.5 || l.right > r.right + 0.5)) bad.push(name + " label sticks out of its button");
         if (r.right > c.right + 0.5 || r.left < c.left - 0.5) bad.push(name + " sticks out of its card by " + Math.round(r.right - c.right) + "px"); }
-      for (const c of document.querySelectorAll(".cmts .cmt, .composer")) if (c.getClientRects().length && (R(c).left < -0.5 || R(c).right > w + 0.5)) bad.push("a card or composer is outside the window");
+      for (const c of document.querySelectorAll(".cmt, .composer")) if (c.getClientRects().length && (R(c).left < -0.5 || R(c).right > w + 0.5)) bad.push("a card or composer is outside the window");
       return { bad: [...new Set(bad)], buttons: bs.length, width: document.documentElement.scrollWidth }; })()`;
     await b.open(page, 1366); await b.ev(`window.__start({})`); await populate(b);
     for (const theme of themes) {

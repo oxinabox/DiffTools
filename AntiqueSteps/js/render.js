@@ -6,6 +6,9 @@ const sets=[];
 const synLines=Object.create(null);
 const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
  return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
+// The button that comments on a whole node, file or commit (comments.js finds what it is of in its data-*, and puts the comments under its heading).
+const wide=(id,{node,commit},path)=>{const scope=path!==undefined?'file':commit?'commit':'node',name={node,file:path+(commit?` in commit ${short(commit)}`:''),commit:commit&&short(commit)}[scope];
+ return `<button type="button" class="add wide" id="${id}" data-scope="${scope}"${commit?` data-commit="${commit}"`:''}${path!==undefined?` data-path="${esc(path)}"`:''} aria-label="Comment on ${scope} ${esc(name)}"><span>Comment on ${scope}</span></button>`};
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 // blobs: {path: blob id} of the files' new sides; their text in D.blobs fills in the lines git left out.
 // generated: paths of generated files, shown collapsed and left out of move detection.
@@ -25,9 +28,11 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines.
- const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
-  if(gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
-  const p=`${id}-f${fi}`,lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let html='';
+ // last: a file that changed type (a link that became a file) is two boxes with one path; a comment on the file goes to the last, the file as it is now, so only that has the button.
+ const last=new Map(files.map((f,i)=>[f.path,i]));
+ const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`,p=`${id}-f${fi}`,head=(h4,more='')=>`${box}<div class="fhead">${h4}${last.get(f.path)===fi?wide(p+'-w',at,f.path):''}${more}</div>`;
+  if(gen(f)&&f.tag==='deleted')return head(`<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4>`)+'</div>';
+  const lines=D.blobs[blobs[f.path]]?.replace(/\n$/,'').split('\n');let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
   const open=g=>{const rows=Array.from({length:g.b-g.a+1},(_,i)=>row(f,fi,{k:' ',t:lines[g.a+i-1],o:g.a+i+g.off,n:g.a+i},`${p}-x${g.a+i}`)).join('');
    g.id=`${p}-g${g.a}`;g.n=g.b-g.a+1;g.open=rows.includes('class="note"');
@@ -37,10 +42,10 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   const below=gaps.get(f.rows.length);
   if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
   const name=`<h4>${esc(f.path)}<em>${f.tag}</em></h4>`;   // beside the heading, not in it, so the heading's name is the file's
-  if(!gen(f))return `${box}${at.commit?name:`<div class="fhead">${name}<label class="viewed"><input type="checkbox" data-path="${esc(f.path)}" disabled><span>Viewed</span></label></div>`}<div class="code">${html}</div></div>`;
+  if(!gen(f))return `${head(name,at.commit?'':`<label class="viewed"><input type="checkbox" data-path="${esc(f.path)}" disabled><span>Viewed</span></label>`)}<div class="code">${html}</div></div>`;
   const count=k=>f.rows.filter(r=>r.k===k).length,n=count('+')+count('-');
-  return `${box}<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>
-<button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4><div class="code" id="${p}-code" hidden>${html}</div></div>`};
+  return `${head(`<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>
+<button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4>`)}<div class="code" id="${p}-code" hidden>${html}</div></div>`};
  moves.forEach(m=>m.ids=[m.from,[m.from[0],m.from[1]+m.len-1],m.to,[m.to[0],m.to[1]+m.len-1]].map(([f,r])=>`${id}-f${f}-r${r}`));
  if(moves.length)sets.push({id,moves});
  // A file that code moves between, linked to the file after it but not the one before, starts a new row, so each pair (or chain) sits side by side, not split across rows; a file that is only a piece of a split goes on the row it finds.
@@ -55,9 +60,9 @@ const nodeHtml=n=>{sets.length=0;
  const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths,{node:n.id,tip:n.tip}),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)}${n.state?` · agent says: ${esc(n.state)}`:''}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}
-<div class="read"><button type="button" id="readnode" aria-pressed="false" aria-describedby="readstate" disabled>Mark as read</button><span id="readstate" role="status"></span><span class="prog" id="readprog"></span><span id="readnote"></span></div></header>
+<div class="read"><button type="button" id="readnode" aria-pressed="false" aria-describedby="readstate" disabled>Mark as read</button>${wide(`w-${n.id}`,{node:n.id})}<span id="readstate" role="status"></span><span class="prog" id="readprog"></span><span id="readnote"></span></div></header>
 <div class="node-body"><div class="verdict" id="verdict"><h3 id="vh">Verdict on ${n.id}</h3><div class="vrow"><div class="vbtns" role="group" aria-labelledby="vh"><button type="button" data-v="approve">Approve</button><button type="button" data-v="changes">Changes</button><button type="button" data-v="comment">Comment</button></div>
 <label class="vblock"><input type="checkbox" id="vblock"> Blocking</label></div><p class="vstate" id="vstate" role="status"></p><div class="vacts"><button type="button" id="vconfirm" hidden>Confirm again</button><button type="button" id="vclear" hidden>Discard draft</button></div></div>${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
 <div class="outdated" id="outdated" hidden></div>
-<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths,{node:n.id,tip:c.sha,commit:c.sha})}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li>${wide(commitId(n,c)+'-w',{node:n.id,commit:c.sha})}<details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths,{node:n.id,tip:c.sha,commit:c.sha})}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
 <h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`};

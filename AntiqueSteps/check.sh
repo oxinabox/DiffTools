@@ -218,6 +218,8 @@ node tests/marks.js "$tmp/index.html"
 node tests/plus.js "$tmp/index.html"
 # The bar with the count and Submit: at the bottom of the window at any scroll and width, over no last line, composer or focused button (tests/bar.js).
 node tests/bar.js "$tmp/index.html"
+# Comments on a whole node, file or commit, and drafts on a node that left the stack (tests/wide.js; the record: tests/wide.test.js).
+node tests/wide.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)

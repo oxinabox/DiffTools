@@ -1,8 +1,9 @@
-// Comments: our own + on each row opens a composer under it; drafts and submitted comments sit under their lines; the bar at the window's bottom counts the drafts
+// Comments: our own + on each row, and a button in the heading of the node, of each file and of each commit, open a composer under it; drafts and submitted comments sit there too; the bar at the window's bottom counts the drafts
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
-// The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card.
-let newId=null,retryOlder=null,DB=null,attempt=null,lastAt=0,focusNext=false,painted=null,skipD=0,skipS=0,skipM=0,revealed=new Set();
+// The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card (unless their node is gone).
+// A draft on a node that is not in the stack any more is still sent, so it is listed in a box of its own (#gone), whichever node is shown.
+let newId=null,retryOlder=null,DB=null,attempt=null,lastAt=0,focusNext=false,painted=null,paintedGone=null,skipD=0,skipS=0,skipM=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees (writes.js): Submit must not send a
 // draft that was deleted, or the old text of an edited one, in between.
@@ -27,18 +28,27 @@ const unsure=(id,row,quiet='first')=>()=>{own.hold(undefined,id,row,true,quiet).
 // A comment draft's write failed, or has no answer yet: then the message changes with the outcome.
 const tellDraft=(x,did)=>{const err=saidOf(x,did);set({err});x.done?.then(()=>'',y=>saidOf(y,did)).then(now=>{if(S.err===err)set({err:now})})};
 // A composer kept in the snapshot, if it is one: anything else (an older page's) is dropped.
-const okCompose=c=>c&&typeof c==='object'&&R.some(n=>n.id===c.node)&&['node','path','text','body','tip'].every(k=>typeof c[k]==='string')&&['old','new'].includes(c.side)&&Number.isInteger(c.line)?
- {node:c.node,commit:typeof c.commit==='string'?c.commit:null,tip:c.tip,path:c.path,side:c.side,line:c.line,text:c.text,body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null;
+const okCompose=k=>{const c=k&&typeof k==='object'&&{...k,commit:typeof k.commit==='string'?k.commit:null};return c&&rowOk({...c,key:'',author:null,at:0})?{...composeOf(c),body:c.body,edit:typeof c.edit==='string'?c.edit:null}:null};
+// What a comment is on, of a row or of the composer: only the fields its kind has (the db takes no undefined).
+const only=(c,...ks)=>Object.fromEntries(ks.filter(k=>c[k]!==undefined).map(k=>[k,c[k]])),onOf=c=>only(c,'scope','node','commit','subject','path','side'),composeOf=c=>({...onOf(c),...only(c,'tip','line','text')});
 const diffsetOf=(node,commit)=>[...document.querySelectorAll('.diffset[data-node]')].find(d=>d.dataset.node===node&&(d.dataset.commit||null)===commit);
-const rowsIn=ds=>[...ds.querySelectorAll('.row[data-line]')].map(el=>({el,path:el.dataset.path,side:el.dataset.side,line:+el.dataset.line,text:el.querySelector('pre').textContent}));
+const rowsIn=ds=>[...ds.querySelectorAll('.row[data-line]')].map(el=>({el,id:el.id,path:el.dataset.path,side:el.dataset.side,line:+el.dataset.line,text:el.querySelector('pre').textContent}));
+// The headings that take comments, of the shown node: el is what the comments go under, btn the button.
+const headsIn=()=>[...review.querySelectorAll('button.wide')].map(btn=>({btn,id:btn.id,el:btn.closest('header,.fhead')??btn.parentElement.querySelector('summary'),scope:btn.dataset.scope,commit:btn.dataset.commit??null,path:btn.dataset.path}));
+// Where a comment (or the composer) goes on the page: a row or a heading of the shown node, or null (outdated).
+const spotOf=(c,rowsOf=rowsIn)=>{if(c.node!==S.sel)return null;if(c.scope)return place(c,headsIn());const ds=diffsetOf(c.node,c.commit);return ds?place(c,rowsOf(ds)):null};
+// The name a diff's header gives a renamed file, or undefined. (Not a copied one: that is still there under its old name.)
+const newName=(diff,path)=>diff.split(`\nrename from ${path}\nrename to `)[1]?.split('\n',1)[0];
 // the one place markup enters the page (html`` output only: line.js)
 const put=(el,where,h)=>el.insertAdjacentHTML(where,markup(h));
 // A row that is out of sight is brought into it, so a comment never is: unchanged lines git left out (open the gap), a folded generated file (show it),
-// a closed commit (returns its id, for the caller to add to S.open: the page mirrors S, and would close it again).
+// a closed commit (opened at once, so that a composer in it can take the focus; returns its id, for the caller to add to S.open: the page mirrors S, and would close it again).
 const reveal_=row=>{
  const g=row.closest('.gaprows[hidden]');if(g){g.hidden=false;document.querySelector(`[aria-controls="${g.id}"]`)?.setAttribute('aria-expanded','true')}
  const c=row.closest('.code[hidden]');if(c){c.hidden=false;const b=document.querySelector(`[aria-controls="${c.id}"]`);b?.setAttribute('aria-expanded','true');if(b)b.textContent=b.textContent.replace(/^\w+/,'Hide')}
- const d=row.closest('details');return d&&!d.open?d.id:null};
+ const d=row.closest('details');if(!d||d.open)return null;d.open=true;return d.id};
+// a box emptied, but for the composer: taken out and put back it would lose the focus
+const empty=box=>[...box.children].forEach(x=>x.matches('.composer')||x.remove());
 // Put every comment of the shown node where it belongs, the open composer, and the bar's count and messages. Cards are rebuilt only when the node, the
 // drafts or the submitted rows changed, and the composer is only moved when its row changed, so typing does not rebuild anything.
 const paintComments=()=>{
@@ -55,34 +65,37 @@ const paintComments=()=>{
  document.getElementById('older').hidden=document.getElementById('retry').hidden=!S.older;
  say(document.getElementById('oldertext'),`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`);
  say(document.getElementById('note'),S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'');
- if(!node)return;
+ const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),gsig=JSON.stringify(away);
+ if(paintedGone!==gsig){paintedGone=gsig;empty(gone);
+  if(away.length)put(gone,'afterbegin',html`<h3>Drafts on branches that are not in the stack any more</h3><p class="empty">Submit review sends these too. Delete the ones you do not want to send.</p>${away.map(d=>d.kind?verdictCard(d,DB?.author):card({...d,draft:true,gone:true},DB?.author))}`)}
  const need=new Set(),sig=JSON.stringify([S.sel,left().filter(d=>!d.kind),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
- if(painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
- if(painted?.node!==node||painted.sig!==sig){painted={node,sig};
+ if(node&&painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
+ if(node&&(painted?.node!==node||painted.sig!==sig)){painted={node,sig};
   document.querySelectorAll('.cmts').forEach(x=>x.remove());
-  const keep=out.querySelector('.composer');out.replaceChildren(...(keep?[keep]:[]));
+  empty(out);
   const mine=[...left().filter(d=>!d.kind).map(d=>({...d,draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
-  for(const c of mine){const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
-   if(r)at.set(r.el,[...at.get(r.el)??[],c]);else lost.push({...c,outdated:true})}
-  at.forEach((cs,row)=>{put(row,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);if(cs.some(c=>!revealed.has(c.id+'|'+row.id)))need.add(reveal_(row));cs.forEach(c=>revealed.add(c.id+'|'+row.id))});   // opened once: a reader who then closes it keeps it closed
-  if(lost.length)put(out,'afterbegin',html`<h3>Outdated comments</h3><p class="empty">The line these were made on has changed or is gone in this version.</p>${lost.map(c=>card(c,DB?.author))}`)}
- // the open composer: under its row (after the row's comments), or at the end of the outdated box when its line is gone
- const c=S.compose?.node===S.sel?S.compose:null,ds=c&&diffsetOf(c.node,c.commit),r=ds&&place(c,rowsOf(ds));
+  for(const c of mine){const r=spotOf(c,rowsOf),tip=byId[S.sel].tip;
+   if(r)at.set(r.id,{el:r.el,cs:[...at.get(r.id)?.cs??[],c.scope&&!c.commit&&c.tip!==tip?{...c,older:short(c.tip)}:c]});
+   else lost.push({...c,outdated:true,renamed:c.scope==='file'&&!c.commit&&newName(byId[S.sel].diff,c.path)})}
+  at.forEach(({el,cs},id)=>{put(el,'afterend',html`<div class="cmts">${cs.map(c=>card(c,DB?.author))}</div>`);if(cs.some(c=>!revealed.has(c.id+'|'+id)))need.add(reveal_(el));cs.forEach(c=>revealed.add(c.id+'|'+id))});   // opened once: a reader who then closes it keeps it closed
+  if(lost.length)put(out,'afterbegin',html`<h3>Outdated comments</h3><p class="empty">What these were made on has changed or is gone in this version.</p>${lost.map(c=>card(c,DB?.author))}`)}
+ // the open composer: under its row or heading (after the comments there), or at the end of the outdated box when that is gone, or of the box above when its node is
+ const c=S.compose&&(S.compose.node===S.sel||!Object.hasOwn(NODES,S.compose.node))?S.compose:null,r=c&&spotOf(c,rowsOf),box=c?.node===S.sel?out:gone;
  let form=document.querySelector('.composer');
- const anchor=r&&(r.el.nextElementSibling?.classList.contains('cmts')?r.el.nextElementSibling:r.el),where=c&&(r?r.el.id:'out')+'|'+c.edit;
+ const anchor=r&&(r.el.nextElementSibling?.classList.contains('cmts')?r.el.nextElementSibling:r.el),where=c&&(r?r.id:box.id)+'|'+c.edit;
  if(form&&(!c||form.dataset.at!==where||r&&form.previousElementSibling!==anchor)){form.remove();form=null}
- if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(out,'beforeend',composerHtml(c));
+ if(c&&!form){if(r){put(anchor,'afterend',composerHtml(c));need.add(reveal_(r.el))}else put(box,'beforeend',composerHtml(c));
   form=document.querySelector('.composer');form.dataset.at=where;form.querySelector('textarea').value=c.body;redraw.observe(form.querySelector('textarea'));
   if(focusNext){form.querySelector('textarea').focus();form.scrollIntoView({block:'nearest'});focusNext=false}}
  if(form){form.querySelector('.save').disabled=!c.body.trim()||S.db!=='ok'||S.busy&&!!c.edit||S.saving;form.querySelector('.cancel').disabled=S.saving;form.querySelector('textarea').readOnly=S.saving}
- out.hidden=!out.children.length;
+ for(const x of [out,gone])if(x)x.hidden=!x.children.length;
  need.delete(null);if(need.size)set({open:[...new Set([...S.open,...need])]})};
 // Where the comment really is in the diff now (a composer restored after a republish may carry an old tip and line): its row's line and text, the diff's tip.
-const anchorOf=c=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds)),a=r?{tip:ds.dataset.tip,line:r.line,text:r.text}:{tip:c.tip,line:c.line,text:c.text};
- return {...a,key:anchorKey({...a,path:c.path,side:c.side})}};
-// Where keyboard focus goes when the composer closes: the + of its row (an edited draft: that card's Edit), so a screen reader keeps its place.
-const back=(c,id)=>{const ds=diffsetOf(c.node,c.commit),r=ds&&place(c,rowsIn(ds));
- (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&r.el.querySelector('button.add'))?.focus({preventScroll:true})};
+const anchorOf=c=>{const r=spotOf(c),a={...only(c,'tip','line','text'),...(r&&{tip:c.commit??byId[c.node].tip,...only(r,'line','text')})};
+ return {...a,key:anchorKey({...c,...a})}};
+// Where keyboard focus goes when the composer closes: the button it was opened with (an edited draft: that card's Edit), so a screen reader keeps its place.
+const back=(c,id)=>{const r=spotOf(c);
+ (c.edit?[...document.querySelectorAll('.cmt')].find(x=>x.dataset.id===id)?.querySelector('.edit'):r&&(r.btn??r.el.querySelector('button.add')))?.focus({preventScroll:true})};
 // ...but only if the reader has not moved on while it was saving: focus on nothing, or still in the composer or a card.
 const stayed=()=>{const a=document.activeElement;return !a||a===document.body||!!a.closest('.composer,.cmt')};
 // The edit of a draft that is gone (deleted, or submitted elsewhere) is refused, now and at every try. Once a confirmed list lacks the draft too, the box becomes a new comment, so its text can be saved.
@@ -93,7 +106,7 @@ const editGone=()=>{const id=refusedEdit,c=S.compose;if(!id||S.saving||c?.edit!=
  set({compose:{...c,edit:null},err:`This draft was ${sent?'submitted':S.loading||S.older?'deleted or submitted':'deleted'}. Your text is still here: Save draft keeps it as ${sent?'a second comment':'a new one'}.`})};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;refusedEdit=null;set({saving:true});
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
- try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),...[d?.at??0,...written.get(id)??[]].map(t=>t+1))},row=c.edit?d&&{...d,...now}:{node:c.node,commit:c.commit,path:c.path,side:c.side,...anchorOf(c),author:DB.author,...now};
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),...[d?.at??0,...written.get(id)??[]].map(t=>t+1))},row=c.edit?d&&{...d,...now}:{...onOf(c),...anchorOf(c),author:DB.author,...now};
   addAts(written,id,d?[d.at,now.at]:[now.at]);
   await inTurn(id,()=>c.edit?track(DB.editDraft(id,now,row&&unsure(id,row)),row&&id,row):track(DB.putDraft(id,row,unsure(id,{...row,id})),id,{...row,id}));
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft');if(c.edit&&REFUSED.includes(e.code))refusedEdit=c.edit}finally{set({saving:false});editGone()}};
@@ -132,23 +145,26 @@ const startComments=async()=>{let h;const need='to know who you are, and this pa
  if(h.canWrite)startMarks(fail,n=>{skipM=n;set({skipped:skipD+skipS+skipM})})};
 // Called once by ui.js, after it has made `review`.
 const wireComments=()=>{
- review.addEventListener('click',e=>{
-  const add=e.target.closest('.row button.add'),on_=e.target.closest('.cmt'),id=on_?.dataset.id;
+ const main=review.parentElement;   // the shown node, and the box of drafts whose node is gone
+ main.addEventListener('click',e=>{
+  const add=e.target.closest('button.add'),on_=e.target.closest('.cmt'),id=on_?.dataset.id;
   const edit=e.target.closest('.cmt .edit'),del=e.target.closest('.cmt .del');
   if((edit||del)&&S.busy)return set({err:'A submit is running: wait for it to finish before editing or deleting a draft.'});
-  // finish or cancel the open composer first: it is shown (focus it), or it is on another node (go there), or its node is gone (drop it)
+  // finish or cancel the open composer first: it is shown (focus it), or it is on another node (go there)
   if((add||edit)&&S.compose?.body.trim()&&S.compose.edit!==id){
    if(document.querySelector('.composer'))return document.querySelector('.composer textarea').focus();
-   if(R.some(n=>n.id===S.compose.node)){focusNext=true;return set({sel:S.compose.node})}
-   set({compose:null})}
-  if(add){newId=null;
+   focusNext=true;return set({sel:S.compose.node})}
+  if(add?.dataset.scope){newId=null;focusNext=true;const {scope,commit=null,path}=add.dataset,n=byId[S.sel];
+   set({compose:{...composeOf({scope,node:n.id,commit,tip:commit??n.tip,path,subject:n.commits.find(c=>c.sha===commit)?.subject}),body:'',edit:null}})}
+  else if(add){newId=null;
    const row=add.closest('.row'),ds=row.closest('.diffset');focusNext=true;
    set({compose:{node:ds.dataset.node,commit:ds.dataset.commit||null,tip:ds.dataset.tip,path:row.dataset.path,side:row.dataset.side,line:+row.dataset.line,text:row.querySelector('pre').textContent,body:'',edit:null}})}
-  else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{node:d.node,commit:d.commit,tip:d.tip,path:d.path,side:d.side,line:d.line,text:d.text,body:d.body,edit:id}})}}
+  else if(edit){const d=S.drafts.find(x=>x.id===id);if(d){focusNext=true;set({compose:{...composeOf(d),body:d.body,edit:id}})}}
+  else if(e.target.closest('.vdrop'))clearVerdict(id.slice(2));   // v-<node>
   else if(del)inTurn(id,()=>track(DB?.dropDraft(id,unsure(id,null)),id,null)).catch(x=>tellDraft(x,'delete the draft'));
   else if(e.target.closest('.composer .cancel')){if(!S.saving){const c=S.compose,keep=stayed();newId=null;set({compose:null});if(c&&keep)back(c,c.edit)}}});
- review.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
- review.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
+ main.addEventListener('input',e=>{if(e.target.matches('.composer textarea'))set({compose:{...S.compose,body:e.target.value}})});
+ main.addEventListener('submit',e=>{e.preventDefault();saveCompose()});
  document.getElementById('submit').addEventListener('click',submit);
  document.getElementById('retry').addEventListener('click',()=>retryOlder?.());
  // The bar's height follows its text. When it grows over what has the focus (its whole composer, if it is in one), that is scrolled clear of it;
