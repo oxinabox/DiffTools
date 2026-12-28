@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
+# Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with pytest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
 # selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js, with comments on the page),
 # the comments (composer, drafts, Submit, anchors, outdated box, tests/comments.js against a stub of the db; tests/sequences.js: Submit sends what was made, with slow writes), hidden lines, pending steps, that
 # book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
-# Needs git, python3, node 22 and chromium ($CHROMIUM).
+# Needs git, Poetry, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
+# Python is the Poetry environment's (pyproject.toml, poetry.lock): every python3 below is its interpreter.
+poetry install --quiet
+PATH="$(poetry env info --path)/bin:$PATH"
 # Unit tests first: the pure JS (node) and the Python parts.
 node --test --test-reporter=dot 'tests/*.test.js' '../shared/*.test.js'
-python3 -B -m unittest discover -s tests
+poetry run pytest -q
 # fixture commits must not depend on the machine's git config
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
@@ -179,6 +182,12 @@ git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-e
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
 fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
+# Without Pygments the build stops and names the command to run; it never writes a page without syntax colours.
+# (-S: Python without site-packages, so Pygments cannot be imported.)
+if python3 -S build.py "$tmp/stack.json" "$tmp/uncoloured.html" 2>"$tmp/bad.err" || [ -e "$tmp/uncoloured.html" ] ||
+    ! grep -qF 'poetry install && poetry run python build.py' "$tmp/bad.err"; then
+    echo "AntiqueSteps check failed: without Pygments the build must stop and say what to run: $(cat "$tmp/bad.err")" >&2; exit 1
+fi
 
 # A Latin-1 file ("café", the é as the single byte E9) is not UTF-8: the build goes on, with U+FFFD where the bytes do not decode.
 git -C "$tmp" init -q -b main latin1 && git -C "$tmp/latin1" commit -q --allow-empty -m start && git -C "$tmp/latin1" checkout -qb l
@@ -451,7 +460,7 @@ for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
 expect(len(re.findall(r'class="ribbon" data-rows="[^"]*" fill="url\(#rg-A1-all-\d\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
 expect('style="stop-color:var(--del-bg)"' in a1 and 'style="stop-color:var(--add-bg)"' in a1, "ribbons run from the removed colour to the added colour")
-expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
+expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no purple move colour")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")
 c = probe["colours"]

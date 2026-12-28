@@ -38,16 +38,23 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 - The page has an old-library look by default (theme `library`): wood panelling, leather-bound books for the nodes in a stack diagram, brass fittings, and diffs on parchment. Other looks are one CSS file each in `AntiqueSteps/css/themes/` (eight ship: `library`, `brightflow`, `ocean`, `boardgames`, `chickens`, `nocturne`, `paperink` and `signal`): a picker in the header chooses, `"theme"` in `stack.json` sets the default, and every theme is checked for contrast and layout in light and dark. A theme's author follows "Themes: adding one" in [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md); the token list is `AntiqueSteps/css/tokens.md`.
 - The page shows one node at a time. Each node is a book in the stack diagram that carries its title, state, short hash and summary; pressing a book (a click, or Space or Enter) selects it, and the selected book is pulled out, ringed and bookmarked. Below the diagram are that node's own commits, each opening to its diff, and its whole diff against its parent branch (or the merge of its parents). Only the selected node is built into the page. `build.py --node ID` picks the node shown first (default: the first with a branch); the reader's choice survives republishing.
 - A node with no branch yet is a pending step: it shows in the diagram as an outlined book that is not a button, with no code to review.
-- Generated files, by `.gitattributes` `linguist-generated` or rules ported from GitHub Linguist (MIT, see `AntiqueSteps/LICENSE-linguist`), are folded behind a button and left out of move detection.
+- Generated files, by `.gitattributes` `linguist-generated` or rules ported from GitHub Linguist (MIT, see `AntiqueSteps/LICENSE/linguist.md`), are folded behind a button and left out of move detection.
 - In a changed line, the words that changed have a stronger tint and are underlined.
 - Code is syntax highlighted at build with Pygments, whole files at a time, in muted inks that suit the parchment.
 - Clicking a `@@` hunk header shows the unchanged lines git left out above it, read from the file text embedded in the page.
-- Removed lines carry a − and a tint, added lines a + and another tint (red and green in the default theme), moved ones included; moved code gets a ⇢ and a ribbon that runs from the removed colour to the added one. It shares BrightFlow's diff parser and move finder, `shared/diff.js`.
+- Removed lines carry a − and a tint, added lines a + and another tint (red and green in the default theme), moved ones included; moved code gets a ⇢ and a ribbon that runs from the removed colour to the added one. The diff parser and move finder are in `shared/diff.js`, which BrightFlow uses too.
 - File boxes float side by side in a wrapping row, each as wide as its 90th-percentile line (40 to 122 characters, plus the gutters) and growing to fill the row; the few longer lines scroll inside their own box, and the page never scrolls sideways. Narrow windows get one column. Files that code moves between are placed next to each other, heaviest pairs first, each pair starting a new row; a ribbon crosses the gap between boxes side by side, or runs down the left gutter when they are in different rows.
 - Agent notes from a `notes.json` are pinned under their lines.
 - Comments are batched. Every code line has a **+** that opens the page's own composer; a comment is a draft (edited or deleted freely, counted in the header, the browser warns before leaving with any) until **Submit review** sends the whole batch to the artifact's database: the comment rows first, then a marker doc, so a batch that was cut off is never taken for a submitted one. The agent reads only submitted batches, by the steps in `AntiqueSteps/SKILL.md` (that procedure is the gate: the database does not hide drafts from the owner's agent). A comment is found again after new commits by its file, side and line text; one whose line is gone is listed in an "Outdated comments" box with the line as it was. Each comment carries its author's user id. The database calls are in one file, `js/db.js`, and are tested against a stub only.
 
 Agents start from [`AntiqueSteps/SKILL.md`](AntiqueSteps/SKILL.md). Run `AntiqueSteps/check.sh` to check it works.
+
+It needs git and [Poetry](https://python-poetry.org) 2, which manages its Python environment. To build a page:
+
+```bash
+cd AntiqueSteps
+poetry install && poetry run python build.py stack.json index.html
+```
 
 How it is laid out:
 
@@ -59,5 +66,5 @@ Tests, all run by `AntiqueSteps/check.sh` (the last part, with Chromium and git 
 
 ```bash
 node --test 'AntiqueSteps/tests/*.test.js' 'shared/*.test.js'     # parse, moves, words, hidden lines, file order, diagram layout, which node shows first
-cd AntiqueSteps && python3 -B -m unittest discover -s tests       # stack checks, page assembly, file box widths, theme files, no network, linguist, syntax
+cd AntiqueSteps && poetry install && poetry run pytest            # stack checks, page assembly, file box widths, theme files, no network, linguist, syntax
 ```

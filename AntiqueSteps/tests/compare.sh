@@ -8,7 +8,7 @@
 # Two more knobs for differences the change makes on purpose: PARENT_SED="s#old#new#" edits the parent's built page (text it reworded);
 # IGNORE="regex" skips elements whose path matches (e.g. 'book-[^>]*>span:6$' for the books' invisible .sr, not the looser 'span:6$', which also skips syntax spans). Everything else must still be identical.
 # Computed style must match exactly; screenshots must match byte for byte or differ by render noise only (<= 32 of 255 per channel; needs Pillow to measure).
-# About a minute per width. Needs git, python3, node 22 and chromium ($CHROMIUM).
+# About a minute per width. Needs git, Poetry (run `poetry install` once), node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 ref=${1:-as-layout} widths=${2:-900,1366,1920}
@@ -21,7 +21,7 @@ cp "$here"/example/{stack,tiny-stack,notes}.json "$tmp"
 for side in parent here; do
     dir=$tmp/parent/AntiqueSteps; [ $side = here ] && dir=$here
     for s in stack tiny-stack; do
-        python3 "$dir/build.py" "$tmp/$s.json" "$tmp/$side-$s.html" --notes "$tmp/notes.json"
+        poetry -P "$here" run python "$dir/build.py" "$tmp/$s.json" "$tmp/$side-$s.html" --notes "$tmp/notes.json"
         [ $side = parent ] && [ -n "${PARENT_SED:-}" ] && sed -i -e "$PARENT_SED" "$tmp/$side-$s.html"
         node "$here/tests/styles.js" "$tmp/$side-$s.html" "$tmp/out-$side/$s" --hide '#picker' --widths "$widths"
     done
