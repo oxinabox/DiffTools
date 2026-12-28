@@ -41,13 +41,24 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["pending"] = "branch" not in n  # a step with no branch yet: drawn, nothing to review
         if n["pending"]:
             continue
-        # a node with several parents (a merge) diffs against the merge of their branches
+        # diffed against its parent as it was when the branch last took it in, or, with several parents (a merge), the merge of them as they were
+        # then: what a parent got since is not something this node removed
         bases = [nodes[p]["branch"] for p in n.get("parents", [])] or [stack["main"]]
         n["base"] = " + ".join(bases)
         n["tip"] = gitread.git(repo, "rev-parse", n["branch"]).strip()
-        old_side = gitread.merged_tree(repo, bases) if len(bases) > 1 else gitread.git(repo, "merge-base", bases[0], n["tip"]).strip()
+        # --all: a parent and the branch have two best merge bases when both merged the same branch
+        left_at = list(dict.fromkeys(at for b in bases for at in gitread.git(repo, "merge-base", "--all", n["tip"], b).split()))
+        # by name while a parent has not moved: conflict markers show what git is given
+        tips = {gitread.git(repo, "rev-parse", b + "^{commit}").strip(): b for b in bases}
+        old_side = gitread.merged_tree(repo, [tips.get(at, at) for at in left_at]) if len(left_at) > 1 else left_at[0]
         n["diff"], n["files"], n["olds"], n["generated"], n["widths"] = gitread.diff(repo, blobs, f"node {n['id']}", old_side, n["tip"])
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
+        shown = {c["sha"] for c in n["commits"] if c["diff"]}  # to git, all empty commits are the same
+        n["also"] = [[b, k] for b in bases if (k := gitread.also_in(repo, n["tip"], b, shown))]
+        for b, k in n["also"]:
+            other = f"; or give that parent's node, as its branch, the commit {n['branch']} was made from" if n.get("parents") else ""
+            print(f"build.py: node {n['id']}: {k} of its {len(n['commits'])} commits {'seems' if k == 1 else 'seem'} to be in {b} too, with another id, so some of the changes it shows may not be its own. "
+                  f"If {b} was rewritten (a rebase, say), rebase {n['branch']} on it and check the result{other}.", file=sys.stderr)
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
             "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
