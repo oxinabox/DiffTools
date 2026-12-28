@@ -25,10 +25,11 @@ const markWords=f=>{for(let i=0;i<f.rows.length;){if(f.rows[i].k!=='-'){i++;cont
  i=e}};
 // A row's code: syntax spans from build.py's runs (a class letter and a length per run; '.' is plain), and over them the
 // changed-word marks (ranges), each mark wrapping the syntax spans inside it. Runs that do not add up to the line are ignored.
+// A CR inside the line shows as ␍, since HTML would make it a line break.
 const code=(t,runs,marks=[])=>{let seg=[],at=0;
  for(const [,c,n] of (runs??'').matchAll(/([a-z.])(\d+)/g)){seg.push([at,at+ +n,c]);at+=+n}
  if(at!==t.length)seg=[[0,t.length,'.']];
- const paint=(a,b)=>seg.filter(([s,e])=>e>a&&s<b).map(([s,e,c])=>{const x=esc(t.slice(Math.max(s,a),Math.min(e,b)));return c==='.'?x:`<span class="t-${c}">${x}</span>`}).join('');
+ const paint=(a,b)=>seg.filter(([s,e])=>e>a&&s<b).map(([s,e,c])=>{const x=esc(t.slice(Math.max(s,a),Math.min(e,b))).replaceAll('\r','␍');return c==='.'?x:`<span class="t-${c}">${x}</span>`}).join('');
  let html='';at=0;for(const [a,b] of marks){html+=paint(at,a)+`<span class="w">${paint(a,b)}</span>`;at=b}return html+paint(at,t.length)};
 // Comment anchors. A row is named by its diff's tip (a node's, or a commit's), file, side (old or new), line number and line text, never by an
 // element id, which shifts when a file is added ahead of it. JSON keeps the parts apart whatever characters they hold.

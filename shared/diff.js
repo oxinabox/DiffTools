@@ -73,7 +73,10 @@ const findMoves=files=>{const R=[],F=[],S=[],used=new Set(),top=new Set(),moves=
  return moves.sort((a,b)=>a.from[0]-b.from[0]||a.from[1]-b.from[1])};
 // What a move's tags add when its lines are not letter for letter the same.
 const indentNote=m=>m.indent?`, indented ${m.indent>0?'more':'less'}`:'';
+const modeChange=f=>f['old mode']?`mode changed from ${f['old mode']} to ${f['new mode']}`:'';
+// For the header of a file whose content changed too; of any other, noRows says it.
+const modeToo=f=>f.rows.length||f.binary?modeChange(f):'';
 // What a file without rows says in their place, as text, not HTML.
 const noRows=f=>{if(f.binary)return 'This is a binary file, so its content is not shown.';
- const what=[f['rename from']&&`renamed from ${f['rename from']}`,f['copy from']&&`copied from ${f['copy from']}`,f['old mode']&&`mode changed from ${f['old mode']} to ${f['new mode']}`].filter(Boolean).join(', ');
+ const what=[f['rename from']&&`renamed from ${f['rename from']}`,f['copy from']&&`copied from ${f['copy from']}`,modeChange(f)].filter(Boolean).join(', ');
  return what?`${what[0].toUpperCase()}${what.slice(1)}, content unchanged.`:{new:'This file is empty.',deleted:'This file was empty.'}[f.tag]??'No changed lines.'};

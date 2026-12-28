@@ -52,6 +52,7 @@ test("code: runs that do not add up to the line are ignored, so the line is plai
   assert.equal(code("abc", "k2"), "abc");
   assert.equal(code("abc", "k5"), "abc");
   assert.equal(code("a&c", null), "a&amp;c");
+  assert.equal(code("a\rb", "k2.1", [[1, 3]]), '<span class="t-k">a</span><span class="w"><span class="t-k">␍</span>b</span>', "a CR is seen, and does not break the line");
 });
 
 test("esc and short", () => {
