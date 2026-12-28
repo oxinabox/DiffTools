@@ -4,30 +4,33 @@ const noteHtml=n=>`<aside class="note"><b>${esc(n.author||'Note')}:</b> ${esc(n.
 const sets=[];
 // The syntax runs build.py made for a file text (a path and a blob id) at line number `line`, or null.
 const synLines=Object.create(null);
-const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.hasOwn(D.syntax[path],blob)&&D.syntax[path][blob];
+const runsOf=(path,blob,line)=>{const runs=entry(entry(D.syntax,path)??{},blob);
  return runs&&line?(synLines[path+'\n'+blob]??=runs.split('\n'))[line-1]:null};
 // One diff as file boxes; files that code moves between sit side by side so a ribbon can join them.
 // blobs: {path: blob id} of the files' new sides; their lines (D.blobs, linesOf) fill in what git left out.
-// generated: paths of generated files, shown collapsed and left out of move detection.
+// generated: paths of generated files, shown collapsed. A move into or out of one is never drawn: it is only counted on its folded line and named inside its box.
 // widths: {path: ch} each box's preferred width from build.py (layout.py); the box's CSS flexes around it.
 // at: {node, tip, commit}: what the diff is of (a node's whole diff, or one commit's), which its comments name (comments.js).
 const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>{
- const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f));
+ const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f)),
+  // on copies of the rows, since findMoves marks them
+  genMoves=generated.length?findMoves(files.map(f=>({...f,rows:f.rows.map(r=>({...r}))}))).filter(m=>gen(files[m.from[0]])||gen(files[m.to[0]])):[];
  files.forEach(f=>gen(f)||markWords(f));
  if(!files.length)return '<p class="empty">No file changes.</p>';
  // g: hidden lines this row toggles, shown `where` (above or below) it
  const row=(f,fi,r,rid,ri,g,where)=>{
-  const out=moves.find(m=>m.from[0]===fi&&m.from[1]===ri),inn=moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
+  const own=gen(f)?genMoves:moves,out=own.find(m=>m.from[0]===fi&&m.from[1]===ri),inn=own.find(m=>m.to[0]===fi&&m.to[1]===ri);
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}${indentNote(out)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}${indentNote(inn)}</span>`:'')+
   `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"${r.k==='h'?'':` data-path="${esc(f.path)}" data-side="${r.k==='-'?'old':'new'}" data-line="${r.k==='-'?r.o:r.n}"`}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
-  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(olds[f.path]??[]),r.o):runsOf(f.path,blobs[f.path],r.n),r.w)}</pre>`)+
+  (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(entry(olds,f.path)??[]),r.o):runsOf(f.path,entry(blobs,f.path),r.n),r.w)}</pre>`)+
   (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines.
  const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
   if(gen(f)&&f.tag==='deleted')return `${box}<h4>${esc(f.path)}<em>deleted</em><em>generated</em></h4></div>`;
-  const p=`${id}-f${fi}`,runs=D.blobs[blobs[f.path]],lines=runs&&linesOf(D.lines,runs);let html='';
+  if(!f.rows.length)return `${box}<h4>${esc(f.path)}<em>${f.tag}</em>${gen(f)?'<em>generated</em>':''}</h4><p class="empty">${esc(noRows(f))}</p></div>`;
+  const p=`${id}-f${fi}`,runs=entry(D.blobs,entry(blobs,f.path)),lines=runs&&linesOf(D.lines,runs);let html='';
   // A gap's lines as context rows, hidden unless a note sits in them.
   const open=g=>{const rows=Array.from({length:g.b-g.a+1},(_,i)=>row(f,fi,{k:' ',t:lines[g.a+i-1],o:g.a+i+g.off,n:g.a+i},`${p}-x${g.a+i}`)).join('');
    g.id=`${p}-g${g.a}`;g.n=g.b-g.a+1;g.open=rows.includes('class="note"');
@@ -37,8 +40,9 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>
   const below=gaps.get(f.rows.length);
   if(below)html+=row(f,fi,{k:'h',t:''},`${p}-below`,-1,below,'below')+below.html;
   if(!gen(f))return `${box}<h4>${esc(f.path)}<em>${f.tag}</em></h4><div class="code">${html}</div></div>`;
-  const count=k=>f.rows.filter(r=>r.k===k).length,n=count('+')+count('-');
-  return `${box}<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>
+  const count=k=>f.rows.filter(r=>r.k===k).length,n=count('+')+count('-'),
+   held=[[html.split('<aside class="note"').length-1,'note'],[genMoves.filter(m=>m.from[0]===fi||m.to[0]===fi).length,'move']].filter(([k])=>k).map(([k,what])=>`${k} ${what}${k>1?'s':''}`).join(', ');
+  return `${box}<h4>${esc(f.path)}<em>${f.tag}</em><em>generated</em> <span class="counts">+${count('+')} −${count('-')}</span>${held&&` ${held} inside`}
 <button class="show-gen" aria-expanded="false" aria-controls="${p}-code">Show ${n} lines of generated diff</button></h4><div class="code" id="${p}-code" hidden>${html}</div></div>`};
  moves.forEach(m=>m.ids=[m.from,m.to].flatMap(([f,...ends])=>ends.map(r=>`${id}-f${f}-r${r}`)));
  if(moves.length)sets.push({id,moves});

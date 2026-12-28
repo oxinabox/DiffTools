@@ -491,7 +491,9 @@ def render_png(svg_path, png_path, width, height):
     chromium = os.environ.get("CHROMIUM", "chromium")
     if not shutil.which(chromium):
         sys.exit(f"--png needs Chromium, and {chromium!r} is not on PATH (set $CHROMIUM); the SVG was written")
-    subprocess.run([chromium, "--headless", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2",
+    # software drawing, as in ../shared/chromium.sh, which says why; repeated since this folder works on its own
+    subprocess.run([chromium, "--headless", "--disable-gpu", "--use-gl=angle", "--use-angle=swiftshader", "--disable-gpu-rasterization",
+                    "--disable-accelerated-video-decode", "--hide-scrollbars", "--force-device-scale-factor=2",
                     f"--window-size={width},{height}", f"--screenshot={Path(png_path).resolve()}",
                     Path(svg_path).resolve().as_uri()], check=True, capture_output=True)
 

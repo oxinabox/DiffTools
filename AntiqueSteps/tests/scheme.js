@@ -124,8 +124,7 @@ const CS = { system: "light dark", light: "light", dark: "dark" };
           return { p, sc, c, bar, clipped, boxes, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, vw: document.documentElement.clientWidth,
             selRoom: sel.clientWidth - sel.scrollWidth }; })()`);
         const where = `${theme} at ${w}px`, near = (x, y) => Math.min(x.b, y.b) - Math.max(x.t, y.t) > 4, apart = (x, y) => x.r <= y.l + 0.5 || y.r <= x.l + 0.5 || x.b <= y.t + 0.5 || y.b <= x.t + 0.5;   // side by side, or one under the other
-        // shortcut: at 360px the page already scrolls sideways by 2px without the toggle (a file box in the review, not the header), so only 900 and up are held to it here; upgrade: fix that box, then drop the condition
-        if (w >= 900 && g.wide > 0) fail(`${where}: the page scrolls sideways by ${g.wide}px`);
+        if (g.wide > 0) fail(`${where}: the page scrolls sideways by ${g.wide}px`);
         if (g.clipped.length) fail(`${where}: clipped: ${g.clipped.join(", ")}`);
         for (const e of [g.p, g.sc, g.c]) if (e.l < -0.5 || e.r > g.vw + 0.5) fail(`${where}: the controls stick out of the window`);
         if (!apart(g.bar, g.c)) fail(`${where}: the batch bar and the controls overlap`);

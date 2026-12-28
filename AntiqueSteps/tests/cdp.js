@@ -6,7 +6,7 @@ const { spawn } = require("child_process"), fs = require("fs"), os = require("os
 
 exports.launch = async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "as-cdp-"));
-  const chrome = spawn(process.env.CHROMIUM || "chromium", ["--headless", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"],
+  const chrome = spawn(path.join(__dirname, "../../shared/chromium.sh"), ["--hide-scrollbars", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "about:blank"],
     { stdio: ["ignore", "ignore", "pipe"], detached: true, env: { ...process.env, TMPDIR: dir } });   // TMPDIR: its org.chromium.* scratch folder goes with the profile
   // Chromium's helper processes keep writing into the profile after the main one exits: kill the whole group, then remove the profile (best effort).
   const close = async () => { try { process.kill(-chrome.pid); } catch {} await new Promise(r => setTimeout(r, 300)); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {} };

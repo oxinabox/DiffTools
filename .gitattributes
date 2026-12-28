@@ -1,0 +1,3 @@
+# Written by hand, with long lines: GitHub's Linguist, and AntiqueSteps with it, would take them for minified and fold them.
+*.js -linguist-generated
+*.css -linguist-generated
