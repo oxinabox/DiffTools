@@ -10,7 +10,8 @@ const runsOf=(path,blob,line)=>{const runs=Object.hasOwn(D.syntax,path)&&Object.
 // blobs: {path: blob id} of the files' new sides; their text in D.blobs fills in the lines git left out.
 // generated: paths of generated files, shown collapsed and left out of move detection.
 // widths: {path: ch} each box's preferred width from build.py (layout.py); the box's CSS flexes around it.
-const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={})=>{
+// at: {node, tip, commit}: what the diff is of (a node's whole diff, or one commit's), which its comments name (comments.js).
+const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={},at={})=>{
  const files=parse(text),gen=f=>generated.includes(f.path),moves=findMoves(files.map(f=>gen(f)?{...f,rows:[]}:f));
  files.forEach(f=>gen(f)||markWords(f));
  if(!files.length)return '<p class="empty">No file changes.</p>';
@@ -19,9 +20,9 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={})=>{
   const out=moves.find(m=>m.from[0]===fi&&m.from[1]===ri),inn=moves.find(m=>m.to[0]===fi&&m.to[1]===ri);
   const ns=r.k==='h'?[]:notes.filter(n=>n.file===f.path&&r[n.old?'o':'n']===n.line&&(n.shown=1));
   return (out?`<span class="tag">⇢ ${out.len} lines move to ${esc(out.dest)}</span>`:'')+(inn?`<span class="tag">⇢ ${inn.len} lines arrive from ${esc(files[inn.from[0]].path)}</span>`:'')+
-  `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
+  `<div class="row ${r.mv?'m ':''}${cls[r.k]}" id="${rid}"${r.k==='h'?'':` data-path="${esc(f.path)}" data-side="${r.k==='-'?'old':'new'}" data-line="${r.k==='-'?r.o:r.n}"`}><span class="n">${r.o??''}</span><span class="n">${r.n??''}</span><span class="s">${sign[r.k]}</span>`+
   (g?`<pre class="gap" role="button" tabindex="0" aria-controls="${g.id}" aria-expanded="${g.open}">${esc(r.t)}${r.t?' · ':''}${g.n} hidden line${g.n>1?'s':''} ${where}</pre>`:`<pre>${code(r.t,r.k==='-'?runsOf(...(olds[f.path]??[]),r.o):runsOf(f.path,blobs[f.path],r.n),r.w)}</pre>`)+
-  `<button aria-label="Comment on this line">+</button></div>`+ns.map(noteHtml).join('')};
+  (r.k==='h'?'':`<button class="add" aria-label="Comment on ${{'+':'added','-':'removed',' ':'unchanged'}[r.k]} line ${r.k==='-'?r.o:r.n} of ${esc(f.path)}">+</button>`)+`</div>`+ns.map(noteHtml).join('')};
  // Unchanged rows have ids from their new line number (-x12), so the diff's own rows keep theirs (-r5) when these show.
  // A deleted generated file is its name only: build.py cut its lines.
  const file=(f,fi)=>{const box=`<div class="file" style="--w:${widths[f.path]}ch">`;
@@ -45,14 +46,15 @@ const diffset=(id,text,notes=[],blobs={},generated=[],olds={},widths={})=>{
  // shortcut: a chain wider than one row still wraps, and its ribbon then runs through the gutter behind other boxes; upgrade by routing through the row gaps.
  const order=fileOrder(files.length,moves,ORIGINAL_ORDER),link=new Set(moves.flatMap(m=>[m.from[0]+' '+m.to[0],m.to[0]+' '+m.from[0]])),
   breaks=new Set(ORIGINAL_ORDER?[]:order.filter((i,k)=>k&&moves.some(m=>m.from[0]===i||m.to[0]===i)&&!link.has(order[k-1]+' '+i)&&link.has(i+' '+order[k+1])));
- return `<div class="diffset${moves.length?' moves':''}" id="${id}"><svg aria-hidden="true"></svg><div class="files">${order.map(i=>(breaks.has(i)?'<div class="brk"></div>':'')+file(files[i],i)).join('')}</div></div>`};
+ return `<div class="diffset${moves.length?' moves':''}" id="${id}" data-node="${at.node}" data-tip="${at.tip}"${at.commit?` data-commit="${at.commit}"`:''}><svg aria-hidden="true"></svg><div class="files">${order.map(i=>(breaks.has(i)?'<div class="brk"></div>':'')+file(files[i],i)).join('')}</div></div>`};
 
 const commitId=(n,c)=>`c-${n.id}-${c.sha.slice(0,12)}`;
 // Only the node asked for is built, so the other nodes' diffs cost the page nothing. Switching rebuilds, and drops the old node's ribbons.
 const nodeHtml=n=>{sets.length=0;
- const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths),loose=notes.filter(x=>!x.shown);
+ const notes=D.notes.filter(x=>x.node===n.id),all=diffset(`${n.id}-all`,n.diff,notes,n.files,n.generated,n.olds,n.widths,{node:n.id,tip:n.tip}),loose=notes.filter(x=>!x.shown);
  return `<section class="node paper" id="node-${n.id}" aria-labelledby="h-${n.id}"><header><h2 id="h-${n.id}"><span class="spine">${n.id}</span>${esc(n.title||n.branch)}</h2>
 <p class="mono" style="font-size:14px;overflow-wrap:anywhere">${esc(n.branch)} @ ${short(n.tip)} · on ${esc(n.base)} · ${esc(n.state||'')}${n.generated.length?` · ${n.generated.length} generated file${n.generated.length>1?'s':''} hidden`:''}</p>${n.summary?`<p>${esc(n.summary)}</p>`:''}</header>
 <div class="node-body">${loose.length?`<div class="loose"><h3>Notes on lines outside this diff</h3>${loose.map(x=>noteHtml({...x,text:`${x.file} line ${x.line}: ${x.text}`})).join('')}</div>`:''}
-<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths)}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
+<div class="outdated" id="outdated" hidden></div>
+<h3>Commits (${n.commits.length})</h3><ol class="commits">${n.commits.map(c=>`<li><details id="${commitId(n,c)}"><summary><code>${short(c.sha)}</code><span>${esc(c.subject)}</span><time>${esc(c.date)}</time></summary>${diffset(`${n.id}-${c.sha.slice(0,12)}`,c.diff,[],c.files,c.generated,c.olds,c.widths,{node:n.id,tip:c.sha,commit:c.sha})}</details></li>`).join('')||'<li class="empty">No commits of its own.</li>'}</ol>
 <h3>All changes in ${n.id} against ${esc(n.base)}</h3>${all}</div></section>`};

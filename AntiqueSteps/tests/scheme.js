@@ -3,10 +3,10 @@
 //    a host that forced data-theme before the page loaded gets it back from System, and Light/Dark override it; the choice is not written by the page when untouched;
 //  - rendering: for EVERY theme, Light and Dark give that scheme's --surface, text colour, page background and computed color-scheme whatever the emulated OS prefers; System follows the OS;
 //  - keyboard (real key events): Tab reaches it, Space, Enter and the arrows change it, a visible focus ring (outline and halo) in every theme;
-//  - layout: next to the picker, nothing clipped, overlapping or sticking out at 360, 900, 1366 and 1920px, in every theme;
+//  - layout: next to the picker, nothing clipped, overlapping or sticking out at 360, 900, 1366 and 1920px, in every theme, with the comments on the page (the batch bar clear of the controls);
 //  - independence: the scheme and the theme change without touching each other, the chosen node or its open commits.
 // Exits 1 and lists every failure.
-const fs = require("fs"), os = require("os"), path = require("path"), { launch } = require("./cdp");
+const fs = require("fs"), os = require("os"), path = require("path"), { launch } = require("./cdp"), fx = require("./commentfx");
 const [page] = process.argv.slice(2);
 if (!page) { console.error("usage: scheme.js PAGE.html"); process.exit(2); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -112,21 +112,23 @@ const CS = { system: "light dark", light: "light", dark: "dark" };
       await keys.Right(b); await keys.Right(b); r = await at(); same(`${theme}: ArrowRight past Dark wraps to System`, [r.pressed, r.attr, r.id], [["system"], null, "scheme-system"]);
     }
 
-    // --- layout, every theme ---
+    // --- layout, every theme, with the comments on screen (a db stub; cards, a draft, an open composer, the batch bar) ---
+    await fx.install(b);
     for (const theme of themes) {
-      await b.open(page, 1366); await pickTheme(b, theme);
+      await b.open(page, 1366); await fx.populate(b); await pickTheme(b, theme);
       for (const w of [360, 900, 1366, 1920]) {
         await b.cmd("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(120);
-        const g = await b.ev(`(() => { const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }, p = R(document.getElementById("picker")), sc = R(document.getElementById("scheme")), c = R(document.getElementById("controls")),
+        const g = await b.ev(`(() => { const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }, p = R(document.getElementById("picker")), bar = R(document.getElementById("batch")), sc = R(document.getElementById("scheme")), c = R(document.getElementById("controls")),
           btn = [...document.querySelectorAll("#scheme button")], clipped = [...btn, ...document.querySelectorAll("#picker, #picker select, #scheme")].filter(e => e.scrollWidth > e.clientWidth + 0.5).map(e => e.id || e.dataset.scheme),
           boxes = btn.map(R), sel = document.getElementById("theme");
-          return { p, sc, c, clipped, boxes, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, vw: document.documentElement.clientWidth,
+          return { p, sc, c, bar, clipped, boxes, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, vw: document.documentElement.clientWidth,
             selRoom: sel.clientWidth - sel.scrollWidth }; })()`);
         const where = `${theme} at ${w}px`, near = (x, y) => Math.min(x.b, y.b) - Math.max(x.t, y.t) > 4, apart = (x, y) => x.r <= y.l + 0.5 || y.r <= x.l + 0.5 || x.b <= y.t + 0.5 || y.b <= x.t + 0.5;   // side by side, or one under the other
         // shortcut: at 360px the page already scrolls sideways by 2px without the toggle (a file box in the review, not the header), so only 900 and up are held to it here; upgrade: fix that box, then drop the condition
         if (w >= 900 && g.wide > 0) fail(`${where}: the page scrolls sideways by ${g.wide}px`);
         if (g.clipped.length) fail(`${where}: clipped: ${g.clipped.join(", ")}`);
         for (const e of [g.p, g.sc, g.c]) if (e.l < -0.5 || e.r > g.vw + 0.5) fail(`${where}: the controls stick out of the window`);
+        if (!apart(g.bar, g.c)) fail(`${where}: the batch bar and the controls overlap`);
         if (!apart(g.p, g.sc)) fail(`${where}: the toggle and the picker overlap`);
         for (let i = 1; i < g.boxes.length; i++) if (g.boxes[i].l < g.boxes[i - 1].r - 0.5) fail(`${where}: the toggle's buttons overlap`);
         if (w >= 900 && !near(g.p, g.sc)) fail(`${where}: the toggle is not side by side with the picker (${JSON.stringify([g.p, g.sc])})`);

@@ -1,6 +1,6 @@
 // The cheap checks every theme must pass, in light and dark, in chromium: node themes.js PAGE.html [--theme ID] [--shots DIR]
 // PAGE.html is a built example page (tests/themes.sh builds one and runs this). Each theme is picked through the page's own picker, then:
-//  - text: 4.5:1 for every piece of text on a line (added, removed, context, hunk header), note, heading, book, picker, button, chip, file name, commit,
+//  - text: 4.5:1 for every piece of text on a line (added, removed, context, hunk header), note, comment (draft, submitted, composer, outdated box; the page gets a db stub and comments from commentfx.js), heading, book, picker, button, chip, file name, commit,
 //    page text and the plate. The backdrop is read from a screenshot with all text made transparent, behind the lines of each text node, so
 //    gradients and patterns count (10th-percentile contrast, so a stray decoration over a few pixels of a line, or an antialiased edge, is not a failure);
 //  - an added and a removed line differ in lightness (CIE L*) by 8, the + and - signs show, and a moved line keeps its left bar;
@@ -9,7 +9,7 @@
 //  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion, and the chosen book and its ::before/::after declare none (a finished animation would not show).
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
-const fs = require("fs"), path = require("path"), { launch } = require("./cdp");
+const fs = require("fs"), path = require("path"), { launch } = require("./cdp"), { install, populate } = require("./commentfx");
 const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
 const only = opt("--theme"), shots = opt("--shots"), [page] = args;
 if (!page) { console.error("usage: themes.js PAGE.html [--theme ID] [--shots DIR]"); process.exit(2); }
@@ -20,8 +20,8 @@ const MIN_CONTRAST = 4.5, MIN_TINT = 8, WIDTHS = [900, 1366, 1920];
 const PINNED = { library: { "page text": 2.5, heading: 3.5, picker: 3.5, book: 3.5, tint: 4 } };
 // [name, container selector]: every piece of text inside a container is measured (at most CAP containers of each name, spread over the page).
 const GROUPS = [["added line", ".row.a"], ["removed line", ".row.d"], ["context line", ".row:not(.a):not(.d):not(.h)"], ["hunk header", ".row.h"], ["note", ".note"],
-  ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#controls"], ["button", ".row button,.show-gen"], ["chip", ".spine,.tag,.file h4 em"],
-  ["file name", ".file h4"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer"], ["plate", ".base"]];
+  ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#controls"], ["button", ".row button,.show-gen,#submit,.cmt button,.composer button"], ["chip", ".spine,.tag,.file h4 em"],
+  ["file name", ".file h4"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer,#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
 const CAP = 20;
 
 // In the page: the text to measure (colour and the line boxes it occupies), before its colour is hidden.
@@ -83,7 +83,9 @@ const facts = `(() => {
     minus: [...document.querySelectorAll(".row.d .s")].every(e => e.textContent === "\\u2212" && shown(e)) && !!document.querySelector(".row.d .s"),
     bar: moved ? /inset/.test(getComputedStyle(moved).boxShadow) : null,
     selected: sel && other ? { sel: getComputedStyle(sel).boxShadow, other: getComputedStyle(other).boxShadow, lift: getComputedStyle(sel).transform } : null,
-    ribbon: (g => g && { stops: [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor), rows: [d, a] })(document.querySelector(".diffset>svg linearGradient")),
+    ribbon: (g => g && { stops: [g.firstElementChild, g.lastElementChild].map(s => getComputedStyle(s).stopColor), rows: [d, a],
+      // CSS beats the fill attribute, so what each band is painted with must still be its own gradient
+      painted: [...document.querySelectorAll("path.ribbon")].map(p => [getComputedStyle(p).fill.replace(/"/g, ""), p.getAttribute("fill")]).find(([got, want]) => got !== want) })(document.querySelector(".diffset>svg linearGradient")),
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     urls: [...document.querySelectorAll("style")].flatMap(s => s.textContent.match(/https?:\\/\\/[^\\s"')]*/g) || []) };
 })()`;
@@ -102,7 +104,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const png = async () => Buffer.from((await b.cmd("Page.captureScreenshot", { format: "png" })).data, "base64");
   b.on("Network.requestWillBeSent", ({ request }) => { if (/^https?:/i.test(request.url)) requests.push(request.url); });
   try {
+    await install(b);   // the comments need a db: a stub, and some comments made through the page
     await b.open(page, 1366);
+    await populate(b);
     const all = (await b.ev(`JSON.parse(document.getElementById("data").textContent)`)), themes = all.themes.map(t => t.id).filter(t => !only || t === only);
     const nodes = await b.ev(`[...document.querySelectorAll("#diagram button.book")].map(x => x.id.slice(5))`);
     if (only && !themes.length) throw new Error(`no theme '${only}'; the page has ${all.themes.map(t => t.id).join(", ")}`);   // not process.exit: finally must close chromium
@@ -159,6 +163,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         if (!f.ribbon) fail(where, "no move ribbon to measure")
         else if (String(f.ribbon.stops) !== String(f.ribbon.rows))
           fail(where, `the move ribbon runs from ${f.ribbon.stops.join(" to ")}, not from the removed line's ${f.ribbon.rows[0]} to the added line's ${f.ribbon.rows[1]}`);
+        if (f.ribbon?.painted) fail(where, `a move ribbon is painted ${f.ribbon.painted[0]}, not with its gradient ${f.ribbon.painted[1]}`);
         if (!f.selected) fail(where, "no chosen and unchosen book to compare");
         else if (f.selected.sel === f.selected.other || f.selected.sel === "none") fail(where, `the chosen book's box-shadow (${f.selected.sel}) does not differ from an unchosen book's`);
         // nothing may stick out of the right side of a step nothing builds on (a twig stub, a rail): the strip just right of such a book looks like the strip above it
