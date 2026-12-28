@@ -85,7 +85,7 @@ const key = async (b, k, code, vk) => { for (const type of ["keyDown", "keyUp"])
     await b.ev(`scrollTo(0, 500)`); const was = await b.ev(around); await tick(f); await mark(); await sleep(200);
     same("marking moves no comment, verdict, selection or scroll, and is not counted as a draft", await b.ev(around), was);
     await b.ev(`__db.slow("marks/", 1500)`); await tick(A[1]); await sleep(50);
-    same("while a mark is being saved Submit is on", [await b.ev(`document.getElementById("submit").disabled`), await b.ev(`document.getElementById("count").textContent`)], [false, "2 drafts, not submitted"]);
+    same("while a mark is being saved Submit is on", [await b.ev(`document.getElementById("submit").disabled`), await b.ev(`document.getElementById("count").textContent`)], [false, "1 comment, 1 verdict, not submitted"]);
     await b.ev(`document.getElementById("submit").click()`); await upto(`document.querySelector(".cmt.sent")`, "sent"); same("Submit sent the comment and the verdict, no mark", Object.keys(await b.ev(`__db.docs("review/")`)).map(p => p.split("/")[2] ?? "marker").sort(), ["comments", "marker", "verdicts"]);
 
     // ---- stale: remembered, said in words, not counted; one click makes it fresh, the next takes it off

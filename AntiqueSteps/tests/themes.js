@@ -23,7 +23,7 @@ const PINNED = { library: { "page text": 2.5, heading: 3.5, picker: 3.5, book: 3
 // [name, container selector]: every piece of text inside a container is measured (at most CAP containers of each name, spread over the page).
 const GROUPS = [["added line", ".row.a"], ["removed line", ".row.d"], ["context line", ".row:not(.a):not(.d):not(.h)"], ["hunk header", ".row.h"], ["note", ".note"],
   ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#controls"], ["button", ".row button,.show-gen,#submit,.cmt button,.composer button"], ["chip", ".spine,.tag,.file h4 em"],
-  ["seal", ".seal"], ["verdict", ".verdict"], ["file name", ".file h4"], ["progress label", "#diagram .prog"], ["read mark", ".read"], ["viewed box", ".viewed"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer,#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
+  ["seal", ".seal"], ["verdict", ".verdict"], ["file name", ".file h4"], ["progress label", "#diagram .prog"], ["read mark", ".read"], ["viewed box", ".viewed"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer"], ["bar", "#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
 const CAP = 20;
 
 // In the page: the text to measure (colour and the line boxes it occupies), before its colour is hidden.
@@ -31,8 +31,6 @@ const collect = `((GROUPS, CAP) => {
   const clip = (el, r) => { let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom];
     for (let p = el; p; p = p.parentElement) { const cs = getComputedStyle(p); if (p === document.documentElement || cs.overflowX === "visible" && cs.overflowY === "visible") continue;
       const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom); }
-    // a row's + button is a deliberate overlay (sticky at the row's right end, shown on hover): text under it is not measured
-    const row = el.closest(".row"), bt = row && row.querySelector("button"); if (bt && el !== bt) x1 = Math.min(x1, bt.getBoundingClientRect().left);
     return x1 - x0 >= 1 && y1 - y0 >= 1 ? { x: x0 + scrollX, y: y0 + scrollY, w: x1 - x0, h: y1 - y0 } : null; };
   const items = [], seen = {};
   document.head.append(Object.assign(document.createElement("style"), { id: "probe-visible", textContent: ".row button{opacity:1!important}" }));

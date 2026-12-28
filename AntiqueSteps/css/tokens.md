@@ -24,7 +24,7 @@ A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`, `ver
 | `--file-shadow` | any | `box-shadow` of a file's box |
 | `--note-shadow` | any | `box-shadow` of an agent's note |
 | `--surface` | colour | the file boxes' body and the code rows between changes: code text sits on it; the progress label under a book |
-| `--surface-alt` | colour | file names, hunk headers, notes, pending books: a second paper |
+| `--surface-alt` | colour | file names, hunk headers, notes, pending books, the bar with Submit review: a second paper |
 | `--ink` | colour | text on a panel and on a file box, and code |
 | `--ink-soft` | colour | quieter text: line numbers, hunk headers, times, the lines and arrows of the diagram, the moved-code bar and ribbons |
 | `--focus` | colour | the keyboard focus ring |

@@ -95,7 +95,7 @@ const SETS = ["set verdict", "change verdict", "press approve"];
 // in the page: the pressed verdict button and Blocking; the db's truth (the draft, else the newest submitted verdict of A1) and how many drafts it holds
 const PV = `(() => { const v = document.getElementById("verdict"), p = v && [...v.querySelectorAll(".vbtns button")].find(x => x.getAttribute("aria-pressed") === "true"); return p ? [p.dataset.v, v.querySelector("#vblock").checked] : null; })()`;
 const TRUTH = `(() => { const d = __db.docs(""), draft = d["data/users/u1/lists/drafts/v-A1"], rows = Object.entries(d).filter(([p]) => /^review\\/[^/]+\\/verdicts\\/A1$/.test(p) && d[p.replace(/\\/verdicts.*/, "")]?.status === "submitted").map(([, r]) => r).sort((a, b) => b.sent - a.sent || b.at - a.at), cur = draft || rows[0] || null;
-  return { cur: cur && [cur.verdict, cur.blocking], drafts: Object.keys(d).filter(p => p.startsWith("data/users/u1/lists/drafts/")).length }; })()`;
+  return { cur: cur && [cur.verdict, cur.blocking], drafts: ["comment", "verdict"].map(k => [Object.entries(d).filter(([p, r]) => p.startsWith("data/users/u1/lists/drafts/") && (r.kind ?? "comment") === k).length, k]).filter(([n]) => n).map(([n, k]) => n + " " + k + (n > 1 ? "s" : "")).join(", ") }; })()`;
 let TIP;   // A1's tip (the node's, from the page)
 
 (async () => {
@@ -154,7 +154,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
             await ev(`__db.slow("^review/[^/]+$", 700); ${TROUBLE[trouble].replace("MARKER", q("^review/[^/]+$"))}; ${press}`);
             if (meanwhile) { await sleep(20); await ev(submits(`${at} + 60000`, `other${i}`, to)); }
             await sleep(300); await ev(press);   // while the marker is out: nothing is submitted, and a second press does nothing
-            assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`), await ev(`document.querySelectorAll(".cmt.draft").length`)], [draft, "2 drafts, submitting...", 1], `'${step}': both are still drafts while the marker is out`);
+            assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`), await ev(`document.querySelectorAll(".cmt.draft").length`)], [draft, "1 comment, 1 verdict, submitting...", 1], `'${step}': both are still drafts while the marker is out`);
             if (FAILS.includes(trouble)) { await fx.until(b, `document.getElementById("err").textContent.startsWith("Submit failed")`, "the failure"); await on(); if (change) { assert.ok(await ev(CHANGE[change](i)), "the comment was changed"); await on(); } }
             else { const told = new Set(); await fx.until({ ev: async e => { told.add(await ev(`document.getElementById("err").textContent`)); return ev(e); } }, `document.getElementById("count").textContent.startsWith("No drafts")`, "submitted by itself"); assert.ok(![...told].some(t => t.startsWith("Submit failed")), `'${step}': it went in, so no failure is ever told`); }
             await ev(press); [sub, draft] = [draft, null];
@@ -167,7 +167,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           } else { await ev(`__db.remove("data/users/u1/lists/drafts/v-A1")`); await ev(submits(at, `other${i}`, to)); [sub, draft] = [to, null]; }
           await quiet(); await sleep(700);
           assert.deepEqual(await ev(`(() => { const was = {}, flat = d => JSON.stringify(Object.entries(d).sort()); return __db.log.filter(x => x.path.startsWith("review/")).filter(x => (was[x.path] ??= flat(x.data)) !== flat(x.data)).map(x => x.path); })()`), [], `after step ${i + 1}, '${step}': no doc of a batch is written again with other data`);
-          assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`)], [draft ?? sub, draft ? "1 draft, not submitted" : "No drafts, nothing to submit"], `after step ${i + 1}, '${step}': the last verdict set or submitted is the one shown`);
+          assert.deepEqual([await ev(PV), await ev(`document.getElementById("count").textContent`)], [draft ?? sub, draft ? "1 verdict, not submitted" : "No drafts, nothing to submit"], `after step ${i + 1}, '${step}': the last verdict set or submitted is the one shown`);
         }
       } finally { await b.cmd("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
     };
@@ -192,7 +192,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           assert.equal(await ev(`window.__offered === true`), false, "Submit is not offered while the old batch is not read");
           await ev(`__db.hangRead(null); document.getElementById("retry").click()`);
         }
-        await fx.until(b, `document.getElementById("count").textContent === ${q(sent ? "No drafts, nothing to submit" : "1 draft, not submitted")} && document.getElementById("submit").disabled === ${sent}`, "everything read", 8000);
+        await fx.until(b, `document.getElementById("count").textContent === ${q(sent ? "No drafts, nothing to submit" : "1 verdict, not submitted")} && document.getElementById("submit").disabled === ${sent}`, "everything read", 8000);
         await quiet(); await sleep(200);
         if (sent) assert.equal(await ev(`window.__offered === true`), false, "Submit was never offered for a draft that was already sent");
         assert.deepEqual(await ev(PV), !sent || !older ? ["approve", false] : ["changes", true], "the page shows the newest verdict, or the draft that was never sent");
@@ -235,7 +235,7 @@ const jobs = Object.entries(MODES).flatMap(([mode, m]) => PAIRS.filter(pair => !
           const settled = async what => {
             const t = await ev(TRUTH), got = await ev(PV), text = await ev(`document.getElementById("count").textContent`);
             assert.deepEqual(got, t.cur, what + ": the verdict shown is the db's draft, else its newest submitted verdict");
-            assert.equal(text, t.drafts ? `${t.drafts} draft${t.drafts > 1 ? "s" : ""}, not submitted` : "No drafts, nothing to submit", what + ": the counter is the number of drafts the db holds");
+            assert.equal(text, t.drafts ? `${t.drafts}, not submitted` : "No drafts, nothing to submit", what + ": the counter is the number of drafts the db holds");
             const want = [model.mk.file, model.mk.node]; assert.deepEqual([await ev(MK), await ev(MKDB)], [want, want], what + ": the read marks on the page, and in the db, are the last ones asked for");
           };
           await quiet(); await sleep(mode === "ack before snapshot" ? 400 : 100); await settled("when quiet");

@@ -16,7 +16,15 @@ AntiqueSteps lets people and agents review a stack of git branches, where each b
 
 ## Comments
 
-Every code line has a **+** that opens the page's own composer. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3).
+Every code line has a **+**, left of its number, that opens the page's own composer. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3). The count and the button are in a bar at the bottom of the window, always in sight.
+
+![The bar at the bottom of the window, with two comments and a verdict to submit, in the Library theme](docs/submit-bar.png)
+
+*Library, light: what is not submitted yet, and Submit review. With nothing to submit the bar is smaller and the button is off.*
+
+![The + left of a line's number, in the Nocturne theme](docs/line-plus-dark.png)
+
+*Nocturne, dark: the pointer is on line 1, so its + shows. It stays there when a long line is scrolled sideways.*
 
 ![A draft and a submitted comment under their lines, in the Library theme](docs/comments-draft-submitted.png)
 

@@ -95,13 +95,13 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     assert.equal(await ev(`document.getElementById(${q(id2)}).nextElementSibling?.classList.contains("cmts") === true`), false);
 
     // ---- the counter and the guard against leaving with drafts
-    assert.equal(await ev(`document.getElementById("count").textContent`), "1 draft, not submitted");
+    assert.equal(await ev(`document.getElementById("count").textContent`), "1 comment, not submitted");
     const leave = () => ev(`(e => { dispatchEvent(e); return e.defaultPrevented; })(new Event("beforeunload", { cancelable: true }))`);
     assert.equal(await leave(), true, "leaving with a draft is warned about");
     await click(`#${id2} button.add`); await until(`document.querySelector(".composer textarea")`, "composer 3");
     await type(".composer textarea", "Third"); await click(".composer .save");
     await until(`document.querySelectorAll(".cmt.draft").length === 2`, "two drafts again");
-    assert.equal(await ev(`document.getElementById("count").textContent`), "2 drafts, not submitted");
+    assert.equal(await ev(`document.getElementById("count").textContent`), "2 comments, not submitted");
     assert.equal(await leave(), true);
     for (const d of Object.keys(await docs(DRAFTS))) await ev(`__db.claude.use("db").then(db => db.doc(${q(d)}).delete())`);
     await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "the counter at zero");
@@ -128,7 +128,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     assert.equal(await ev(`document.getElementById("err").getAttribute("role")`), "alert");
     assert.equal((await keysOf("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 0, "no marker after a failure midway: nothing is submitted");
     assert.equal((await draftsOf()).length, 2, "the drafts are all kept");
-    assert.equal(await ev(`document.getElementById("count").textContent`), "2 drafts, not submitted");
+    assert.equal(await ev(`document.getElementById("count").textContent`), "2 comments, not submitted");
     assert.equal(await ev(`document.getElementById("submit").disabled`), false, "Submit stays usable");
     assert.equal(await ev(`document.querySelectorAll(".cmt.draft").length`), 2);
     const before = (await log()).length;
@@ -230,7 +230,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     assert.equal(await ev(`document.getElementById(${q(row0)}).nextElementSibling.classList.contains("composer")`), true, "under the same line");
     assert.equal(await ev(`document.querySelector(".composer .save").disabled`), false);
     assert.equal(await ev(`document.activeElement === document.querySelector(".composer textarea")`), false, "a restored composer does not take focus");
-    await until(`document.getElementById("count").textContent === "1 draft, not submitted (a comment is typed but not saved)"`, "the db's draft");
+    await until(`document.getElementById("count").textContent === "1 comment, not submitted (a comment is typed but not saved)"`, "the db's draft");
     assert.equal(await ev(`document.querySelector(".cmt.draft p")?.textContent`), "from the db");
     // an old snapshot or a hand-made one cannot put junk in the composer
     await fresh({ hot: true, hotData: { sel: "A1", compose: { node: 5, side: "left", body: {} } } });
@@ -391,9 +391,9 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     for (const opts of [{}, { noPending: true }, { refusalLag: 300 }, { noPending: true, refusalLag: 300 }]) {
       await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
       await draft("a", 0, "One."); await ev(`__db.slow(${q(MARKER)}, 700); __db.failWrite(1, "invalid_argument", ${q(MARKER)})`); await click("#submit"); await sleep(400);
-      assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 draft, submitting...", ["Draft"], true, true], "the marker is still out: submitting, a draft, and leaving warns");
+      assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 comment, submitting...", ["Draft"], true, true], "the marker is still out: submitting, a draft, and leaving warns");
       await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the refusal", 4000); await sleep(200);
-      assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 draft, not submitted", ["Draft"], true, false], "refused: still a draft, and Submit is on");
+      assert.deepEqual([await text("#count"), await badges(), await leave(), await ev(`document.getElementById("submit").disabled`)], ["1 comment, not submitted", ["Draft"], true, false], "refused: still a draft, and Submit is on");
       assert.match(await text("#err"), /write refused/); assert.equal((await draftsOf()).length, 1);
       await click("#submit"); await until(`document.querySelector(".cmt.sent")`, "sent the second time", 4000); await until(`document.getElementById("count").textContent.startsWith("No drafts")`, "no draft left"); assert.equal(await text("#err"), ""); assert.equal(await leave(), false);
       await fresh(opts); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -428,13 +428,13 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
       const seed = await docs(""); assert.equal((await draftsOf()).length, 2);
       if (!landed) for (const k of Object.keys(seed)) if (/^review\/[^/]+$/.test(k)) delete seed[k];
       await fresh({ seed }); await until(landed ? `document.querySelectorAll(".cmt.sent").length === 2` : `document.querySelectorAll(".cmt.draft").length === 2`, "the reload"); await sleep(200);
-      assert.deepEqual(await state(), landed ? ["No drafts, nothing to submit", ["Submitted", "Submitted"], true] : ["2 drafts, not submitted", ["Draft", "Draft"], false], landed ? "the marker is there: the leftovers are not offered" : "the marker is not there: the drafts are back");
+      assert.deepEqual(await state(), landed ? ["No drafts, nothing to submit", ["Submitted", "Submitted"], true] : ["2 comments, not submitted", ["Draft", "Draft"], false], landed ? "the marker is there: the leftovers are not offered" : "the marker is not there: the drafts are back");
       if (landed) { await draft("a", 2, "Three."); await click("#submit"); await until(`document.querySelectorAll(".cmt.sent").length === 3`, "the next Submit"); assert.deepEqual((await rowsOf()).map(r => r[1]).sort(), ["One.", "Three.", "Two."], "and it does not send them again"); }
     }
     // before the reload: a leftover that another tab rewords is a new draft, sent under a row id of its own (the agent applies a row id once)
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)})`); await click("#submit"); await until(`document.getElementById("err").textContent === ${q(LOST)}`, "the note");
-    await elsewhere("Two."); await until(`document.querySelector(".cmt.draft p")?.textContent === "Two."`, "the new wording is a draft"); assert.deepEqual(await state(), ["1 draft, not submitted", ["Draft", "Submitted"], false]);
+    await elsewhere("Two."); await until(`document.querySelector(".cmt.draft p")?.textContent === "Two."`, "the new wording is a draft"); assert.deepEqual(await state(), ["1 comment, not submitted", ["Draft", "Submitted"], false]);
     await click("#submit"); await until(`document.querySelectorAll(".cmt.sent").length === 2`, "sent too"); await until(`!Object.keys(__db.docs(${q(DRAFTS)})).length`, "and answered, so deleted");
     assert.deepEqual((await rowsOf()).map(r => r[1]).sort(), ["One.", "Two."]); assert.equal(new Set((await rowsOf()).map(r => r[0])).size, 2, "two row ids");
     // another tab's rewording that comes while the Submit is out is neither deleted with the sent draft nor hidden
@@ -444,7 +444,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     // reworded here after an error, and then the first marker lands after all: the new wording stays a draft
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)}, 1200)`); await click("#submit"); await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the error");
-    await reword("Two."); await until(`document.querySelector(".cmt.sent p")?.textContent === "One."`, "the first marker lands"); assert.equal(await ev(`document.querySelector(".cmt.draft p")?.textContent`), "Two."); assert.deepEqual(await state(), ["1 draft, not submitted", ["Draft", "Submitted"], false]);
+    await reword("Two."); await until(`document.querySelector(".cmt.sent p")?.textContent === "One."`, "the first marker lands"); assert.equal(await ev(`document.querySelector(".cmt.draft p")?.textContent`), "Two."); assert.deepEqual(await state(), ["1 comment, not submitted", ["Draft", "Submitted"], false]);
     await click("#submit"); await until(`document.querySelectorAll(".cmt.sent").length === 2`, "sent too"); assert.equal(new Set((await rowsOf()).map(r => r[0])).size, 2, "two row ids");
     // the same, with a reload in between, the first marker in the db or not: the draft is the new wording, once
     for (const landed of [true, false]) {
@@ -452,7 +452,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
       await draft("a", 0, "One."); await ev(`__db.failAfter(1, "timeout", ${q(MARKER)}, 1200)`); await click("#submit"); await until(`document.getElementById("err").textContent.startsWith("Submit failed")`, "the error"); await reword("Two.");
       if (landed) await until(`document.querySelector(".cmt.sent")`, "the first marker lands"); const seed = await docs(""); assert.equal(Object.keys(seed).some(k => /^review\/[^/]+$/.test(k)), landed);
       await fresh({ seed }); await until(`document.querySelectorAll(".cmt").length === ${landed ? 2 : 1}`, "the reload"); await sleep(200);
-      assert.deepEqual(await state(), ["1 draft, not submitted", landed ? ["Draft", "Submitted"] : ["Draft"], false]); assert.equal(await ev(`document.querySelector(".cmt.draft p").textContent`), "Two.");
+      assert.deepEqual(await state(), ["1 comment, not submitted", landed ? ["Draft", "Submitted"] : ["Draft"], false]); assert.equal(await ev(`document.querySelector(".cmt.draft p").textContent`), "Two.");
       await click("#submit"); await until(`document.querySelectorAll(".cmt.sent").length === ${landed ? 2 : 1} && !document.querySelector(".cmt.draft")`, "sent");
     }
     // reworded twice before a Submit, with snapshots that come late: no older wording comes back as a draft
@@ -470,7 +470,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     for (let i = 0; i < 2; i++) await draft("a", i, "c" + i);
     await ev(`__db.slow(Object.keys(__db.docs(${q(DRAFTS)})).join("|"), 60000)`); await click("#submit"); await until(`document.querySelectorAll(".cmt.sent").length === 2`, "both sent");
     await draft("a", 2, "The next one."); assert.equal(await ev(`document.getElementById("submit").disabled`), true, "the Submit is still deleting its drafts");
-    await until(`!document.getElementById("submit").disabled`, "the Submit is over", 25000); assert.equal(await text("#count"), "1 draft, not submitted");
+    await until(`!document.getElementById("submit").disabled`, "the Submit is over", 25000); assert.equal(await text("#count"), "1 comment, not submitted");
 
     // ---- the drafts list ends with an error: nothing vanishes or comes back, Submit is off, and the page says to reload; a later save does not clear that
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -537,7 +537,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     await until(`__db.log.some(w => w.op === "delete")`, "the first text is submitted (the draft is dropped)", 4000); await sleep(100);
     await type(".composer textarea", "Second text."); await click(".composer .save");
     await until(`document.querySelector(".cmt.draft p")?.textContent === "Second text."`, "the second text shows as a draft", 4000);
-    assert.equal(await text("#count"), "1 draft, not submitted");
+    assert.equal(await text("#count"), "1 comment, not submitted");
     assert.deepEqual((await draftsOf()).map(d => d.body), ["Second text."]);
     }
 
@@ -551,7 +551,7 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     await until(`document.querySelector(".cmt.draft p")?.textContent === "Second text."`, "the second text shows as a draft", 3000);
     await until(`__db.log.some(w => w.op === "delete")`, "the Submit is over", 6000); await sleep(300);
     assert.deepEqual((await draftsOf()).map(d => d.body), ["Second text."], "the Submit's cleanup did not delete the new draft");
-    assert.equal(await text("#count"), "1 draft, not submitted");
+    assert.equal(await text("#count"), "1 comment, not submitted");
     assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.body), ["First text."], "and the batch holds only the first text");
 
     // ---- the draft whose edit box is open goes in another tab: Save is refused, the box stays with its text and the focus as a new comment, Submit is on again, and the next Save stores it
@@ -633,10 +633,10 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     await until(`!document.getElementById("older").hidden`, "the note about the older batch", 14000);
     assert.match(await text("#oldertext"), /^Some submitted comments or verdicts could not be loaded \(1 read got no answer\)\.$/);
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 44`, "and the others after it", 3000);
-    await draft("a", 0, "A save later."); assert.equal(await ev(`document.getElementById("older").hidden`), false, "a save does not clear it");
+    await draft("a", 0, "A save later."); assert.deepEqual(await ev(`["older", "retry"].map(i => document.getElementById(i).checkVisibility())`), [true, true], "a save does not clear it, and Retry can be pressed");
     await ev(`__db.hangRead(null)`); await click("#retry");
     await until(`document.querySelectorAll("#outdated .cmt.sent").length === 45`, "the batch after Retry", 4000);
-    assert.equal(await ev(`document.getElementById("older").hidden`), true);
+    assert.deepEqual(await ev(`["older", "retry"].map(i => document.getElementById(i).checkVisibility())`), [false, false], "both go when it is read");
 
     // ---- the drafts list has not answered yet: the header does not say "No drafts" (a draft may be there), and when it never answers, it says so
     await fresh({ readDelay: { pattern: "drafts$", ms: 700 } }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
