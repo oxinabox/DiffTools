@@ -182,11 +182,11 @@ git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-e
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
 fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
-# Without Pygments the build stops and names the command to run; it never writes a page without syntax colours.
-# (-S: Python without site-packages, so Pygments cannot be imported.)
+# Without its two packages (pyproject.toml) the build stops and names the command to run; it never writes a page without syntax colours.
+# (-S: Python without site-packages, so neither can be imported.)
 if python3 -S build.py "$tmp/stack.json" "$tmp/uncoloured.html" 2>"$tmp/bad.err" || [ -e "$tmp/uncoloured.html" ] ||
     ! grep -qF 'poetry install && poetry run python build.py' "$tmp/bad.err"; then
-    echo "AntiqueSteps check failed: without Pygments the build must stop and say what to run: $(cat "$tmp/bad.err")" >&2; exit 1
+    echo "AntiqueSteps check failed: without its packages the build must stop and say what to run: $(cat "$tmp/bad.err")" >&2; exit 1
 fi
 
 # A Latin-1 file ("café", the é as the single byte E9) is not UTF-8: the build goes on, with U+FFFD where the bytes do not decode.
@@ -223,6 +223,20 @@ node tests/comments.js "$tmp/index.html"
 node tests/verdict.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
+# A node's description, with the hostile text of tests/test_describe.py in it: nothing in it runs or breaks the page (tests/describe.js).
+# Its picture, docs/p.png, is in a copy of the repo, as the example has none.
+cp -r "$tmp/repo" "$tmp/pictured" && git -C "$tmp/pictured" checkout -q feeds-a1 && mkdir "$tmp/pictured/docs" && cp docs/description.png "$tmp/pictured/docs/p.png"
+git -C "$tmp/pictured" add docs && git -C "$tmp/pictured" commit -qm picture
+python3 - "$tmp/stack.json" "$tmp/described.json" <<'PY'
+import json, sys
+from tests.test_describe import HOSTILE
+stack = json.load(open(sys.argv[1]))
+stack["repo"] = "pictured"
+stack["nodes"][0]["description"] = "<details><summary>First</summary>\n\nfold-out\n\n</details>\n\n" + HOSTILE
+json.dump(stack, open(sys.argv[2], "w"))
+PY
+python3 build.py "$tmp/described.json" "$tmp/described.html" >/dev/null 2>&1
+node tests/describe.js "$tmp/described.html" A1 A2
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
 left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
 [ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
