@@ -5,12 +5,12 @@ Commits and diffs come from git (gitread.py); the diff parser and move finder ar
 import argparse
 import html
 import json
-import re
 import sys
 from pathlib import Path
 
 import gitread
 import syntax
+from modules import DEFAULT, REFUSED, listing, modules, theme_files
 from stack import validate
 
 HERE = Path(__file__).parent
@@ -20,19 +20,12 @@ JS = [HERE.parent / "shared" / "diff.js"] + [HERE / "js" / name for name in (
     "line.js", "files.js", "stack.js", "store.js", "render.js", "diagram.js", "ribbons.js", "ui.js")]
 
 
-def modules(paths, closing):
-    """The files' text, joined as written; a file holding `closing` (a regex) would end its element early, so it is refused."""
-    texts = [path.read_text() for path in paths]
-    for path, text in zip(paths, texts):
-        if re.search(closing, text):
-            raise SystemExit(f"{path} holds {re.search(closing, text).group(0)!r}, which would end its element early")
-    return "\n".join(texts)  # a newline between files, so a last-line comment cannot swallow the next file
-
-
 def assemble(data, css=CSS, js=JS):
-    """The page: skeleton, CSS and JS modules, and the data."""
+    """The page: skeleton, CSS (structural files, then every theme) and JS modules, and the data; `data["theme"]` is the theme it opens in."""
+    data = {"theme": DEFAULT, "themes": listing(), **data}
     # modules go in first, so a placeholder-like string in the title or the data is not replaced
-    page = (HERE / "page.html").read_text().replace("/*CSS*/", modules(css, r"(?i)</style"))
+    page = (HERE / "page.html").read_text().replace("/*CSS*/", modules(css, r"(?i)</style") + "\n" + modules(theme_files(), REFUSED))
+    page = page.replace("<!--THEME-->", data["theme"])
     page = page.replace("/*JS*/", modules(js, r"(?i)</script|<!--"))
     page = page.replace("<!--TITLE-->", html.escape(data["title"]))
     # escaping < keeps any diff or file text from closing the script element
@@ -42,7 +35,7 @@ def assemble(data, css=CSS, js=JS):
 def build(stack_path, out_path, notes_path=None, selected=None):
     stack_path = Path(stack_path)
     stack = json.loads(stack_path.read_text())
-    validate(stack, selected)
+    validate(stack, selected, [t["id"] for t in listing()])
     repo, nodes, blobs = str(stack_path.parent / stack["repo"]), {n["id"]: n for n in stack["nodes"]}, {}
     for n in stack["nodes"]:
         n["pending"] = "branch" not in n  # a step with no branch yet: drawn, nothing to review
@@ -57,7 +50,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
-            "selected": selected or next((n["id"] for n in built), None), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
+            "selected": selected or next((n["id"] for n in built), None), "theme": stack.get("theme", DEFAULT), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
             "blobs": blobs, "syntax": {}}
     if syntax.pygments is None:
         print("build.py: Pygments is not installed, so the page has no syntax highlighting (pip install pygments)", file=sys.stderr)

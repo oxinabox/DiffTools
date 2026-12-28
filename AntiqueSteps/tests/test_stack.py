@@ -55,6 +55,16 @@ class Validate(unittest.TestCase):
     def test_cycle_that_is_a_node_its_own_parent(self):
         self.assertIn("parents form a cycle: S -> S", refused([{"id": "C", "parents": ["S"]}, {"id": "S", "parents": ["S"]}]))
 
+    def test_unknown_theme_is_refused_naming_the_valid_ids(self):
+        message = refused([{"id": "A", "branch": "a"}], theme="nope")
+        self.assertIn("theme 'nope'", message)
+        self.assertIn("library", message)
+
+    def test_a_known_theme_or_none_passes(self):
+        stack = {"repo": "repo", "main": "main", "nodes": [{"id": "A", "branch": "a"}]}
+        validate({**stack, "theme": "ocean"}, None, ["library", "ocean"])
+        validate(stack, None, ["library", "ocean"])
+
 
 if __name__ == "__main__":
     unittest.main()

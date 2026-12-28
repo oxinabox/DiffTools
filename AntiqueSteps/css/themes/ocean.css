@@ -1,0 +1,51 @@
+/* Ocean */
+/* The sea: scale-wave water, shell-shaped books, rope borders, thought-bubble notes. Light is sea-foam and sand parchment with coral accents, dark a deep-sea navy lit by bioluminescent cyan. */
+:root[data-look="ocean"]{
+/* helpers: rope, coral, wave line, edge, scale waves */
+--rope1:light-dark(#dcbc7e,#7a97ad);--rope2:light-dark(#9c7a3d,#3a566e);--coral:light-dark(#ff8a73,#ff9a85);--wave:light-dark(#0e8a98,#3df2ff);--edge:light-dark(#3d8e96,#2a8fb0);
+--band1:light-dark(#0f7f8c,#0a4a6e);--band2:light-dark(#0b5f6c,#07324e);--bub:light-dark(#2a8a9440,#5ef2ff3a);--cau:light-dark(#ffffff66,#19e3ff26);
+--w0:light-dark(#d6f3ec,#06233a);--w1:light-dark(#a9d6cf,#0d3d5c);--sz:0 0/64px 32px;
+--font-text:'Segoe UI',system-ui,-apple-system,'Helvetica Neue',sans-serif;--font-head:Optima,Candara,'Gill Sans','Trebuchet MS',sans-serif;--font-code:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+/* caustic light over scale-shaped waves (seigaiha) */
+--page-bg:radial-gradient(ellipse 70% 32% at 72% 0,var(--cau),#0000) fixed,
+ radial-gradient(circle at 100% 150%,var(--w0) 24%,var(--w1) 25%,var(--w1) 28%,var(--w0) 29%,var(--w0) 36%,var(--w1) 37%,var(--w1) 40%,#0000 41%) var(--sz),
+ radial-gradient(circle at 0 150%,var(--w0) 24%,var(--w1) 25%,var(--w1) 28%,var(--w0) 29%,var(--w0) 36%,var(--w1) 37%,var(--w1) 40%,#0000 41%) var(--sz),
+ radial-gradient(circle at 50% 100%,var(--w1) 10%,var(--w0) 11%,var(--w0) 23%,var(--w1) 24%,var(--w1) 30%,var(--w0) 31%,var(--w0) 43%,var(--w1) 44%,var(--w1) 50%,var(--w0) 51%,var(--w0) 63%,var(--w1) 64%,var(--w1) 71%,#0000 72%) var(--sz),
+ light-dark(#cdeee6,#04141f);
+--page-ink:light-dark(#0b2f3a,#d6f3ff);--page-ink-soft:light-dark(#1d4a55,#a5cde0);--page-accent:light-dark(#07606d,#3df2ff);
+/* the panels hold rings of bubbles */
+--panel-bg:radial-gradient(circle at 24px 30px,#0000 0 4px,var(--bub) 4.5px 5.5px,#0000 6px) 0 0/190px 150px,radial-gradient(circle at 100px 100px,#0000 0 2.5px,var(--bub) 3px 3.8px,#0000 4.2px) 0 0/130px 170px,radial-gradient(circle at 60px 50px,#0000 0 1.5px,var(--bub) 2px 2.8px,#0000 3.2px) 0 0/90px 110px,light-dark(#e3f6f1,#0a2236);
+--border:2px solid var(--edge);--radius:10px;
+--panel-shadow:0 6px 16px light-dark(#0b3b4533,#00000080);--file-shadow:0 3px 8px light-dark(#0b3b4533,#00000066);--note-shadow:0 2px 6px light-dark(#0b3b4533,#00000066);
+--surface:light-dark(#fbf1d6,#0b2538);--surface-alt:light-dark(#efdcae,#123a56);--ink:light-dark(#0b2f3a,#dbf6ff);--ink-soft:light-dark(#4a3b1e,#a5cde0);
+--focus:light-dark(#d9411e,#5ef2ff);--focus-halo:light-dark(#ffffff,#000000);
+--add-bg:light-dark(#b6e8c0,#104f3f);--del-bg:light-dark(#f2a894,#4e1d1a);--add-word:light-dark(#86d79f,#19664f);--del-word:light-dark(#ec8a75,#7d2f27);
+--syn-k:light-dark(#5e1642,#e6d0ff);--syn-s:light-dark(#08392e,#c2f5dc);--syn-c:light-dark(#2d3b44,#d3e6ee);
+--syn-n:light-dark(#5a2b00,#ffe3b0);--syn-b:light-dark(#00394f,#b4f1ff);--syn-f:light-dark(#102a82,#cbd9ff);
+--book-ink:light-dark(#06303b,#021b2a);--book-bg-ok:light-dark(#8fe3c8,#37d6c0);--book-bg-warn:light-dark(#ff9d86,#ff8f7a);--book-bg-idle:light-dark(#a9d8e8,#7fb4ff);
+--book-deco:repeating-conic-gradient(from -45deg at 50% 125%,#ffffff2e 0 5deg,#0000 5deg 10deg);
+--book-border:2px solid light-dark(#0e5a66,#0a2a40);--book-radius:44px 44px 14px 14px/30px 30px 14px 14px;--book-shadow:0 5px 9px light-dark(#0b3b4540,#00000080);
+--book-hover-shadow:0 0 0 2px var(--ink-soft),0 6px 10px #0004;
+--book-sel-shadow:0 0 0 3px light-dark(#fff,#7ff6ff),0 0 0 6px light-dark(#0e7c86,#19e3ff),0 0 22px 6px light-dark(#0b3b4566,#19e3ff88);
+--stand-top:light-dark(#e0c48a,#7a97ad);--stand-bottom:light-dark(#9c7a3d,#3a566e);
+--plate-edge:light-dark(#a8863f,#0a6a80);--plate-shine:light-dark(#fff4d0,#aaf8ff);--plate-body:light-dark(#e8cf98,#35d7e6);--plate-ink:light-dark(#2a2010,#012a35);
+--node-border:7px solid var(--rope1);--node-shadow:0 8px 20px light-dark(#0b3b4555,#000000a0);--node-head-bg:linear-gradient(var(--band1),var(--band2));--node-head-ink:light-dark(#ffffff,#e6faff);--node-head-ink-soft:light-dark(#d4f2f2,#a9d8ea);
+--chip-bg:light-dark(#0e5a66,#19c9d8);--chip-ink:light-dark(#ffffff,#02222c);--chip-radius:10px;
+--button-bg:light-dark(linear-gradient(#ffb5a3,#ff8c75),linear-gradient(#7ff6ff,#19c9d8));--button-ink:light-dark(#2b0d07,#022230);--button-border:2px solid light-dark(#a63f2b,#0b7f95)}
+
+/* The node is framed in twisted rope, its heading band ends in waves. */
+[data-look="ocean"] section.node{border-image:repeating-linear-gradient(-60deg,var(--rope1) 0 5px,var(--rope2) 5px 9px) 7;border-radius:0}
+[data-look="ocean"] section.node>header{position:relative;margin-bottom:14px}
+[data-look="ocean"] section.node>header::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:var(--band2);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 0H40V3Q30 10 20 3T0 3Z'/%3E%3C/svg%3E") 0 0/40px 10px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 0H40V3Q30 10 20 3T0 3Z'/%3E%3C/svg%3E") 0 0/40px 10px repeat-x}
+/* A rope runs under the diagram. */
+[data-look="ocean"] .shelf::after{content:"";display:block;height:10px;margin:14px 0 0;border-radius:5px;background:repeating-linear-gradient(-60deg,var(--rope1) 0 5px,var(--rope2) 5px 9px);box-shadow:0 3px 0 #0003}
+/* A small wave under each heading. */
+[data-look="ocean"] h2::after,[data-look="ocean"] h3::after{content:"";display:block;width:64px;height:8px;margin-top:5px;background:var(--wave);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 16 8'%3E%3Cpath d='M0 4Q4 0 8 4T16 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 0 0/16px 8px repeat-x;mask:url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 16 8'%3E%3Cpath d='M0 4Q4 0 8 4T16 4' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E") 0 0/16px 8px repeat-x}
+[data-look="ocean"] section.node>header h2::after{display:none}
+/* The node's id is a coral shell. */
+[data-look="ocean"] .spine{background:var(--coral);color:#2b0d07;border-radius:16px 16px 4px 4px}
+/* A note is a thought bubble: two small bubbles rise from its corner. */
+[data-look="ocean"] .note{border-radius:18px 18px 18px 6px;margin-bottom:26px}
+[data-look="ocean"] .note::before,[data-look="ocean"] .note::after{content:"";position:absolute;border-radius:50%;background:var(--surface-alt);border:2px solid var(--edge)}
+[data-look="ocean"] .note::before{left:16px;bottom:-14px;width:12px;height:12px}
+[data-look="ocean"] .note::after{left:8px;bottom:-22px;width:6px;height:6px}

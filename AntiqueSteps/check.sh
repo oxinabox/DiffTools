@@ -2,7 +2,7 @@
 # Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
 # the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
 # headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
-# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot, hidden lines, pending steps, that
+# selecting one node by click, Tab, Space and Enter on the diagram's books, the hot snapshot (and the theme in it), every theme's cheap checks (tests/themes.js), hidden lines, pending steps, that
 # book text fits its book, and, at 900, 1366, 1920 and 2400px wide, that file boxes float side by side and the few long lines scroll
 # in their own boxes, that the page never scrolls sideways, and that move ribbons meet their rows.
 # Needs git, python3, node 22 and chromium ($CHROMIUM).
@@ -14,6 +14,8 @@ python3 -B -m unittest discover -s tests
 # fixture commits must not depend on the machine's git config
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
+# The browsers the harness scripts start put their profiles under $TMPDIR; here that is a folder of this run, so what outlives it can be told from other runs'.
+mkdir "$tmp/browsers"; export TMPDIR="$tmp/browsers"
 trap 'rm -rf "$tmp"' EXIT
 dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has run
     "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
@@ -192,6 +194,20 @@ PY
 
 # Keyboard-only use of the books, with real key events (tests/keys.js), before the probes below change the page.
 node tests/keys.js "$tmp/index.html"
+# The System / Light / Dark toggle beside the picker: markup, attribute, every theme painted in the forced scheme whatever the OS prefers, keys, layout, independence.
+node tests/scheme.js "$tmp/index.html"
+# Every theme in css/themes/, light and dark: contrast, add/remove tints, signs, the chosen book, no sideways scroll, no network, reduced motion.
+node tests/themes.js "$tmp/index.html"
+# The picker shows the theme the stack.json names (the saved-snapshot source is in hotprobe.js, below).
+python3 -c 'import json, sys; s = json.load(open(sys.argv[1])); s["theme"] = "signal"; json.dump(s, open(sys.argv[2], "w"))' "$tmp/stack.json" "$tmp/themed.json"
+python3 build.py "$tmp/themed.json" "$tmp/themed.html" --notes "$tmp/notes.json"
+# Early failures must not strand a browser: an unknown theme and a wrong picker value both make a script fail, on purpose.
+! node tests/themes.js "$tmp/index.html" --theme no-such-theme 2>/dev/null || { echo "AntiqueSteps check failed: themes.js accepted an unknown --theme" >&2; exit 1; }
+! node tests/picker.js "$tmp/themed.html" library Library 2>/dev/null || { echo "AntiqueSteps check failed: picker.js accepted the wrong theme" >&2; exit 1; }
+node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css | sed 's#^/\* \(.*\) \*/$#\1#')"
+sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
+left=$( { ls -d "$TMPDIR"/as-cdp-* "$TMPDIR"/keys-* 2>/dev/null; pgrep -f -- "--user-data-dir=$TMPDIR/" || true; } )
+[ -z "$left" ] || { echo "AntiqueSteps check failed: a browser or its profile outlived its script: $left" >&2; exit 1; }
 cp tests/probe.js tests/hotprobe.js tests/fit.js tests/boxes.js tests/tiny.js tests/under.js "$tmp"
 
 # --node picks the node shown at load. The viewer's hot reload hands the saved state back after a republish: the stub keeps the
@@ -206,7 +222,8 @@ dom, hot = open(sys.argv[1]).read(), json.loads(html.unescape(re.search(r'<pre i
 def expect(got, want, what):
     if got != want:
         sys.exit(f"AntiqueSteps check failed: {what}: {got} != {want}")
-state = lambda node, snap_open, dom_open: {"snap": {"sel": node, "open": snap_open}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open}
+state = lambda node, snap_open, dom_open, theme="library": {"snap": {"sel": node, "open": snap_open, "theme": theme, "scheme": "system"}, "pressed": [f"book-{node}"], "shown": [f"node-{node}"], "open": dom_open,
+                                                            "attr": theme, "picked": theme}
 expect(re.findall(r'<section [^>]*id="(node-[\w-]+)"', dom), ["node-B1"], "--node B1 builds only B1 into the page")
 expect(re.findall(r'id="(book-[\w-]+)"[^>]*aria-pressed="true"', dom), ["book-B1"], "--node B1 presses only B1's book")
 b1, a1 = hot["b1"], hot["a1"]
@@ -219,6 +236,11 @@ expect(hot["away"], state("B1", [a1, b1], [b1]), "switching node keeps the other
 expect(hot["back"], state("A1", [a1], [a1]), "and switching back shows them open again")
 expect([hot["y0"] > 1000, hot["y1"] >= hot["y0"]], [True, True], f"opening a commit does not scroll the page back up to the diagram ({hot['y0']} -> {hot['y1']}; the browser may move it down to keep what is on screen)")
 expect(hot["closed"], state("A1", [], []), "closing an open commit drops it from the snapshot, so it stays closed after a republish")
+expect(hot["themed"], state("A1", [], [], "paperink"), "a saved theme comes back: on the page root, in the picker and in the snapshot")
+expect(hot["picked"], state("A1", [], [], "library"), "choosing a theme in the picker changes the page root and the snapshot")
+expect([hot["schemed"], hot["schemedAttr"], hot["schemedPressed"]], [{"sel": "A1", "open": [], "theme": "paperink", "scheme": "dark"}, "dark", ["dark"]], "a saved colour scheme comes back: on the page root, on the toggle and in the snapshot")
+expect([hot["noScheme"], hot["noSchemeAttr"], hot["noSchemePressed"], hot["badScheme"]], ["system", None, ["system"], "system"], "a snapshot without a scheme, or with an unknown one, means System, which sets no data-theme")
+expect([hot["clickedScheme"], hot["clickedAttr"]], ["light", "light"], "pressing Light changes the snapshot and the page root")
 PY
 
 # A first node that is pending cannot be shown: the default is the first node with a branch (here R, a stack of one buildable node).
@@ -326,7 +348,7 @@ for name, d in [("1366", dom), ("1920", wide), ("900", narrow), ("2400", open(sy
     expect(sum(r["diffset"] == "A1-all" for r in ribbons) == 3, f"at {name}px A1's three ribbons are drawn: {ribbons}")
     expect(all(r["from"] and r["to"] for r in ribbons), f"at {name}px a ribbon end is off its rows' box: {[r for r in ribbons if not (r['from'] and r['to'])]}")
     wrong = [r["gradient"] for r in ribbons if not r["gradient"]["ok"]]
-    expect(not wrong, f"at {name}px each ribbon's gradient runs from red at its source to green at its destination: {wrong}")
+    expect(not wrong, f"at {name}px each ribbon's gradient runs from the removed colour at its source to the added colour at its destination: {wrong}")
     # the route: a pair beside each other is in one row (the row break), and its ribbon leaves the facing edges; any other pair leaves both left edges
     expect(all(r["sameRow"] or not r["beside"] for r in ribbons), f"at {name}px no pair is split across rows and columns: {[r for r in ribbons if r['beside'] and not r['sameRow']]}")
     want = lambda r: (("right", "left") if r["east"] else ("left", "right")) if r["sameRow"] and r["beside"] else ("left", "left")
@@ -358,7 +380,7 @@ for w in (900, 1366, 1920, 2400):
     expect(w == 900 or any(U["M1"]["inTheWay"]), f"at {w}px a ribbon in M1 reaches a box that is not its own: {U['M1']['inTheWay']}")
     for node, u in U.items():
         wrong = [g for g in u["gradients"] if not g["ok"]]
-        expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from red at its source to green at its destination: {wrong}")
+        expect(u["gradients"] and not wrong, f"at {w}px each ribbon's gradient in {node} runs from the removed colour at its source to the added colour at its destination: {wrong}")
     for node, u in U.items():  # a box that starts a row is 16px below the one above, moved pair or not
         rows = [(t, b) for t, b in zip(u["tops"], u["bottoms"])]
         gaps = [t - max(b for _, b in rows[:k]) for k, (t, _) in enumerate(rows) if k and t > max(t2 for t2, _ in rows[:k])]
@@ -367,7 +389,7 @@ for w in (900, 1366, 1920, 2400):
     tops = U["S1"]["tops"]  # the split's five boxes: the hub and its four pieces float, except in one column at 900px
     expect((len(set(tops)) < len(tops)) == (w > 900) and (w == 900 or len(set(tops)) <= 3), f"at {w}px the pieces of a split share rows unless the window is narrow: {tops}")
 west = json.loads(html.unescape(re.search(r'<pre id="under"[^>]*>(.*?)</pre>', open(f"{sys.argv[9]}/under-original.html").read()).group(1)))["nodes"]["M1"]["gradients"]
-expect(any(g["way"] == "west" for g in west) and all(g["ok"] for g in west), f"a ribbon running westwards is red at its source and green at its destination too: {west}")
+expect(any(g["way"] == "west" for g in west) and all(g["ok"] for g in west), f"a ribbon running westwards has the removed colour at its source and the added colour at its destination too: {west}")
 L = probe["layout"]
 expect(max(L["margins"]) <= 24, f"at 1366px the side margins are at most 24px: {L['margins']}")
 for node in ["A1", "A2", "B1", "C1"]:
@@ -419,7 +441,7 @@ expect(len(gone) == 4 and all(re.match(rf'<div class="file"[^>]*><h4>{path}<em>d
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")
 expect(len(re.findall(r'class="ribbon" data-rows="[^"]*" fill="url\(#rg-A1-all-\d\)"', a1)) == 3, "A1's three moves are drawn as ribbons")
-expect('style="stop-color:var(--del)"' in a1 and 'style="stop-color:var(--add)"' in a1, "ribbons run from the removed red to the added green")
+expect('style="stop-color:var(--del-bg)"' in a1 and 'style="stop-color:var(--add-bg)"' in a1, "ribbons run from the removed colour to the added colour")
 expect(not re.search(r"8a4dff|c3a2ff|b388ff|purple|--mov", dom, re.I), "no BrightFlow purple")
 expect("kryptonite constant moves" in a1 and "named the old location" in a1, "notes attach to their lines")
 expect("Notes on lines outside this diff" in section("A2"), "a note off the diff is still shown")
@@ -462,7 +484,7 @@ expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8
 spans = [[s[0] for s in w["spans"]] for w in words]
 expect(spans == [[], [",  # mmol/L"], ["red"], ["green"], ["1"], ["2"], ["3"], ["10"], ["20"], ["30"], [], ["4.0"], [", scale"], [], ["scale"],
                  [], [], ["old"], ["new"], [" "], ["  "], [], [], ["😁"], ["😂"]], f"changed-word spans on the page: {spans}")
-strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
+strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-word and --add-word, light theme
 expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for s in w["spans"]), "changed words have the strong tint and an underline")
 expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
 expect(words[3]["wSyntax"] == 1, f"a changed word that is also a string keeps its syntax class inside its mark: {words[3]}")
