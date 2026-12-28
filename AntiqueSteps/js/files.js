@@ -1,3 +1,6 @@
+// A file's lines, from build.py's line_table: its runs of the distinct `lines`. The empty line after a last newline is not one of them.
+const linesOf=(lines,runs)=>{const out=[];for(let i=0;i<runs.length;i+=2)for(let k=0;k<runs[i+1];k++)out.push(lines[runs[i]+k]);
+ if(out.length>1&&out.at(-1)==='')out.pop();return out};
 // The unchanged lines git left out of a file's diff, as gaps: new lines a..b (old = new + off), sitting above the hunk
 // header row `before`, or, with before === rows.length, below the last hunk. Gaps with no lines are left out.
 const hunkGaps=(rows,nLines)=>{const gaps=[];let end=0,off=0;
