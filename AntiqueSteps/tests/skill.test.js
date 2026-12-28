@@ -41,6 +41,11 @@ test("SKILL.md's agent read steps: marker first, comments only when submitted, n
   assert.doesNotMatch(skill, /`drafts\/`/);
 });
 
+test("SKILL.md: what becomes of an open edit whose draft is gone, and what a late delete can remove", () => {
+  assert.match(skill, /If a draft is deleted or submitted elsewhere while its edit box is open.*becomes a new comment/);
+  assert.match(skill, /the draft is gone, with the other tab's wording or a newer one of this tab/);
+});
+
 test("SKILL.md no longer sends the agent to the shell's comment box", () => {
   assert.doesNotMatch(skill, /composer_only|read_comments/);
 });
@@ -87,6 +92,12 @@ test("SKILL.md's stale rule is the page's: an id in `tips` that is no longer an 
   assert.equal(staleLabel(changes, "B1"), `stale: A1: set at ${"a".repeat(9)}, no longer an ancestor`);
   const step = skill.slice(skill.indexOf("10. **A verdict is stale"), skill.indexOf("11. **What a verdict means"));
   for (const m of [/`parents` in `stack.json`/, /the same ids/, /no longer the node or one of its ancestors, even if its branch still exists/, /an ancestor that `tips` does not list/]) assert.match(step, m);
+});
+
+test("SKILL.md: the read marks are named as the reader's own, where the page keeps them; and the number of live batches is the page's", () => {
+  const { BATCHES } = load(["BATCHES"], "AntiqueSteps/js/db.js"), db = require("node:fs").readFileSync(require("node:path").join(__dirname, "../js/db.js"), "utf8");
+  assert.ok(db.includes("`data/users/${author}/lists/marks`")); assert.match(skill, /Read marks: `data\/users\/<user id>\/lists\/marks\/<mark id>`.*\*\*Never read, write or report them\*\*/);
+  assert.ok(skill.includes(`the newest ${BATCHES} submitted batches listened to live`));
 });
 
 test("SKILL.md: only comments are skipped as handled; the current verdicts come from every submitted batch, every time", () => {

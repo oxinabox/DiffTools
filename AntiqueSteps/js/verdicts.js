@@ -7,33 +7,30 @@ const tipsNow=id=>tipsOf(id,NODES);
 const draftOf=id=>left().find(d=>d.kind==='verdict'&&d.node===id);
 const verdictOf=id=>shownVerdict(id,S.vsubs,draftOf(id),tipsNow(id));
 const SEAL={approve:'Approved',changes:'Changes',comment:'Comment'};
-// One write at a time, in the order of the clicks, so the draft the db ends with is the last one asked for. Until a click's write has settled, what it asked for is what the
-// page shows and what the next click is judged against (`asked`: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}), not the last acknowledged write.
-let vchain=Promise.resolve();const asked=Object.create(null);
-const curOf=id=>id in asked?asked[id].r:verdictOf(id);
-const ask=(node,rec)=>{const id='v-'+node,what=rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,e=asked[node]={r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec};set({});
- const write=()=>rec?track(DB.putDraft(id,rec),id,{...rec,id}):track(DB.dropDraft(id),id,null);
- return vchain=vchain.then(async()=>{try{await write();if(S.err.startsWith(`Could not ${what}:`))set({err:''})}catch(x){set({err:`Could not ${what}: ${x.message}`})}
-  finally{if(asked[node]===e){delete asked[node];set({})}}})};
+// The clicks on verdicts (writes.js); asked: node -> {r: the verdict the node will show, or null; rec: the draft asked for, null to discard it}.
+// Made again (redo): Submit's delete only for a version it sent or that was written over by it (gone, comments.js); one pressed after that is a draft.
+const vclicks=clicks(own,(node,e)=>{if(!e.sent)return ask(node,e.rec);const x=own.raw().find(r=>r.id==='v-'+node);if(x&&gone(x))dropSent(node).catch(()=>{})});
+const dropSent=node=>vclicks.drop(node,{sent:true},'v-'+node,unsure=>DB.dropDraft('v-'+node,unsure));  // Submit's (comments.js)
+const curOf=id=>id in vclicks.asked?vclicks.asked[id].r:verdictOf(id);
+const ask=(node,rec)=>{const id='v-'+node;
+ return vclicks.ask(node,{r:shownVerdict(node,S.vsubs,rec,tipsNow(node)),rec},rec?`save the verdict on ${node}`:`discard the verdict draft on ${node}`,id,rec&&{...rec,id},
+  unsure=>track(rec?DB.putDraft(id,rec,unsure):DB.dropDraft(id,unsure),id,rec&&{...rec,id},true))};
 const BUSY='A submit is running: wait for it to finish before changing a verdict.';
 // confirm: the same verdict again on the tips of now (Confirm again, or pressing the verdict that is already pressed while it is stale).
 const setVerdict=(node,verdict,blocking,confirm)=>{
  if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
- const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm)return;   // nothing would change
+ const cur=curOf(node);if(cur&&!cur.stale&&cur.verdict===verdict&&cur.blocking===blocking&&!confirm&&!own.unknown('v-'+node))return;   // nothing would change, and no write that may still land would change it
  // the versions written over, and this one, are this tab's own past: comments.js, `written`
- const id='v-'+node,over=[draftOf(node)?.at,asked[node]?.r?.at].filter(Boolean),
-  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[]].map(t=>t+1))});
+ const id='v-'+node,over=[draftOf(node)?.at,vclicks.asked[node]?.r?.at].filter(Boolean),
+  rec=mkVerdict({node,verdict,blocking:verdict==='approve'?false:blocking,tips:tipsNow(node),author:DB.author,at:Math.max(Date.now(),...[...over,...sentIds.get(id)??[],...written.get(id)??[]].map(t=>t+1))});
  written.set(id,new Set([...written.get(id)??[],...over,rec.at]));
  return ask(node,rec)};
 const clearVerdict=node=>{if(S.db!=='ok')return;if(S.busy)return set({err:BUSY});
  return ask(node,null)};
-// A republish must not lose a click whose write is still out (an Approve left standing after Changes was pressed is a false approval): the hot snapshot keeps what was
-// asked, and the new page writes it again once it has the db (ui.js hands it over, which may be before or after that).
-let kept=null;
-const unwritten=()=>({...kept,...Object.fromEntries(Object.entries(asked).map(([n,e])=>[n,{rec:e.rec,over:[...written.get('v-'+n)??[]]}]))});
-const rewrite=()=>{if(S.db!=='ok'||!kept)return;
- for(const [node,k] of Object.entries(kept))if(Object.hasOwn(NODES,node)&&Array.isArray(k?.over)&&(k.rec===null||k.rec&&verdictOk(k.rec)&&k.rec.node===node)){written.set('v-'+node,new Set(k.over));ask(node,k.rec&&mkVerdict(k.rec))}
- kept=null};
+// What a republish keeps of the clicks not yet written (an Approve left standing after Changes was pressed is a false approval), and the new page writing them.
+const unwritten=()=>vclicks.unwritten((n,e)=>({rec:e.rec,over:[...written.get('v-'+n)??[]]}));
+const rewrite=()=>{if(S.db!=='ok')return;
+ for(const [node,k] of vclicks.take())if(Object.hasOwn(NODES,node)&&Array.isArray(k?.over)&&(k.rec===null||k.rec&&verdictOk(k.rec)&&k.rec.node===node)){written.set('v-'+node,new Set(k.over));ask(node,k.rec&&mkVerdict(k.rec))}};
 const paintVerdict=()=>{
  const up=S.dl==='ok'&&S.db==='ok',seen=up||S.db==='view'||S.dl==='ended';   // up: a verdict can be set; seen: what is known can be shown
  for(const n of R){const v=curOf(n.id),bk=document.getElementById('book-'+n.id),seal=document.getElementById('seal-'+n.id),tone=toneOf(v);
@@ -46,10 +43,10 @@ const paintVerdict=()=>{
  cb.checked=!!v?.blocking;cb.disabled=!up||!v||v.verdict==='approve';
  box.classList.toggle('stale',!!v?.stale);
  const later=S.older?' Some submitted rows could not be loaded, so this may not be the newest verdict.':S.loading&&v?' Still loading the submitted verdicts, so this may not be the newest one.':'';
- box.querySelector('#vstate').textContent=S.db==='none'?`Verdicts need ${S.need}, so it cannot save a verdict.`:
+ say(box.querySelector('#vstate'),S.db==='none'?`Verdicts need ${S.need}, so it cannot save a verdict.`:
   S.dl==='ended'?'Your drafts stopped updating: reload the page to set a verdict.'+(v?` The last one known here is ${v.source==='draft'?'a draft, not submitted':'submitted'}.`:''):
   S.dl==='late'?'The database has not answered, so verdicts are not shown and none can be set yet.':!seen?'Loading verdicts...':!v&&S.loading?'Loading submitted verdicts...':
-  (v?(v.source==='draft'?'Draft, not submitted.':`Submitted by ${label(v,DB?.author)}.`)+(v.stale?' '+staleLabel(v.changes,n):''):'No verdict yet.')+later+(S.db==='view'?' You can view verdicts, but not save one.':'');
+  (v?(v.source==='draft'?'Draft, not submitted.':`Submitted by ${label(v,DB?.author)}.`)+(v.stale?' '+staleLabel(v.changes,n):''):'No verdict yet.')+later+(S.db==='view'?' You can view verdicts, but not save one.':''));
  box.querySelector('#vconfirm').hidden=!up||!v?.stale;box.querySelector('#vclear').hidden=!up||v?.source!=='draft'};
 // Called once by ui.js, after it has made `review`.
 const wireVerdicts=()=>{

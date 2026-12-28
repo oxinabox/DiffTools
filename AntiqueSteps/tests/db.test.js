@@ -163,13 +163,13 @@ test("an older batch whose read never answers is reported, the others still come
   await tick(); assert.equal(failed, 0);
 });
 
-test("a live batch pushed out of the newest 30 before its rows have arrived is read once, not lost", async () => {
+test("a live batch pushed out of the newest BATCHES before its rows have arrived is read once, not lost", async () => {
   const { h, s } = await opened({ seed: many(40), readDelay: { pattern: "^review/b\\d+/comments$", ms: 150 } }, 2000); let got = [], failed = -1;
   h.watchShared((l, n, f) => { got = l; failed = f; });
   await new Promise(r => setTimeout(r, 30));   // the markers are in, no batch's rows yet
-  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // b11, the oldest of the 30 live ones, is pushed out of the newest 30
+  s.put("review/b41/comments/c41", { ...draft(1), batch: "b41", author: "u1" }); s.put("review/b41", { status: "submitted", count: 1, at: 41 });   // the oldest of the live ones is pushed out of the newest BATCHES
   for (let i = 0; i < 100 && got.length < 41; i++) await new Promise(r => setTimeout(r, 20));
-  assert.equal(got.length, 41, "b11 included"); assert.ok(got.some(c => c.batch === "b11")); assert.equal(failed, 0);
+  assert.equal(got.length, 41, "that one included"); assert.ok(got.some(c => c.batch === "b" + (41 - BATCHES))); assert.equal(failed, 0);
 });
 
 test("reads that never answer are reported, never taken for empty: a live batch, the marker list; retry() asks again", async () => {
@@ -313,9 +313,29 @@ test("a write is tried once more after resource_exhausted or unavailable, after 
   await assert.rejects(p, { code: "unavailable" });
 });
 
+test("only an attempt that ended in unavailable may still land: unsure() is called for it, once, before the second is made, by every write of a draft or a mark", async () => {
+  for (const code of ["resource_exhausted", "unavailable"]) for (const [name, ...args] of [["putDraft", "d1", draft(1)], ["editDraft", "d1", { body: "x" }], ["dropDraft", "d1"], ["putMark", "m1", { node: "A1", at: 1 }], ["putMark", "m1", null]]) {
+    const { h, s } = await opened(); await h.putDraft("d1", draft(1)); s.failWrite(1, code); const seen = []; await h[name](...args, () => seen.push(s.log.length)); assert.deepEqual([seen, s.log.length], [code === "unavailable" ? [1] : [], 2], name + " " + code);
+  }
+});
+
 test("a drafts listener that ends with an error says so once, and is not followed by the 'no answer' of a list that is late", async () => {
   const { h, s } = await opened({ hangRead: "drafts$" }, 60), got = []; h.watchDrafts(() => {}, e => got.push(e.code), () => got.push("late"));
   await wait(120); assert.deepEqual(got, ["late"]);
   const b = await opened({ failRead: "drafts$" }, 60), got2 = []; b.h.watchDrafts(() => {}, e => got2.push(e.code), () => got2.push("late"));
   await wait(120); assert.deepEqual(got2, ["unavailable"]);
+});
+
+test("what a Submit wrote is there at once, one row each, until a snapshot holds it: the comments never vanish in between, and a retried Submit shows them once", async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  for (const lag of [{ snapshotLag: 150 }, { readDelay: { pattern: "/comments$", ms: 150 } }]) {
+    const { h, s } = await opened(lag, 2000); let got = [], failed = 0;
+    h.watchShared((l, n, f) => { got = l; failed = f; }); await tick();
+    const plan = planSubmit([draft(1), draft(2)], "u1", "b1", 9), shown = () => got.map(c => [c.batch, c.id, c.body]).sort(), want = [["b1", "d1-101", "comment 1"], ["b1", "d2-102", "comment 2"]];
+    s.failWrite(3); await assert.rejects(h.submit(plan), /refused/); assert.deepEqual(shown(), [], "no marker, so nothing is shown as submitted");
+    await h.submit(plan); assert.deepEqual(shown(), want, "at once");
+    await h.submit(plan); assert.deepEqual(shown(), want, "the same batch again");
+    await wait(400); assert.deepEqual([shown(), failed], [want, 0], "and once the snapshots are in");
+    s.remove("review/b1/comments/d1-101"); await wait(200); assert.deepEqual(shown(), want.slice(1), "from then on the snapshot is what counts");
+  }
 });

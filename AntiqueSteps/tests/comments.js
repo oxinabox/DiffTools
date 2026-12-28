@@ -308,12 +308,12 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     assert.equal(await ev(`[...document.querySelectorAll(".cmt .who")].filter(w => w.textContent.includes(__BIG)).length`), 1, "and an author");
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .quote")].filter(q => q.textContent === __BIG).length`), 2, "and the quoted line (of the text row and of the hostile draft)");
     assert.equal(await ev(`[...document.querySelectorAll(".cmt")].some(c => c.dataset.id === __BIGID)`), true, "a hostile doc id is kept as text in an attribute");
-    assert.match(await text("#note"), /^3 comment or verdict rows .*unexpected shape/, "the three rows of the wrong shape are not shown, and the reader is told");
+    assert.match(await text("#note"), /^3 rows .*unexpected shape/, "the three rows of the wrong shape are not shown, and the reader is told");
     await click(".cmt.draft .edit"); await until(`document.querySelector(".composer")`, "the hostile draft opens to edit", 20000);
     assert.equal(await ev(`document.querySelectorAll(".composer img,.composer svg,.composer script").length`), 0);
     assert.equal(await ev(`document.querySelector(".composer .where").textContent.includes(__BIG)`), true);
     assert.equal(await ev(`window.__pwn`), undefined); await click(".composer .cancel");
-    await draft("d", 0, "A save later."); assert.match(await text("#note"), /^3 comment or verdict rows/, "a successful save does not wipe the note");
+    await draft("d", 0, "A save later."); assert.match(await text("#note"), /^3 rows/, "a successful save does not wipe the note");
 
     // ---- Edit, Delete and Submit do not race: nothing changes under a running Submit, and a draft being edited is not sent as it was
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -354,11 +354,25 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     await fresh({ snapshotLag: 600 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
     await draft("a", 0, "Sent once."); await sleep(800); await click("#submit");
     await until(`__db.log.some(w => w.op === "delete")`, "the Submit has written its marker and dropped the draft", 4000); await sleep(150);   // the snapshots of the landed writes are still 450 ms away
-    assert.equal(await ev(`document.querySelectorAll(".cmt.sent").length + "/" + document.querySelectorAll(".cmt.draft").length`), "1/0", "the page's own marker was in its snapshots already, so the comment shows as submitted, and not as a draft too");
+    assert.deepEqual(await ev(`[...document.querySelectorAll(".cmt")].map(c => c.className + ": " + c.querySelector("p").textContent)`), ["cmt sent: Sent once."], "and the page shows the comment as submitted, once, though no snapshot has it yet");
     assert.equal(await text("#count"), "No drafts, nothing to submit"); assert.equal(await ev(`document.getElementById("submit").disabled`), true, "nothing to submit again before the snapshots catch up");
     await ev(`document.getElementById("submit").click()`); await sleep(1500);
     assert.equal(Object.keys(await docs("review/")).filter(k => /^review\/[^/]+$/.test(k)).length, 1, "one batch");
     assert.equal(await ev(`document.querySelectorAll(".cmt.sent").length + "/" + document.querySelectorAll(".cmt.draft").length`), "1/0");
+
+    // a draft's write without an answer in time (20 s, here 300 ms): Submit waits for it, so an older text, or a deleted draft, is never sent
+    const NOANSWER = "No answer yet from the database: it may or may not ", WAITS = ". Submit waits for it; reload the page to check.", held = () => ev(`[document.getElementById("submit").disabled, /Submit waits: no answer yet/.test(document.getElementById("count").textContent), document.getElementById("err").textContent]`);
+    const unanswered = async (change, after = "") => { await fresh({ snapshotLag: 400 }); await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await draft("a", 0, "First text."); await sleep(900); await ev(`(t => { window.setTimeout = (f, ms, ...a) => t(f, ms === 20000 ? 300 : ms === 1200 ? window.slowFor ?? ms : ms, ...a); })(setTimeout); __db.slow("^data/", 1200); ${after}`); await change(); await sleep(600); };
+    const edit = async () => { await click(".cmt .edit"); await until(`document.querySelector(".composer textarea")`, "editing"); await type(".composer textarea", "Second text."); await click(".composer .save"); };
+    await unanswered(edit); assert.deepEqual(await held(), [true, true, NOANSWER + "save the draft" + WAITS]);
+    await click(".composer .cancel"); assert.deepEqual((await held()).slice(0, 2), [true, true], "the edit is cancelled, but its write is still out");
+    await until(`!document.getElementById("submit").disabled`, "Submit on once the edit is in"); assert.deepEqual(await held(), [false, false, ""]);
+    await click("#submit"); await sleep(1700); assert.deepEqual(Object.values(await docs("review/")).filter(d => d.body).map(d => d.body), ["Second text."], "the last text saved is what is sent");
+    await unanswered(edit); await ev(`window.slowFor = 0`); await type(".composer textarea", "Third text."); await click(".composer .save"); await sleep(3600);
+    assert.deepEqual([await text(".cmt.draft p"), (await held())[0]], ["Second text.", true], "an older save that lands after a newer one is not sent: Submit stays off, and the page says to reload");
+    await unanswered(() => click(".cmt .del")); assert.deepEqual(await held(), [true, true, NOANSWER + "delete the draft" + WAITS]);
+    await sleep(900); assert.deepEqual([await ev(`document.querySelectorAll(".cmt").length`), (await held())[2]], [0, ""], "the deletion is in");
+    await unanswered(edit, `__db.failWrite(1)`); await sleep(900); await click(".composer .cancel"); assert.deepEqual(await held(), [false, false, "Could not save the draft: stub: write refused"], "refused in the end");
 
     // a marker write that takes seconds: the page waits (no second batch, nothing changes under it), and says nothing failed
     await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle");
@@ -540,6 +554,17 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     assert.equal(await text("#count"), "1 draft, not submitted");
     assert.deepEqual(Object.values(await docs("review/")).filter(d => d.batch).map(d => d.body), ["First text."], "and the batch holds only the first text");
 
+    // ---- the draft whose edit box is open goes in another tab: Save is refused, the box stays with its text and the focus as a new comment, Submit is on again, and the next Save stores it
+    for (const how of ["deleted", "submitted"]) {
+      await fresh(); await until(`document.documentElement.dataset.db === "ok"`, "the db handle"); await draft("a", 2, "Another one."); await draft("a", 0, "First words."); await click(".cmt.draft .edit"); await until(`document.querySelector(".composer textarea")`, "editing"); await type(".composer textarea", "First words, better.");
+      await ev(`(([p, d]) => { const id = p.split("/").at(-1); if (${how === "submitted"}) { __db.put("review/bx/comments/" + id + "-" + d.at, { ...d, batch: "bx" }); __db.put("review/bx", { status: "submitted", count: 1, verdicts: 0, author: "u1", at: Date.now(), tips: {} }); } __db.remove(p); })(Object.entries(__db.docs(${q(DRAFTS)})).find(([, d]) => d.body === "First words."))`); await sleep(100);
+      await ev(`document.querySelector(".composer textarea").focus()`); await click(".composer .save"); await sleep(200);
+      assert.deepEqual(await ev(`[document.querySelector(".composer textarea")?.value, document.activeElement?.matches(".composer textarea"), document.getElementById("submit").disabled, document.querySelector(".composer .where").textContent.slice(0, 11)]`), ["First words, better.", true, false, "New comment"], how + ": the box is a new comment");
+      assert.match(await text("#err"), new RegExp(`^This draft was ${how}\\. Your text is still here`));
+      assert.deepEqual(await ev(`[...document.querySelectorAll(".cmt.draft p")].map(p => p.textContent)`), ["Another one."], how + ": the card of the draft that is gone goes too, though it was saved a moment ago");
+      await click(".composer .save"); await until(`!document.querySelector(".composer")`, "saved"); assert.deepEqual([Object.values(await ev(`__db.docs(${q(DRAFTS)})`)).map(d => d.body).sort(), await text("#err")], [["Another one.", "First words, better."], ""], how);
+    }
+
     // ---- keyboard focus stays near the row when the composer closes (Save, Cancel, and the edit of a draft)
     const rid1 = await rowId("a", 0);
     await click(`#${rid1} button.add`); await until(`document.querySelector(".composer textarea")`, "composer"); await type(".composer textarea", "Focus me.");
@@ -596,8 +621,8 @@ const DRAFTS = "data/users/u1/lists/drafts/", q = s => JSON.stringify(s);
     assert.equal(await ev(`document.getElementById("older").hidden`), true);
     assert.equal(await ev(`[...document.querySelectorAll("#outdated .cmt p")].some(p => p.textContent === "old batch 1")`), true, "the oldest batch is there");
     assert.equal(await text("#err"), "", "and no error");
-    assert.match(await text("#note"), /^1 comment or verdict row /);
-    await draft("a", 0, "The 46th batch."); assert.match(await text("#note"), /^1 comment or verdict row /, "a save does not clear the note"); await click("#submit");
+    assert.match(await text("#note"), /^1 row /);
+    await draft("a", 0, "The 46th batch."); assert.match(await text("#note"), /^1 row /, "a save does not clear the note"); await click("#submit");
     await until(`document.querySelectorAll(".cmt.sent").length === 46`, "the new batch is added to the 45", 6000);
     assert.equal(await ev(`document.querySelector(".cmts .cmt.sent p")?.textContent`), "The 46th batch.");
 

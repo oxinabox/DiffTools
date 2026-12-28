@@ -112,7 +112,7 @@ dom = open(sys.argv[1]).read()
 r = data_of(sys.argv[1])["nodes"][0]
 assert sorted(r["generated"]) == sorted(r["commits"][0]["generated"]) == ["link.txt", "new.go", "tables.out"] and "\n+unobtainium\n" in r["diff"], \
     f"AntiqueSteps check failed: a rename into a generated path, and a symlink turned generated file: {r['generated']}"
-box = lambda path: re.search(rf'<div class="file"[^>]*><h4>{path}<[\s\S]*?(?=<div class="file"|$)', dom.split('id="R-all"')[1]).group(0)
+box = lambda path: re.search(rf'<div class="file"[^>]*>(?:<div class="fhead">)?<h4>{path}<[\s\S]*?(?=<div class="file"|$)', dom.split('id="R-all"')[1]).group(0)
 classes = {path: sorted(set(re.findall(r'class="t-(.)"', box(path)))) for path in ["same.dyad", "same.kryptonite"]}
 assert classes == {"same.dyad": ["c", "k"], "same.kryptonite": []}, f"AntiqueSteps check failed: syntax of the same bytes under two extensions: {classes}"
 rows = {sign: sorted(set(re.findall(r'class="t-(.)"', row))) for sign, row in re.findall(r'<div class="row (a|d)"[^>]*>([\s\S]*?)</div>', box("glow.kryptonite"))}
@@ -155,7 +155,7 @@ for node in S1 S2; do
     python3 build.py "$tmp/subs.json" "$tmp/subs.html" --node $node
     dump "$tmp/subs.html" | python3 -c '
 import re, sys
-boxes = re.findall(r"<div class=\"file\"[^>]*><h4>sub<em>.*?</div></div>", sys.stdin.read())
+boxes = re.findall(r"<div class=\"file\"[^>]*>(?:<div class=\"fhead\">)?<h4>sub<em>.*?</div></div>", sys.stdin.read())
 rows = [b.count("<pre>Subproject commit ") for b in boxes]
 # commits of S1: +1, then -1 +1; whole S1: +1; commit and whole of S2: -1 each
 assert rows == {"S1": [1, 2, 1], "S2": [1, 1]}["'$node'"] and not any("hidden line" in b for b in boxes), f"AntiqueSteps check failed: submodule rows of '$node' {rows}"'
@@ -212,6 +212,8 @@ node tests/picker.js "$tmp/themed.html" signal "$(head -1 css/themes/signal.css 
 node tests/comments.js "$tmp/index.html"
 # Verdicts: the panel, the keys, what Submit writes, stale verdicts remembered and shown, the tone from the verdict only (tests/verdict.js, against the same stub).
 node tests/verdict.js "$tmp/index.html"
+# Read marks: private, at once, stale ones remembered, never "not viewed" when they could not be read, counts on the books (tests/marks.js, against the same stub).
+node tests/marks.js "$tmp/index.html"
 # Submit sends exactly what the reviewer made, at any moment of add/edit/save/cancel/delete, with slow and jittery db writes (tests/sequences.js).
 node tests/sequences.js "$tmp/index.html"
 sleep 1   # no browser or profile of this run outlives the scripts above (cdp.js and keys.js clean up on every way out)
@@ -429,7 +431,7 @@ for n in stack:
 # E's state is 'pending': its book says pending once (where the hash goes) and leaves the state empty; D says pending and its state
 pending = lambda node: re.search(rf'id="book-{node}"[^>]*>(<span class="id">{node}</span><code>pending</code><span class="st">(.*?)</span>)', dom)
 expect(pending("E") and pending("E").group(2) == "" and pending("D").group(2) == "agent says: next", "pending books say pending once, with their state if it adds something")
-expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"(?! id="vblock")|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone (a verdict's Blocking box apart)")
+expect(not re.search(r'#catalogue|id="catalogue"|type="checkbox"(?! id="vblock"| data-path=")|aria-checked', dom + "".join(probe["html"].values())), "the tick-box list and checkboxes are gone (a verdict's Blocking box and the files' Viewed boxes apart)")
 a1, c1 = section("A1"), section("C1")
 # every file box says how wide it wants to be (layout.py, unit-tested), within the clamp
 widths = re.findall(r'<div class="file"( style="--w:(\d+)ch")?', "".join(probe["html"].values()))
@@ -444,8 +446,8 @@ expect("Amounts in mmol" in whole("B1") and "Amounts in mmol" not in whole("C1")
 # line with no rows and no button, and their lines are not in the page.
 gone = [(d, path, box) for d in ["C1-all", "C1-" + re.search(r'<details id="c-C1-([0-9a-f]{12})"[^>]*><summary>(?:(?!</summary>).)*Add a drain example', c1, re.S).group(1)]
         for path in ["gen/zz.go", "tables.gen.txt"] for box in [next((b for b in re.split(r'(?=<div class="file")', c1.split(f'id="{d}"')[1].split('<div class="diffset')[0])
-                                                                     if re.match(rf'<div class="file"[^>]*><h4>{path}<', b)), "")]]
-expect(len(gone) == 4 and all(re.match(rf'<div class="file"[^>]*><h4>{path}<em>deleted</em><em>generated</em></h4>', box) and "row" not in box
+                                                                     if re.match(rf'<div class="file"[^>]*>(?:<div class="fhead">)?<h4>{path}<', b)), "")]]
+expect(len(gone) == 4 and all(re.match(rf'<div class="file"[^>]*>(?:<div class="fhead">)?<h4>{path}<em>deleted</em><em>generated</em></h4>', box) and "row" not in box
                               and "show-gen" not in box for _, path, box in gone), f"C1's deleted generated files are bare name lines: {gone}")
 for cls in ['row d"', 'row a"', 'row m d"', 'row m a"']:
     expect(f'class="{cls}' in a1, f"A1 has class {cls}")

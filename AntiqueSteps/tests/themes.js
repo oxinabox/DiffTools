@@ -11,7 +11,7 @@
 //  - no http(s) request or URL;
 //  - no animation runs under prefers-reduced-motion, and the chosen book and its ::before/::after declare none (a finished animation would not show).
 // --theme limits it to one theme; --shots DIR writes DIR/<theme>-<width>-<scheme>.png at 900 and 1366. Exits 1 and lists every failure.
-const fs = require("fs"), path = require("path"), { launch } = require("./cdp"), { install, populate } = require("./commentfx"), { addVerdicts } = require("./verdictfx");
+const fs = require("fs"), path = require("path"), { launch } = require("./cdp"), { install, populate } = require("./commentfx"), { addVerdicts } = require("./verdictfx"), { addMarks } = require("./markfx");
 const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
 const only = opt("--theme"), shots = opt("--shots"), [page] = args;
 if (!page) { console.error("usage: themes.js PAGE.html [--theme ID] [--shots DIR]"); process.exit(2); }
@@ -23,7 +23,7 @@ const PINNED = { library: { "page text": 2.5, heading: 3.5, picker: 3.5, book: 3
 // [name, container selector]: every piece of text inside a container is measured (at most CAP containers of each name, spread over the page).
 const GROUPS = [["added line", ".row.a"], ["removed line", ".row.d"], ["context line", ".row:not(.a):not(.d):not(.h)"], ["hunk header", ".row.h"], ["note", ".note"],
   ["heading", "h1,h2,h3,section.node>header"], ["book", ".book"], ["picker", "#controls"], ["button", ".row button,.show-gen,#submit,.cmt button,.composer button"], ["chip", ".spine,.tag,.file h4 em"],
-  ["seal", ".seal"], ["verdict", ".verdict"], ["file name", ".file h4"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer,#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
+  ["seal", ".seal"], ["verdict", ".verdict"], ["file name", ".file h4"], ["progress label", "#diagram .prog"], ["read mark", ".read"], ["viewed box", ".viewed"], ["commit", ".commits summary"], ["page text", "body>header p,.eyebrow,footer,#batch"], ["comment", ".cmt,.composer,.outdated"], ["plate", ".base"]];
 const CAP = 20;
 
 // In the page: the text to measure (colour and the line boxes it occupies), before its colour is hidden.
@@ -132,7 +132,7 @@ const sealFacts = `(() => { const over = []; let seals = 0;
   try {
     await install(b);   // the comments need a db: a stub, and some comments made through the page
     await b.open(page, 1366);
-    await populate(b); await addVerdicts(b);
+    await populate(b); await addVerdicts(b); await addMarks(b);
     const all = (await b.ev(`JSON.parse(document.getElementById("data").textContent)`)), themes = all.themes.map(t => t.id).filter(t => !only || t === only);
     const nodes = await b.ev(`[...document.querySelectorAll("#diagram button.book")].map(x => x.id.slice(5))`);
     if (only && !themes.length) throw new Error(`no theme '${only}'; the page has ${all.themes.map(t => t.id).join(", ")}`);   // not process.exit: finally must close chromium

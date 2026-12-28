@@ -6,7 +6,7 @@ The one list of what every theme file (`css/themes/<id>.css`) must declare, in `
 - **colour**: written `light-dark(#rrggbb, #rrggbb)` (light scheme, dark scheme), six hex digits each, so the contrast tests can read it.
 - **any**: any CSS value of the kind named; it may use `light-dark()`, gradients, other tokens (`var(--ink)`) and the theme's own `--helpers`.
 
-A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`) paints only with these tokens and holds no colour, shadow, radius or font of its own.
+A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`, `verdict.css`, `marks.css`) paints only with these tokens and holds no colour, shadow, radius or font of its own.
 
 | token | kind | what it paints |
 |---|---|---|
@@ -23,7 +23,7 @@ A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`) pain
 | `--panel-shadow` | any | `box-shadow` of panels |
 | `--file-shadow` | any | `box-shadow` of a file's box |
 | `--note-shadow` | any | `box-shadow` of an agent's note |
-| `--surface` | colour | the file boxes' body and the code rows between changes: code text sits on it |
+| `--surface` | colour | the file boxes' body and the code rows between changes: code text sits on it; the progress label under a book |
 | `--surface-alt` | colour | file names, hunk headers, notes, pending books: a second paper |
 | `--ink` | colour | text on a panel and on a file box, and code |
 | `--ink-soft` | colour | quieter text: line numbers, hunk headers, times, the lines and arrows of the diagram, the moved-code bar and ribbons |
@@ -63,7 +63,7 @@ A structural file (`base.css`, `diagram.css`, `review.css`, `comments.css`) pain
 | `--chip-bg` | colour | small labels: the node's id, "modified", "generated", "lines move to"; the pressed button of the colour-scheme toggle |
 | `--chip-ink` | colour | text on a small label, and on the pressed button of the colour-scheme toggle |
 | `--chip-radius` | any | corner radius of a small label |
-| `--button-bg` | any | `background` of the + and "Show generated diff" buttons, and of the colour-scheme toggle's buttons |
+| `--button-bg` | any | `background` of the + and "Show generated diff" buttons, of the colour-scheme toggle's buttons, and of Mark as read |
 | `--button-ink` | colour | text of those buttons |
 | `--button-border` | any | `border` of those buttons |
 | `--seal-radius` | any | corner radius of a verdict's seal on a book (a circle is `50%`; a theme may shape it: an egg, a tile) |
