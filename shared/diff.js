@@ -5,7 +5,7 @@ const parse=t=>{const files=[];let f,o=0,n=0;
   if(l.startsWith('new file')){f.tag='new';continue}
   if(l.startsWith('deleted file')){f.tag='deleted';continue}
   if(l.startsWith('Binary files ')||l==='GIT binary patch'){f.binary=true;continue}// the patch's own lines start with a letter, so none is a row
-  const was=l.match(/^(rename from|old mode|new mode) (.*)/);
+  const was=l.match(/^(rename from|copy from|old mode|new mode) (.*)/);
   if(was){f[was[1]]=was[2];continue}
   const h=l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)/);
   if(h){o=+h[1];n=+h[2];f.rows.push({k:'h',t:l});continue}
@@ -75,5 +75,5 @@ const findMoves=files=>{const R=[],F=[],S=[],used=new Set(),top=new Set(),moves=
 const indentNote=m=>m.indent?`, indented ${m.indent>0?'more':'less'}`:'';
 // What a file without rows says in their place, as text, not HTML.
 const noRows=f=>{if(f.binary)return 'This is a binary file, so its content is not shown.';
- const what=[f['rename from']&&`renamed from ${f['rename from']}`,f['old mode']&&`mode changed from ${f['old mode']} to ${f['new mode']}`].filter(Boolean).join(', ');
+ const what=[f['rename from']&&`renamed from ${f['rename from']}`,f['copy from']&&`copied from ${f['copy from']}`,f['old mode']&&`mode changed from ${f['old mode']} to ${f['new mode']}`].filter(Boolean).join(', ');
  return what?`${what[0].toUpperCase()}${what.slice(1)}, content unchanged.`:{new:'This file is empty.',deleted:'This file was empty.'}[f.tag]??'No changed lines.'};

@@ -4,9 +4,11 @@ import os
 import re
 import subprocess
 import tempfile
+from types import SimpleNamespace
 
 import layout
 import linguist
+import pictures
 
 
 def git(repo, *args):
@@ -19,22 +21,30 @@ def git(repo, *args):
     return run.stdout
 
 
-def picture(repo, spec, folder):
-    """Write the PNG, JPEG, GIF or WebP at `spec` (TIP:PATH) to `folder`/img/, named by its blob id; its address from `folder`, or None if there is none.
+def picture(repo, spec, folder, known):
+    """The blob id of the file at `spec` (TIP:PATH, or a blob id), or None if there is none. `known`[blob] is then None if it is not a PNG, JPEG, GIF or WebP,
+    {"why"} if it is one that the page has no room for, else {"src", "w", "h", "size"}, its address from `folder`: it is written to `folder`/img/, named by its blob id.
     The bytes decide, not the name: an SVG or HTML file beside the page could run scripts there, and a Git LFS pointer is no picture."""
     if "\0" in spec:  # no file has such a name, and no command takes it
         return None
     run = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "--quiet", spec], capture_output=True, text=True)
     blob = run.stdout.strip()
-    data = subprocess.run(["git", "-C", repo, "cat-file", "blob", blob], capture_output=True).stdout if blob else b""
-    kind = "webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else next(
-        (kind for magic, kind in ((b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF8", "gif")) if data.startswith(magic)), None)
-    if not kind:
-        return None
+    if not blob or blob in known:
+        return blob or None
+    with subprocess.Popen(["git", "-C", repo, "cat-file", "blob", blob], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as run:
+        data = run.stdout.read(pictures.LARGEST + 1)  # no more: a binary file may be gigabytes
+    known[blob], found = None, pictures.header(data)
+    if not found:
+        return blob
+    kind, width, height = found
+    if why := pictures.refused(len(data), width, height, [p["size"] for p in known.values() if p and "size" in p]):
+        known[blob] = {"why": why}
+        return blob
     name = f"img/{blob}.{kind}"
     (folder / "img").mkdir(exist_ok=True)
     (folder / name).write_bytes(data)
-    return name
+    known[blob] = {"src": name, "w": width, "h": height, "size": len(data)}
+    return blob
 
 
 def parseable(diff, where):
@@ -72,46 +82,54 @@ def generated_by_attribute(repo, source, paths):
 def diff(repo, blobs, where, old_side, new_side):
     """`git diff OLD_SIDE NEW_SIDE`, {path: blob id} of each changed file's new side, whose text goes into `blobs` once,
     and {path: [old path, blob id]} of its old side (the paths differ on a rename or copy), and the generated files,
-    which are in neither and whose lines are cut when they are deleted, and {path: box width in ch} (layout.py). The new
-    side's .gitattributes decide what is generated, or the old side's for a deleted file."""
+    which are in neither and whose lines are cut when they are deleted, each section's box width in ch (layout.py), and what
+    may be a picture: {number of the section: (path, old blob id or None, new blob id or None)}. By section, not path: a type
+    change (symlink to file) is two sections for one path, a deleted one, then a new one. The new side's .gitattributes
+    decide what is generated, or the old side's for a deleted file."""
     # no external diff or textconv drivers: they are commands from the repo's config, and would run at build
     text = parseable(git(repo, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", old_side, new_side), where)
-    sides, binary, deleted, sources, path = {}, set(), set(), {}, None  # binary also holds submodules: neither has text lines
-    for line in text.splitlines():
-        if line.startswith("diff --git "):
-            path = line.split(" b/", 1)[1]
-            sides[path] = ("0", "0")
-        elif line.startswith("index ") and path:
-            sides[path] = tuple(line.split()[1].split(".."))
-        elif line.startswith(("rename from ", "copy from ")) and path:
-            sources[path] = line.split(" from ", 1)[1]  # the old side's path, whose lexer its rows need
-        elif line.startswith("deleted file mode ") and path:
-            deleted.add(path)  # from the header: a pure rename or mode change has no index line, so all-zero ids
-        elif line.startswith("new file mode ") and path:
-            deleted.discard(path)  # a type change (symlink to file) is a deleted section then a new one for one path
-        if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
-            binary.add(path)  # 160000: a submodule, whose ids are commits in another repo, not blobs
-    attribute = {**generated_by_attribute(repo, new_side, [path for path in sides if path not in deleted]),
+    parts, sections = [part for part in re.split(r"(?m)^(?=diff --git )", text) if part.startswith("diff --git ")], []
+    for part in parts:
+        head, *lines = part.partition("\n@@")[0].split("\n")
+        s = SimpleNamespace(path=head.split(" b/", 1)[1], old="0", new="0", source=None, deleted=False, binary=False)
+        sections.append(s)
+        for line in lines:
+            if line.startswith("index "):
+                s.old, s.new = line.split()[1].split("..")
+            elif line.startswith(("rename from ", "copy from ")):
+                s.source = line.split(" from ", 1)[1]  # the old side's path, whose lexer its rows need
+            elif line.startswith("deleted file mode "):
+                s.deleted = True  # from the header: a pure rename or mode change has no index line, so all-zero ids
+            if line.startswith("Binary files ") or re.match(r"(index \S+|(new file|deleted file|old|new) mode) 160000$", line):
+                s.binary = True  # no text lines; 160000: a submodule, whose ids are commits in another repo, not blobs
+    last = {s.path: s for s in sections}  # of a type change the new file, which decides whether the path is generated
+    deleted = {path for path, s in last.items() if s.deleted}
+    attribute = {**generated_by_attribute(repo, new_side, [path for path in last if path not in deleted]),
                  **generated_by_attribute(repo, old_side, list(deleted))}
-    files, olds, generated = {}, {}, []
-    for path, (old, new) in sides.items():
+    files, olds, generated, pics = {}, {}, [], {}
+    for path, s in last.items():
         # all zeros: no such side, so a deleted file's markers are read from its old side; both all zeros: no index line
         # (a pure rename or mode change), so they are read from the new side by path
-        blob = new if new.strip("0") else old if old.strip("0") else f"{new_side}:{path}"
-        content = git(repo, "cat-file", "blob", blob) if path not in binary else ""
+        blob = s.new if s.new.strip("0") else s.old if s.old.strip("0") else f"{new_side}:{path}"
+        content = "" if s.binary else git(repo, "cat-file", "blob", blob)
         if attribute[path] or attribute[path] is None and linguist.generated(path, content):
             generated.append(path)
-        elif path not in binary:
-            if new.strip("0"):
-                files[path] = new
-                blobs.setdefault(new, content)
-            if old.strip("0"):
-                olds[path] = [sources.get(path, path), old]
+        elif not s.binary and s.new.strip("0"):
+            files[path] = s.new
+            blobs.setdefault(s.new, content)
+    for i, s in enumerate(sections):
+        if s.path in generated:
+            continue
+        if s.binary:
+            pics[i] = (s.path, *(blob if blob.strip("0") else None for blob in (s.old, s.new)))
+        elif s.source and s.new == "0":  # renamed and not changed, so the diff has no ids and does not say if it is binary
+            pics[i] = (s.path, *[git(repo, "rev-parse", f"{new_side}:{s.path}").strip()] * 2)
+        elif s.old.strip("0"):
+            olds[s.path] = [s.source or s.path, s.old]
     # a deleted generated file keeps only its header lines: the page shows its name, and none of its lines
-    text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", section) if section.startswith("diff --git ")
-                   and section.split("\n", 1)[0].split(" b/", 1)[1] in deleted.intersection(generated) else section
-                   for section in re.split(r"(?m)^(?=diff --git )", text))
-    return text, files, olds, generated, layout.widths(text)
+    cut = deleted.intersection(generated)
+    text = "".join(re.sub(r"(?ms)^(--- |Binary files ).*", "", part) if s.path in cut else part for part, s in zip(parts, sections))
+    return text, files, olds, generated, layout.widths(text), pics
 
 
 def merged_tree(repo, branches):
@@ -137,6 +155,6 @@ def commits(repo, blobs, node_id, branch, bases):
     for line in log.splitlines():
         sha, subject, date = line.split("\x1f")
         # first parent, so a merge commit shows what it brought into this branch
-        text, files, olds, generated, widths = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
-        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated, "widths": widths})
+        text, files, olds, generated, widths, pics = diff(repo, blobs, f"node {node_id} commit {sha[:9]}", f"{sha}^1", sha)
+        found.append({"sha": sha, "subject": subject, "date": date, "diff": text, "files": files, "olds": olds, "generated": generated, "widths": widths, "pics": pics})
     return found

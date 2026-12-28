@@ -78,6 +78,7 @@ test("noRows: a file without rows says what happened to it", () => {
   const renamed = ["similarity index 100%", "rename from old", "rename to new"], mode = ["old mode 100644", "new mode 100755"];
   assert.equal(says("index 1..2 100644", "Binary files a/old and b/new differ"), "This is a binary file, so its content is not shown.");
   assert.equal(says(...renamed), "Renamed from old, content unchanged.");
+  assert.equal(says("similarity index 100%", "copy from old", "copy to new"), "Copied from old, content unchanged.");
   assert.equal(says(...mode), "Mode changed from 100644 to 100755, content unchanged.");
   assert.equal(says(...mode, ...renamed), "Renamed from old, mode changed from 100644 to 100755, content unchanged.");
   assert.equal(says("new file mode 100644", "index 0000000..e69de29"), "This file is empty.");

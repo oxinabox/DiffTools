@@ -127,13 +127,22 @@ def test_a_theme_file_is_small_offline_and_its_decoration_is_scoped_to_itself():
         check_scoped(path, blocks(text))
 
 
+# The one exception: the squares behind a see-through picture, which must not change with the theme.
+CHECKER = re.compile(rf"background:repeating-conic-gradient\(({HEX}) 0 25%,({HEX}) 0 50%\)")
+
+
 def test_structural_css_has_no_look_of_its_own():
     for name in ("base", "diagram", "review"):
-        text = re.sub(r"/\*.*?\*/", "", (CSS / f"{name}.css").read_text(), flags=re.S)
+        text = CHECKER.sub("", re.sub(r"/\*.*?\*/", "", (CSS / f"{name}.css").read_text(), flags=re.S), count=1)
         assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|light-dark\(|gradient\(|url\((?!#)", text), f"{name}.css holds a colour or image: make it a token"
 
 
 # Readable: contrast and difference, computed from the CSS text.
+def test_black_and_white_both_show_on_the_squares_behind_a_picture():
+    (light, dark), = CHECKER.findall((CSS / "review.css").read_text())
+    assert ratio("#ffffff", dark) >= 3 and ratio("#ffffff", light) >= 1.5 and ratio("#000000", dark) >= 4.5 and light != dark
+
+
 def test_code_syntax_book_and_chip_text_has_4_5_to_1_contrast_in_both_schemes():
     for path in THEMES:
         t = {k: COLOUR.fullmatch(v).groups() for k, v in root_tokens(path).items() if COLOUR.fullmatch(v)}

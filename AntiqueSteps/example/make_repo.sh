@@ -2,6 +2,7 @@
 # Makes the example's made-up git repo at $1: main, then A1 -> A2 and A1 -> B1, and C1 merging A2 and B1.
 # Fixed names and dates keep the commit hashes, and so the page's line ids, the same on every run.
 set -euo pipefail
+plot=$(realpath "$(dirname "$0")")/make_picture.py
 mkdir -p "$1" && cd "$1"
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 day=1
@@ -116,4 +117,17 @@ sed -i -e '1s/.*/class Beta:/' -e '2,$s/^/    /' split/beta.py  # a block that i
 sed -i -e '6a\# checked twice' -e '6a\# and by hand' split/delta.py  # an edit inside a moved block: still one move, with more rows on its new side
 for m in alpha beta gamma delta; do echo "# section $m"; done >split/hub.py  # the headers stay, so each section is its own removed run
 commit "Split the hub into four files"
+git checkout -q main
+
+# Changed pictures: P0 adds three plots; P1 changes one, renames one, deletes one and adds one, and moves code, whose ribbon is below the pictures.
+git checkout -q main && git checkout -qb feeds-p0
+mkdir plots
+"$plot" plots/glow.png 1600 900 0.5 && "$plot" plots/hum.png 640 400 0.3 && "$plot" plots/ring.png 640 400 0.9
+{ echo '"""plots"""'; for i in $(seq 1 9); do echo "def plot_$i(level): return level * $i  # glow"; done; } >plots/make.py
+commit "Add three plots"
+git checkout -q -b feeds-p1
+"$plot" plots/glow.png 1600 1000 0.8 && "$plot" plots/shine.png 640 400 0.6 && git mv plots/hum.png plots/unobtainium-hum.png && git rm -q plots/ring.png
+tail -n 9 plots/make.py >plots/curves.py && echo '"""plots"""' >plots/make.py
+echo 'glow' >constructor  # a name that every JavaScript object has
+commit "Plot the stronger glow"
 git checkout -q main

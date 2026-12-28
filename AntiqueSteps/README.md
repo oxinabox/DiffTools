@@ -22,6 +22,12 @@ A node can have a description in Markdown, shown above its verdict and commits. 
 
 *A pull request of this repo: its text, a picture from its branch, a link and a fold-out.*
 
+A changed picture shows before and after, in the node's whole diff and in each commit's; a press shows it at full size.
+
+![A changed plot in its file box, Before and After side by side with their sizes](docs/picture-changed.png)
+
+*A changed picture (the example's `pictures-stack.json`).*
+
 ## Comments
 
 Every code line has a **+** that opens the page's own composer. A comment stays a draft (dashed card, "Draft" badge) until **Submit review** sends the whole batch to the artifact's database; the agent reads only submitted batches (`SKILL.md`, section 3).
