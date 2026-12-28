@@ -5,7 +5,7 @@ const JS = ["line", "cards", "files", "stack", "verdict", "mark", "db", "store",
 const [T1, T2] = ["a", "b"].map(c => c.repeat(40)), HOME = "data/users/u1/lists/", V = HOME + "drafts/v-A1";
 const DATA = { main: "main", theme: "library", themes: [{ id: "library" }], nodes: [{ id: "A1", tip: T1, parents: [], commits: [], generated: [], diff: `diff --git a/f b/f\nindex ${T1}..${T2} 100644\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-x\n+y\n` }] };
 // the page's scripts with a document that has nothing in it but the data
-const page = claude => new Function("document", "location", "window", "addEventListener", "review", JS + ";return { S, set, curOf, setVerdict, clearVerdict, saveCompose, inTurn, track, unsure, submit, left, own, toggleMark, markNow, fileMark, startComments, DB: () => DB }")(
+const page = claude => new Function("document", "location", "window", "addEventListener", "review", JS + ";return { S, set, curOf, setVerdict, clearVerdict, saveCompose, inTurn, track, unsure, submit, left, withNewer, own, toggleMark, markNow, fileMark, startComments, DB: () => DB }")(
   { getElementById: () => ({ textContent: JSON.stringify(DATA) }), querySelectorAll: () => [], querySelector: () => null, activeElement: null, body: {} }, { search: "" }, { claude }, () => {}, null);
 
 let run;   // run(ms): let that much of the page's time pass
@@ -21,6 +21,27 @@ const KINDS = { line: { commit: null, path: "f", side: "new", line: 1, text: "y"
 let ON; const each = (name, f) => { for (const [kind, on] of Object.entries(KINDS)) test(`${name} (${kind})`, t => { ON = on; return f(t); }); };
 const write = (p, body, edit = null) => { p.set({ compose: { node: "A1", tip: ON.commit ?? T1, ...ON, body, edit } }); p.saveCompose(); };
 const bodies = p => p.left().filter(d => !d.kind).map(d => { for (const k of ["scope", "commit", "subject", "path", "side", "line", "text"]) assert.equal(d[k], ON[k], k); return d.body; }), sent = (s, kind) => Object.entries(s.docs("review/")).filter(([k]) => k.split("/")[2] === kind).map(([, d]) => d.verdict ?? d.body);
+
+test("this device's clock is behind what its reader submitted elsewhere: a draft gets the note though it is newer, and the same verdict pressed again, or the comment saved again, has none and is what counts", async t => {
+  clock(t); const at = Date.now(), ahead = at + 3600e3, b1 = { "review/b1": { status: "submitted", count: 1, verdicts: 1, author: "u1", at: ahead, tips: {} } }, by = { node: "A1", author: "u1" };
+  const v = { ...by, verdict: "approve", blocking: false, tips: { A1: T1 } }, c = { ...by, ...KINDS.line, tip: T1, key: "k", body: "Newer." };
+  const { s, p } = await open({ seed: { ...b1, "review/b1/verdicts/A1": { ...v, verdict: "changes", at: ahead, sent: ahead, batch: "b1" }, [V]: { ...v, kind: "verdict", at }, [`review/b1/comments/c1-${ahead}`]: { ...c, body: "Older.", at: ahead, batch: "b1" }, [`${HOME}drafts/c1`]: { ...c, at } } });
+  const noted = () => p.left().filter(d => p.withNewer(d).newer).map(d => d.id).sort(); assert.deepEqual(noted(), ["c1", "v-A1"]);
+  p.setVerdict("A1", "approve", false); ON = KINDS.line; write(p, "Newer.", "c1"); await run(500); assert.deepEqual([noted(), p.left().length], [[], 2]);
+  p.submit(); await run(3000); assert.deepEqual([p.left(), p.curOf("A1").verdict, p.S.subs.sort((a, b) => b.at - a.at)[0].body], [[], "approve", "Newer."]);
+});
+
+test("a submitted row whose time no later one can follow (2^53 + 1 is 2^53) hides no draft: the verdict and the comment saved after it are drafts, and are sent", async t => {
+  clock(t);
+  for (const huge of [2 ** 53, 1e17, 8.64e15, 8.64e15 - 1]) {
+    const v = { node: "A1", author: "u1", verdict: "changes", blocking: false, tips: { A1: T1 }, at: huge, sent: 5, batch: "b1" }, c = { node: "A1", author: "u1", ...KINDS.line, tip: T1, key: "k" }; ON = KINDS.line;
+    const { s, p } = await open({ seed: { "review/b1": { status: "submitted", count: 1, verdicts: 1, author: "u1", at: 5, tips: {} }, "review/b1/verdicts/A1": v, [`review/b1/comments/c1-${huge}`]: { ...c, body: "Sent.", at: huge, batch: "b1" }, [`${HOME}drafts/c1`]: { ...c, body: "Draft.", at: 7 } } });
+    for (const round of [1, 2]) { p.setVerdict("A1", "approve", false); await run(500); p.setVerdict("A1", "changes", true); await run(500); p.setVerdict("A1", "approve", false); await run(500);
+      if (round === 1) write(p, "Reworded.", "c1"); await run(500); assert.deepEqual([p.left().map(d => d.verdict ?? d.body).sort(), p.S.err], [round === 1 ? ["Reworded.", "approve"] : ["approve"], ""], `${huge}, round ${round}`);
+      p.submit(); await run(3000); assert.deepEqual([p.left(), p.curOf("A1").verdict, p.curOf("A1").source], [[], "approve", "submitted"], `${huge}, round ${round}`); }
+    assert.ok(sent(s, "comments").includes("Reworded."), String(huge));
+  }
+});
 
 test("a verdict that was written twice (unavailable): its first attempt lands after the next verdict, which is written again and is what Submit sends", async t => {
   clock(t); const { s, p, db } = await open(); s.failAfter(1, "unavailable", "v-A1$", 5000); p.setVerdict("A1", "approve", false); await run(1500); p.setVerdict("A1", "changes", true); await run(500);
@@ -90,6 +111,11 @@ each("two wordings of a comment never have the same `at`, a failed one included:
     s.failAfter(1, "internal", "drafts/", 6000); write(p, "Two.", edit ? "c1" : null); await run(edit ? 1500 : 0); assert.match(p.S.err, /Could not save the draft/); write(p, "Three.", edit ? "c1" : null); await run(15000);
     assert.deepEqual([bodies(p), Object.values(s.docs(HOME + "drafts/")).map(d => d.body)], [["Three."], ["Three."]], "edit " + edit); p.submit(); await run(3000); assert.deepEqual(sent(s, "comments"), ["Three."]);
   }
+});
+
+test("a verdict set where a later-timed one of the same reviewer is known gets a later time still, so a slow clock never makes the new draft look older", async t => {
+  clock(t); const ahead = Date.now() + 60000, { p, db } = await open({ seed: { "review/b1/verdicts/A1": { node: "A1", verdict: "changes", blocking: false, tips: { A1: T1 }, author: "u1", at: ahead, batch: "b1", sent: ahead }, "review/b1": { status: "submitted", count: 0, verdicts: 1, at: ahead } } });
+  p.setVerdict("A1", "approve", false); await run(500); assert.ok(db(V).at > ahead);
 });
 
 // another tab's writes: s.put and s.remove

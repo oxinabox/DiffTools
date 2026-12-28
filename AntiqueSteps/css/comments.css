@@ -38,7 +38,7 @@ html:is([data-db="none"],[data-db="view"]) button.add{display:none}
 .composer textarea{display:block;width:100%;margin:6px 0 0;padding:6px 8px;font:16px/1.45 var(--font-text);color:var(--ink);background:var(--surface);border:var(--border);border-radius:var(--radius);resize:vertical}
 /* The outdated box: comments whose line, file or commit has changed or is gone, each with what it was on; and the box of drafts whose node is gone. */
 .outdated{margin:10px 0;padding:0 4px}
-.outdated.paper{padding:12px 18px}.on{font-weight:600}
+.outdated.paper{padding:12px 18px}#gone summary{cursor:pointer;font-weight:600;margin:8px 0}.on,.newer{font-weight:600}
 .outdated .cmt,.outdated .composer{width:min(72ch,100%);margin-left:0}
 .outdated blockquote{margin:4px 0;padding:2px 10px;border-left:4px solid var(--ink-soft);overflow-wrap:anywhere}
 .outdated blockquote code{font-size:13px;white-space:pre-wrap}

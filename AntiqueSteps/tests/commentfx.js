@@ -20,6 +20,7 @@ Object.assign(exports, { until, comment, row });
 
 // Drafts on the whole node A1, a file of it, a commit and a file in that commit (opened for them), and on a node that is not in the stack, with a verdict: they come from the db, as another tab's would.
 exports.addWide = async b => {
+  await b.ev(`__db.put("review/bz/comments/zs-5", { node: "Z9", commit: null, tip: "0123456789abcdef", scope: "file", path: "src/feed.py", key: "k", body: "A submitted one on it.", author: "u2", at: 5, batch: "bz" }); __db.put("review/bz", { status: "submitted", count: 1, at: 6 })`);
   await b.ev(`(() => { const n = JSON.parse(document.getElementById("data").textContent).nodes.find(n => n.id === "A1"), c = n.commits[0], P = "data/users/u1/lists/drafts/", at = s => document.querySelector(s + " .fhead .wide").dataset.path;
     const on = { commit: c.sha, tip: c.sha, subject: c.subject }, whole = { commit: null, tip: n.tip }, away = { node: "Z9", key: "k", author: "u1", commit: null, tip: "0123456789abcdef" };
     const put = (id, d) => __db.put(P + id, { node: "A1", key: "k", author: "u1", at: 20, ...d });
@@ -27,7 +28,8 @@ exports.addWide = async b => {
     put("w3", { scope: "commit", ...on, body: "On a whole commit." }); put("w4", { scope: "file", ...on, path: at("section.node details"), body: "On a file in a commit." });
     put("z1", { ...away, path: "src/feed.py", side: "new", line: 12, text: "total = sum(items)", body: "On a line of a branch that left the stack." }); put("z2", { ...away, scope: "file", path: "src/feed.py", body: "On a file of it." });
     __db.put(P + "v-Z9", { kind: "verdict", node: "Z9", verdict: "changes", blocking: true, tips: { Z9: "0123456789abcdef" }, author: "u1", at: 21 }); })()`);
-  await until(b, `document.querySelectorAll("section.node .cmts .cmt.draft").length >= 4 && document.querySelectorAll("#gone .cmt").length === 3`, "the wide drafts");
+  await until(b, `document.querySelectorAll("section.node .cmts .cmt.draft").length >= 4 && document.querySelectorAll("#gone .cmt").length === 4`, "the wide drafts");
+  await b.ev(`document.querySelector("#gone details").open = true`);
 };
 
 exports.populate = async b => {

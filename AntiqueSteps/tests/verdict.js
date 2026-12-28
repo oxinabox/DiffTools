@@ -146,6 +146,17 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     await upto(`document.querySelector('.vbtns button[data-v="changes"]').getAttribute("aria-pressed") === "true"`, "a draft written by another tab", 4000);   // the page believes its own delete for 3 s (ACK_MS)
     same("a draft another tab wrote shows on top too", (await b.ev(panel)).state, "Draft, not submitted.");
 
+    // ---- a draft older than what I submitted (an old write that landed late, say): it says so, and offers Discard; not when the times do not prove it
+    const mineAt = (at, author = "u1") => ({ ...old("A1", { A1: tipOf("A1") }, "changes", { blocking: true, author, at, sent: 60 }), ...mark, [DR + "v-A1"]: { kind: "verdict", node: "A1", verdict: "approve", blocking: false, tips: { A1: "0".repeat(40) }, author: "u1", at: 30 } }), countOf = () => b.ev(`document.getElementById("count").textContent`);
+    await fresh({ seed: mineAt(50) }); await ready(); const od = await b.ev(panel);
+    ok("an older draft names the verdict that was submitted: " + od.state, od.state.startsWith("Draft, not submitted. You have already submitted changes, blocking, with a later time than this draft"));
+    same("it is still the draft that shows, and Discard is what is offered, not Confirm again", [od.pressed, od.clear, od.confirm], [["approve"], true, false]);
+    same("the bar says it too, whichever node is shown", [await countOf(), (await select("B1"), await sleep(50), await countOf())], Array(2).fill("1 verdict, not submitted (dated before what you submitted: A1)"));
+    await select("A1"); await sleep(50); await b.ev(`document.getElementById("vclear").click()`); await sleep(300); same("discarded: the submitted one shows", [(await b.ev(panel)).pressed, (await b.ev(panel)).state, await countOf()], [["changes"], "Submitted by you.", "No drafts, nothing to submit"]);
+    await press("approve"); await sleep(300); same("a verdict set now is no older draft", [(await b.ev(panel)).state, await countOf()], ["Draft, not submitted.", "1 verdict, not submitted"]);
+    await fresh({ seed: mineAt(50) }); await ready(); await press("approve"); await sleep(300); same("nor is the same one pressed again", [(await b.ev(panel)).pressed, (await b.ev(panel)).state, await countOf()], [["approve"], "Draft, not submitted.", "1 verdict, not submitted"]);
+    for (const [why, seed] of [["submitted before the draft was made", mineAt(20)], ["another reviewer's", mineAt(50, "u2")]]) { await fresh({ seed }); await ready(); same("nothing is said of one " + why, [/already submitted/.test((await b.ev(panel)).state), await countOf()], [false, "1 verdict, not submitted"]); }
+
     // ---- tone: only the person's verdict colours a book (the example's A1 says 'verified', tone ok, in its stack.json)
     await fresh(); await ready();
     same("all books start neutral although the stack names a tone and a state for each", await b.ev(`[...document.querySelectorAll("#diagram button.book")].map(x => [...x.classList].sort().join(" "))`), ["book idle sel", "book idle", "book idle", "book idle"]);
@@ -211,7 +222,8 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
 
     // ---- devices whose clocks differ
     const sentRows = async () => Object.values(await docs("review/")).filter(d => d.node).sort((x, y) => y.sent - x.sent).map(d => [d.verdict, d.blocking]);
-    const otherDraft = (verdict, blocking, skew) => b.ev(`__db.put(${q(DR + "v-A1")}, { kind: "verdict", node: "A1", verdict: ${q(verdict)}, blocking: ${blocking}, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: Date.now() + ${skew} })`);
+    // a page that has seen a submitted verdict of its reader times the next one after it, whatever its clock says; `unseen`: it was not there yet
+    const otherDraft = (verdict, blocking, skew, unseen) => b.ev(`__db.put(${q(DR + "v-A1")}, { kind: "verdict", node: "A1", verdict: ${q(verdict)}, blocking: ${blocking}, tips: { A1: ${q(tipOf("A1"))} }, author: "u1", at: Math.max(Date.now() + ${skew}, ...(${!!unseen} ? [] : Object.values(__db.docs("review/")).filter(d => d.node === "A1").map(d => d.at + 1))) })`);
     const submit = () => b.ev(`document.getElementById("submit").click()`);
     const now1 = async () => [(await b.ev(panel)).pressed, (await b.ev(panel)).state.split(".")[0], await b.ev(`document.getElementById("count").textContent`)];
     await fresh(); await ready(); await otherDraft("approve", false, 60000); await sleep(150); await submit(); await sleep(300); await press("changes"); await sleep(400);
@@ -219,8 +231,8 @@ const ARROW = { Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39], Up: ["ArrowU
     ok("and the new draft's time is above the sent one's", Object.values(await docs(DR))[0].at > Object.values(await docs("review/")).find(d => d.node).at);
     await fresh(); await ready(); await press("approve"); await sleep(150); await submit(); await sleep(300); await otherDraft("changes", true, -60000); await sleep(400);
     same("Submit here, then a device 60s behind drafts Changes, blocking: it shows and is counted", await now1(), [["changes"], "Draft, not submitted", "1 verdict, not submitted"]);
-    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^review/", 300)`); await submit(); await sleep(100); await otherDraft("changes", true, -60000); await sleep(1500);
-    same("a device 60s behind drafts while this tab's Submit runs: that draft is not deleted", [Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]), await now1()], [[["changes", true]], [["changes"], "Draft, not submitted", "1 verdict, not submitted"]]);
+    await fresh(); await ready(); await press("approve"); await sleep(300); await b.ev(`__db.slow("^review/", 300)`); await submit(); await sleep(100); await otherDraft("changes", true, -60000, true); await sleep(1500);
+    same("a device 60s behind drafts while this tab's Submit runs: that draft is not deleted, and what is said of it is its time", [Object.values(await docs(DR)).map(d => [d.verdict, d.blocking]), await now1()], [[["changes", true]], [["changes"], "Draft, not submitted", "1 verdict, not submitted (dated before what you submitted: A1)"]]);
     const ahead = { "review/bx": { status: "submitted", count: 0, verdicts: 1, at: Date.now() + 60000, author: "u2" }, "review/bx/verdicts/A1": { node: "A1", verdict: "approve", blocking: false, tips: { A1: tipOf("A1") }, author: "u2", at: Date.now() + 60000, batch: "bx", sent: Date.now() + 60000 } };
     await fresh({ seed: ahead }); await ready(); await press("changes"); await sleep(200); await b.ev(`document.getElementById("vblock").click()`); await sleep(300); await submit(); await sleep(400);
     same("an approval from a device 60s ahead is on the page; Changes, blocking submitted here is the current one", [await now1(), (await b.ev(panel)).blocking, (await sentRows())[0]], [[["changes"], "Submitted by you", "No drafts, nothing to submit"], true, ["changes", true]]);

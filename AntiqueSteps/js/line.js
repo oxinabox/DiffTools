@@ -45,6 +45,13 @@ const rowIdOf=d=>d.id+'-'+d.at;
 // Drafts not yet in the shared rows: a Submit whose marker's answer was lost, or that could not delete a draft, leaves it in both places. One reworded since it was sent is a draft again.
 // A verdict draft (kind) is a shared verdict row (vsubs) of the same node, author and time.
 const unsent=(drafts,subs,vsubs=[])=>{const done=new Set(subs.map(s=>s.id));return drafts.filter(d=>d.kind?!vsubs.some(r=>r.node===d.node&&r.at===d.at&&r.author===d.author):!done.has(rowIdOf(d)))};
+// What the draft's writer has already submitted that is later than it: a verdict on the same node, or a wording of the same comment. An old write can land after that, and would show as a draft.
+// `at` is a device's clock, but a new verdict or wording is timed after those its page knows of (setVerdict, saveCompose), so an earlier draft was made without knowing the later row.
+// shortcut: it may still be the newer one, made on a device whose clock is behind before the row reached it, so the page only says what the times are; a list of the versions a row was written over would prove it.
+// The time of a new version of a draft: now, but after these times (its own past, what was submitted), as a device's clock may be behind. A time beyond any date (8.64e15) is left out:
+// a row in the database may hold one, and from 2^53 up no time can follow it (2^53 + 1 is 2^53), so the draft would pass for that row.
+const timeAfter=ats=>{let at=Math.max(Date.now(),...ats.filter(t=>t<8.64e15).map(t=>t+1));while(ats.includes(at))at++;return at};
+const newerSent=(d,subs,vsubs)=>(d.kind?vsubs.filter(r=>r.node===d.node):subs.filter(r=>r.id===rowIdOf({id:d.id,at:r.at}))).filter(r=>r.author===d.author&&r.at>d.at).sort((a,b)=>b.at-a.at)[0];
 // The only way text from the database (or anywhere not ours) becomes markup: html`<p>${text}</p>` escapes every value, unless it is another
 // html`` result (or an array of values), and markup() takes the string out of one, refusing anything else. A string is never trusted as markup.
 const SAFE=Symbol('safe');

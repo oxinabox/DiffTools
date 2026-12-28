@@ -2,7 +2,7 @@
 // and has Submit. What the page shows is S (store.js): S.drafts and S.subs are the db's (db.js), S.compose is the open composer (kept in the hot
 // snapshot, so text typed but not saved survives a republish). Clicks only call set() or the db handle DB, never the DOM. DB is null without the db capability or a user id.
 // The drafts list also holds the verdict drafts (kind: 'verdict', verdicts.js): they are counted, written by Submit and warned about like comments, but have no card (unless their node is gone).
-// A draft on a node that is not in the stack any more is still sent, so it is listed in a box of its own (#gone), whichever node is shown.
+// A draft on a node that is not in the stack any more is still sent, so it is listed in a box of its own (#gone), whichever node is shown; submitted comments on one are there too, folded.
 let newId=null,retryOlder=null,DB=null,attempt=null,lastAt=0,focusNext=false,painted=null,paintedGone=null,skipD=0,skipS=0,skipM=0,revealed=new Set();
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // The drafts the page shows (S.drafts) are the db's, plus what each acknowledged write made of its draft until a snapshot agrees (writes.js): Submit must not send a
@@ -13,7 +13,7 @@ const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const sentIds=new Map(),written=new Map(),own=acks((d,r)=>d.at===r.at,l=>set({drafts:l}),()=>S.dl==='ended');
 const addAts=(m,id,ats)=>m.set(id,new Set([...m.get(id)??[],...ats])),gone=d=>!!sentIds.get(d.id)?.has(d.at);
 const markSent=d=>{const w=[...written.get(d.id)??[]];addAts(sentIds,d.id,[...w.slice(0,w.indexOf(d.at)+1),d.at])};
-const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d));
+const left=()=>unsent(S.drafts,S.subs,S.vsubs).filter(d=>!gone(d)),withNewer=d=>({...d,newer:newerSent(d,S.subs,S.vsubs)});
 // A verdict is not sent until the submitted ones have all been read: without them it could be ordered below one, or be a leftover draft that was already sent.
 const waitsForVerdicts=ds=>S.vread!=='ok'&&ds.some(d=>d.kind);
 // Every draft write goes through here: while any is unanswered, Submit is off, so it can only send drafts as the reviewer left them. One without an answer in time (its error's `out`, db.js)
@@ -54,10 +54,11 @@ const empty=box=>[...box.children].forEach(x=>x.matches('.composer')||x.remove()
 const paintComments=()=>{
  const node=review.querySelector('section.node'),drafts=left(),n=drafts.length,nv=drafts.filter(d=>d.kind).length,out=document.getElementById('outdated'),held=waitsForVerdicts(drafts),bar=document.getElementById('batch');
  const kinds=[[n-nv,'comment'],[nv,'verdict']].filter(([k])=>k).map(([k,what])=>`${k} ${what}${k>1?'s':''}`).join(', ');
+ const past=[...new Set(drafts.filter(d=>newerSent(d,S.subs,S.vsubs)).map(d=>d.node))].sort();
  document.documentElement.dataset.db=S.db;
  bar.classList.toggle('quiet',!n&&!S.err&&!S.older&&S.dl!=='ended'&&S.dl!=='late');
  say(document.getElementById('count'),S.db==='none'?`Comments need ${S.need}, so it cannot save comments.`:S.db==='view'?'You can view this review, but not save comments on it.':
-  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${kinds}, ${S.busy&&attempt?'submitting...':'not submitted'}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':S.compose?.body.trim()?' (a comment is typed but not saved)':'')+(S.pending?' (saving...)':'')+
+  (S.dl==='ended'?'Your drafts stopped updating: reload the page. Until then some may be missing or old here, and nothing can be submitted.':S.dl==='late'?'The database has not answered, so your drafts are not shown and nothing can be submitted yet.':S.dl==='wait'?'Loading drafts...':n?`${kinds}, ${S.busy&&attempt?'submitting...':'not submitted'}${past.length?` (dated before what you submitted: ${past.join(', ')})`:''}`:'No drafts, nothing to submit')+(S.compose?.edit?' (finish the edit first)':S.compose?.body.trim()?' (a comment is typed but not saved)':'')+(S.pending?' (saving...)':'')+
   (!held?'':S.vread==='wait'?' (reading the submitted verdicts before a verdict can be sent)':' (not sent yet: the submitted verdicts could not be loaded, so this one could be ordered wrongly; press Retry)')+
   (own.waits()?' (Submit waits: no answer yet whether your last changes are saved; reload to check)':''));
  document.getElementById('submit').disabled=!n||held||own.waits()||S.busy||S.db!=='ok'||S.dl!=='ok'||!!S.compose?.edit||S.pending>0;
@@ -65,15 +66,19 @@ const paintComments=()=>{
  document.getElementById('older').hidden=document.getElementById('retry').hidden=!S.older;
  say(document.getElementById('oldertext'),`Some submitted comments or verdicts could not be loaded (${S.older} read${S.older>1?'s':''} got no answer).`);
  say(document.getElementById('note'),S.skipped?`${S.skipped} row${S.skipped>1?'s':''} in the database had an unexpected shape and ${S.skipped>1?'are':'is'} not shown.`:'');
- const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),gsig=JSON.stringify(away);
- if(paintedGone!==gsig){paintedGone=gsig;empty(gone);
-  if(away.length)put(gone,'afterbegin',html`<h3>Drafts on branches that are not in the stack any more</h3><p class="empty">Submit review sends these too. Delete the ones you do not want to send.</p>${away.map(d=>d.kind?verdictCard(d,DB?.author):card({...d,draft:true,gone:true},DB?.author))}`)}
+ const gone=document.getElementById('gone'),away=drafts.filter(d=>!Object.hasOwn(NODES,d.node)&&d.id!==S.compose?.edit).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at).map(withNewer),goneSubs=S.subs.filter(c=>!Object.hasOwn(NODES,c.node)).sort((a,b)=>a.node<b.node?-1:a.node>b.node?1:a.at-b.at),
+  goneV=[...new Set(S.vsubs.map(r=>r.node))].filter(id=>!Object.hasOwn(NODES,id)).sort().map(id=>shownVerdict(id,S.vsubs,null,{})),gsig=JSON.stringify([away,goneSubs,goneV]);   // goneV: the current verdict on each
+ if(paintedGone!==gsig){paintedGone=gsig;const was=gone.querySelector('details'),open=was?.open,held=was?.contains(document.activeElement);empty(gone);
+  const sent=[[goneSubs,'comment'],[goneV,'verdict']].filter(([l])=>l.length).map(([l,what])=>`${l.length} submitted ${what}${l.length>1?'s':''}`).join(', ');
+  if(away.length||sent)put(gone,'afterbegin',html`<h3>On branches that are not in the stack any more</h3>${away.length?html`<p class="empty">Submit review sends these drafts too. Delete the ones you do not want to send.</p>`:''}${
+   away.map(d=>d.kind?verdictCard(d,DB?.author):card({...d,draft:true,gone:true},DB?.author))}${sent?html`<details><summary>${sent}</summary>${goneV.map(r=>html`<p>Verdict on ${r.node}: ${r.verdict}${r.blocking?', blocking':''}. Submitted by ${label(r,DB?.author)}.</p>`)}${goneSubs.map(c=>card({...c,gone:true},DB?.author))}</details>`:''}`);
+  const now=gone.querySelector('details');if(now){now.open=!!open;if(held)now.querySelector('summary').focus({preventScroll:true})}}
  const need=new Set(),sig=JSON.stringify([S.sel,left().filter(d=>!d.kind),S.subs,S.compose?.edit]),rows=new Map(),rowsOf=ds=>rows.get(ds)??rows.set(ds,rowsIn(ds)).get(ds);
  if(node&&painted?.node!==node)revealed=new Set();   // a node drawn again has its gaps and files folded again
  if(node&&(painted?.node!==node||painted.sig!==sig)){painted={node,sig};
   document.querySelectorAll('.cmts').forEach(x=>x.remove());
   empty(out);
-  const mine=[...left().filter(d=>!d.kind).map(d=>({...d,draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
+  const mine=[...left().filter(d=>!d.kind).map(d=>({...withNewer(d),draft:true})),...S.subs].filter(c=>c.node===S.sel&&c.id!==S.compose?.edit).sort((a,b)=>(a.at??0)-(b.at??0)),at=new Map(),lost=[];
   for(const c of mine){const r=spotOf(c,rowsOf),tip=byId[S.sel].tip;
    if(r)at.set(r.id,{el:r.el,cs:[...at.get(r.id)?.cs??[],c.scope&&!c.commit&&c.tip!==tip?{...c,older:short(c.tip)}:c]});
    else lost.push({...c,outdated:true,renamed:c.scope==='file'&&!c.commit&&newName(byId[S.sel].diff,c.path)})}
@@ -106,7 +111,7 @@ const editGone=()=>{const id=refusedEdit,c=S.compose;if(!id||S.saving||c?.edit!=
  set({compose:{...c,edit:null},err:`This draft was ${sent?'submitted':S.loading||S.older?'deleted or submitted':'deleted'}. Your text is still here: Save draft keeps it as ${sent?'a second comment':'a new one'}.`})};
 const saveCompose=async()=>{const c=S.compose;if(!c||!c.body.trim()||S.db!=='ok'||S.saving||S.busy&&c.edit)return;refusedEdit=null;set({saving:true});
  if(newId&&S.subs.some(x=>x.id.startsWith(newId+'-')))newId=null;   // a draft that was submitted is never written to again
- try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:Math.max(Date.now(),...[d?.at??0,...written.get(id)??[]].map(t=>t+1))},row=c.edit?d&&{...d,...now}:{...onOf(c),...anchorOf(c),author:DB.author,...now};
+ try{const d=S.drafts.find(x=>x.id===c.edit),id=c.edit||(newId??=rid()),now={body:c.body.trim(),at:timeAfter([d?.at??0,d&&newerSent(d,S.subs,[])?.at||0,...written.get(id)??[]])},row=c.edit?d&&{...d,...now}:{...onOf(c),...anchorOf(c),author:DB.author,...now};
   addAts(written,id,d?[d.at,now.at]:[now.at]);
   await inTurn(id,()=>c.edit?track(DB.editDraft(id,now,row&&unsure(id,row)),row&&id,row):track(DB.putDraft(id,row,unsure(id,{...row,id})),id,{...row,id}));
   const keep=stayed();newId=null;set({compose:null,err:''});if(keep)back(c,id)}catch(e){tellDraft(e,'save the draft');if(c.edit&&REFUSED.includes(e.code))refusedEdit=c.edit}finally{set({saving:false});editGone()}};
