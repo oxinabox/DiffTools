@@ -1,0 +1,36 @@
+import re
+
+
+def validate(stack, selected=None):
+    """Refuse a stack.json or --nodes the build cannot use, before any git call. Raises SystemExit with the reason."""
+    # values starting with "-" would reach git as options
+    if stack["repo"].startswith("-") or stack["main"].startswith("-"):
+        raise SystemExit("repo and main must not start with '-'")
+    nodes = {n["id"]: n for n in stack["nodes"]}
+    if len(nodes) < len(stack["nodes"]):
+        raise SystemExit("node ids must be unique")
+    # every node is checked before any git call, as a node's bases come from its parents' branches
+    for n in stack["nodes"]:
+        if not re.fullmatch(r"[A-Za-z0-9-]+", n["id"]):
+            raise SystemExit(f"node id {n['id']!r}: use only ASCII letters, digits and hyphens")
+        if n.get("branch", "").startswith("-"):
+            raise SystemExit(f"node {n['id']}: branch {n['branch']!r} must not start with '-'")
+        if unknown := set(n.get("parents", [])) - nodes.keys():
+            raise SystemExit(f"node {n['id']} has unknown parents {unknown}")
+        # a step with no branch yet is pending: drawn, nothing to review, so nothing to diff a child against
+        if "branch" in n and (pending := [p for p in n.get("parents", []) if "branch" not in nodes[p]]):
+            raise SystemExit(f"node {n['id']} has a branch but its parents {pending} are pending, so it has nothing to diff against")
+    # a node that is its own ancestor has no column in the diagram
+    done = set()
+
+    def walk(node_id, path):
+        if node_id in path:
+            raise SystemExit(f"parents form a cycle: {' -> '.join(path[path.index(node_id):] + [node_id])}")
+        if node_id not in done:
+            for p in nodes[node_id].get("parents", []):
+                walk(p, path + [node_id])
+            done.add(node_id)
+    for n in stack["nodes"]:
+        walk(n["id"], [])
+    if unknown := set(selected or []) - {n["id"] for n in stack["nodes"] if "branch" in n}:
+        raise SystemExit(f"--nodes has unknown or pending ids {unknown}")

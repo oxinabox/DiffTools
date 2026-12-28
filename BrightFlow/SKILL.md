@@ -9,7 +9,7 @@ One or more versions of a change, shown in one page the user can browse and comm
 
 One proposal is a reviewed change: the page drops the tab row, since there is nothing to choose between, and shows that diff with your notes on it. Skip step 1 and write the `proposals.json` yourself. Several proposals are competing fixes, each built for real first.
 
-Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `node` only for `check.sh`. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
+Everything is in this folder; paths below are relative to it. Needs `git` and `python3`; `node` only for `check.sh`. It reads `../shared/diff.js` (the diff parser and move finder, also AntiqueSteps'), so keep the folders together. Publishing needs the claude-artifacts tools (`publish_files`, `declare_capabilities`, `read_comments`).
 
 | File | Use |
 |---|---|
@@ -17,7 +17,7 @@ Everything is in this folder; paths below are relative to it. Needs `git` and `p
 | `variant.sh` | `new` / `diff` / `drop` a proposal's worktree |
 | `build.py` + `page.html` | `proposals.json` and diffs into one HTML page |
 | `example/` | made-up `proposals.json` (two proposals, one with a move) and `review.json` (one reviewed change) |
-| `check.sh` | builds the example; run after changing `page.html` or `build.py` |
+| `check.sh` | builds the example; run after changing `page.html`, `build.py` or `../shared/diff.js` |
 
 ## 1. Get the proposals
 

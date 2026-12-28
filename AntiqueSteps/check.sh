@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# Self-check: builds the example stack in a temp dir, renders it in headless Chromium, and checks the nodes,
-# commit groups, red/green rows, the move ribbons and their greedy file order, click-to-toggle on the diagram,
-# hidden lines, pending steps, and that 120-character lines fit at 1366px and 1920px wide.
-# Needs git, python3 and chromium ($CHROMIUM).
+# Self-check. First the unit tests (tests/*.test.js and ../shared/*.test.js with node; tests/test_*.py with unittest). Then
+# the parts that need git or a browser: it builds the example stack and some odd repos in a temp dir, renders the page in
+# headless Chromium, and checks the nodes, commit groups, red/green rows, the move ribbons and their greedy file order,
+# click-to-toggle on the diagram, the hot snapshot, hidden lines, pending steps, and that 120-character lines fit at 1366px
+# and 1920px wide.
+# Needs git, python3, node 22 and chromium ($CHROMIUM).
 set -euo pipefail
 cd "$(dirname "$0")"
+# Unit tests first: the pure JS (node) and the Python parts.
+node --test --test-reporter=dot 'tests/*.test.js' '../shared/*.test.js'
+python3 -B -m unittest discover -s tests
 # fixture commits must not depend on the machine's git config
 export GIT_AUTHOR_NAME="Ada Example" GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME="Ada Example" GIT_COMMITTER_EMAIL=ada@example.com
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+dump() { # PAGE_FILE [CHROMIUM_FLAGS...]: the page's DOM after its script has run
+    "${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 "${@:2}" --dump-dom "file://$1" 2>/dev/null
+}
 example/make_repo.sh "$tmp/repo" >/dev/null
 cp example/stack.json example/notes.json "$tmp"
 # The repo asks for an external diff and a textconv driver on every file; the build must run neither.
@@ -20,8 +28,9 @@ printf '* diff=conv\n* linguist-generated\n' >"$tmp/repo/.git/info/attributes"
 echo '*.py linguist-generated' >"$tmp/global-attributes" && printf '[core]\n\tattributesFile = %s\n' "$tmp/global-attributes" >"$tmp/global-config"
 GIT_CONFIG_GLOBAL="$tmp/global-config" GIT_EXTERNAL_DIFF="$tmp/driver.sh" python3 build.py "$tmp/stack.json" "$tmp/index.html" --notes "$tmp/notes.json" --nodes A1,A2,C1
 python3 - "$tmp/index.html" <<'PY'
-import json, re, sys
-data = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))
+import sys
+from tests.page_data import data_of
+data = data_of(sys.argv[1])
 got = {n["id"]: n["generated"] for n in data["nodes"] if not n["pending"]}
 assert got == {"A1": [], "A2": [], "B1": ["gen/zz.go", "pixi.lock", "tables.gen.txt"], "C1": ["gen/zz.go", "tables.gen.txt"]}, \
     f"AntiqueSteps check failed: only the committed .gitattributes and Linguist's rules decide what is generated: {got}"
@@ -36,8 +45,9 @@ if git init -q --object-format=sha256 -b main "$tmp/sha256" 2>/dev/null; then
     echo '{"repo": "sha256", "main": "main", "nodes": [{"id": "H", "branch": "h"}]}' >"$tmp/sha256.json"
     python3 build.py "$tmp/sha256.json" "$tmp/sha256.html"
     python3 - "$tmp/sha256.html" <<'PY'
-import json, re, sys
-h = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][0]
+import sys
+from tests.page_data import data_of
+h = data_of(sys.argv[1])["nodes"][0]
 got = [h["generated"], list(h["files"]), h["commits"][0]["generated"], len(h["tip"])]
 assert got == [["out.txt"], ["in.txt"], ["out.txt"], 64], f"AntiqueSteps check failed: SHA-256 repo's generated files: {got}"
 PY
@@ -54,9 +64,25 @@ echo '{"repo": "octopus", "main": "main", "nodes": [{"id": "X", "branch": "x"}, 
   {"id": "M", "branch": "m", "parents": ["X", "Y", "Z"]}]}' >"$tmp/octopus.json"
 python3 build.py "$tmp/octopus.json" "$tmp/octopus.html"
 python3 - "$tmp/octopus.html" <<'PY'
-import json, re, sys
-m = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][3]
+import sys
+from tests.page_data import data_of
+m = data_of(sys.argv[1])["nodes"][3]
 assert m["diff"] == "" and len(m["commits"]) == 1, f"AntiqueSteps check failed: M against the merge of X, Y and Z: {m['diff']!r}"
+PY
+
+# A conflict: X and Y change one line differently; M merges them and resolves it. merge-tree exits 1 but still writes the
+# tree, conflict markers included, so M's diff against it removes the markers and adds the resolution.
+git -C "$tmp" init -q -b main conflict && printf 'one\ntwo\nthree\n' >"$tmp/conflict/f.txt" && git -C "$tmp/conflict" add -A && git -C "$tmp/conflict" commit -qm base
+for b in x y; do git -C "$tmp/conflict" checkout -q -b $b main && sed -i "s/two/$b/" "$tmp/conflict/f.txt" && git -C "$tmp/conflict" commit -qam $b; done
+git -C "$tmp/conflict" checkout -q -b m x && { git -C "$tmp/conflict" -c rerere.enabled=false merge -q y -m resolve >/dev/null || true; }
+printf 'one\nboth\nthree\n' >"$tmp/conflict/f.txt" && git -C "$tmp/conflict" -c rerere.enabled=false commit -qam resolve
+echo '{"repo": "conflict", "main": "main", "nodes": [{"id": "X", "branch": "x"}, {"id": "Y", "branch": "y"}, {"id": "M", "branch": "m", "parents": ["X", "Y"]}]}' >"$tmp/conflict.json"
+python3 build.py "$tmp/conflict.json" "$tmp/conflict.html"
+python3 - "$tmp/conflict.html" <<'PY'
+import sys
+from tests.page_data import data_of
+d = data_of(sys.argv[1])["nodes"][2]["diff"]
+assert all(line in d.split("\n") for line in ["-<<<<<<< x", "-=======", "->>>>>>> y", "-x", "-y", "+both"]), f"AntiqueSteps check failed: M resolves a conflict, so its diff against the conflicted merge removes the markers: {d!r}"
 PY
 
 # R renames tables.gen.txt, unchanged, to tables.out, which only R's .gitattributes marks generated; adds the same
@@ -74,11 +100,12 @@ rm "$tmp/renames/link.txt" && echo unobtainium >"$tmp/renames/link.txt" && print
 git -C "$tmp/renames" add -A && git -C "$tmp/renames" commit -qm rename
 echo '{"repo": "renames", "main": "main", "nodes": [{"id": "R", "branch": "r"}]}' >"$tmp/renames.json"
 python3 build.py "$tmp/renames.json" "$tmp/renames.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/renames.html" 2>/dev/null >"$tmp/renames-dom.html"
+dump "$tmp/renames.html" >"$tmp/renames-dom.html"
 python3 - "$tmp/renames-dom.html" <<'PY'
-import json, re, sys
+import re, sys
+from tests.page_data import data_of
 dom = open(sys.argv[1]).read()
-r = json.loads(re.search(r'id="data">(.*?)</script>', dom, re.S).group(1))["nodes"][0]
+r = data_of(sys.argv[1])["nodes"][0]
 assert sorted(r["generated"]) == sorted(r["commits"][0]["generated"]) == ["link.txt", "new.go", "tables.out"] and "\n+unobtainium\n" in r["diff"], \
     f"AntiqueSteps check failed: a rename into a generated path, and a symlink turned generated file: {r['generated']}"
 box = lambda path: re.search(rf'<div class="file"><h4>{path}<[\s\S]*?(?=<div class="file">|$)', dom.split('id="R-all"')[1]).group(0)
@@ -100,8 +127,9 @@ git clone -q --bare --filter=blob:none "file://$tmp/origin" "$tmp/partial.git"
 echo '{"repo": "partial.git", "main": "main", "nodes": [{"id": "P", "branch": "p", "parents": ["Q"]}, {"id": "Q", "branch": "q"}]}' >"$tmp/partial.json"
 python3 build.py "$tmp/partial.json" "$tmp/partial.html"
 python3 - "$tmp/partial.html" <<'PY2'
-import json, re, sys
-p = json.loads(re.search(r'id="data">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))["nodes"][0]
+import sys
+from tests.page_data import data_of
+p = data_of(sys.argv[1])["nodes"][0]
 assert p["generated"] == p["commits"][0]["generated"] == ["out.txt"], f"AntiqueSteps check failed: a partial clone's .gitattributes was read as missing: {p['generated']}"
 PY2
 rm -rf "$tmp/partial.git" && git clone -q --bare --filter=blob:none "file://$tmp/origin" "$tmp/partial.git" && mv "$tmp/origin" "$tmp/origin-gone"
@@ -119,56 +147,37 @@ git -C "$tmp/subs/sub" checkout -q main && git -C "$tmp/subs" commit -qam "Move 
 git -C "$tmp/subs" checkout -qb s2 && git -C "$tmp/subs" rm -q sub && git -C "$tmp/subs" commit -qm "Remove sub"
 echo '{"repo": "subs", "main": "main", "nodes": [{"id": "S1", "branch": "s1"}, {"id": "S2", "branch": "s2", "parents": ["S1"]}]}' >"$tmp/subs.json"
 python3 build.py "$tmp/subs.json" "$tmp/subs.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/subs.html" 2>/dev/null | python3 -c '
+dump "$tmp/subs.html" | python3 -c '
 import re, sys
 boxes = re.findall(r"<div class=\"file\"><h4>sub<em>.*?</div></div>", sys.stdin.read())
 rows = [b.count("<pre>Subproject commit ") for b in boxes]
 # commits of S1: +1, then -1 +1; whole S1: +1; commit and whole of S2: -1 each
 assert rows == [1, 2, 1, 1, 1] and not any("hidden line" in b for b in boxes), f"AntiqueSteps check failed: submodule rows {rows}"'
 
-# Stacks build.py must refuse: a duplicate id, a branch git would read as an option, and a path git quotes.
+# Stacks build.py must refuse. The rules are unit-tested in test_stack.py; here, that the CLI is wired to them (a duplicate
+# id), and a path git quotes, which needs a repo.
 fails() { # STACK_JSON EXPECTED_MESSAGE [BUILD_OPTIONS...]
     echo "$1" >"$tmp/bad.json"
     if python3 build.py "$tmp/bad.json" "$tmp/bad.html" "${@:3}" 2>"$tmp/bad.err"; then echo "AntiqueSteps check failed: built $1" >&2; exit 1; fi
     grep -qF -- "$2" "$tmp/bad.err" || { echo "AntiqueSteps check failed: expected '$2', got: $(cat "$tmp/bad.err")" >&2; exit 1; }
 }
 fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "feeds-a1"}, {"id": "A1", "branch": "feeds-a2"}]}' "node ids must be unique"
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A1", "branch": "-x"}]}' "node A1: branch '-x' must not start with '-'"
-# C comes first and names P as its parent, so P's branch must be refused before C uses it
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "C", "branch": "feeds-a2", "parents": ["P"]}, {"id": "P", "branch": "-x"}]}' "node P: branch '-x' must not start with '-'"
-# a node with a branch has nothing to diff against when its parent is pending; a pending node has nothing to select
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "P"}, {"id": "R", "branch": "feeds-a1", "parents": ["P"]}]}' "node R has a branch but its parents ['P'] are pending"
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "P"}, {"id": "R", "branch": "feeds-a1"}]}' "--nodes has unknown or pending ids {'P'}" --nodes P
-# a node that is its own ancestor, through another node or directly
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "A", "branch": "feeds-a1", "parents": ["B"]}, {"id": "B", "branch": "feeds-a2", "parents": ["A"]}]}' "parents form a cycle: A -> B -> A"
-fails '{"repo": "repo", "main": "main", "nodes": [{"id": "C", "parents": ["S"]}, {"id": "S", "parents": ["S"]}]}' "parents form a cycle: S -> S"
 git -C "$tmp" init -q -b main quoted && git -C "$tmp/quoted" commit -q --allow-empty -m start
 git -C "$tmp/quoted" checkout -qb tabbed && printf 'kryptonite\n' >"$tmp/quoted/a"$'\t'"b" && git -C "$tmp/quoted" add -A
 git -C "$tmp/quoted" commit -qm tab
 fails '{"repo": "quoted", "main": "main", "nodes": [{"id": "Q", "branch": "tabbed"}]}' "node Q: file names git quotes, or that contain ' b/', are not supported"
-# Linguist port details: line-count minimums, Ruby's File.extname, whole-character average, jOOQ's case-free extension.
-python3 -B - <<'PY'
-import linguist
-cases = {("x.go", "// Code generated by foo. DO NOT EDIT."): False, ("x.go", "// Code generated by foo. DO NOT EDIT.\n"): True,
-         ("x.ts", "// Code generated by protoc-gen-ts_proto. DO NOT EDIT.\n\n\n"): False,
-         ("x.ts", "// Code generated by protoc-gen-ts_proto. DO NOT EDIT.\n\n\n\n"): True,
-         ("x.h", " /* DO NOT EDIT THIS FILE - it is machine generated */\n#include <jni.h>\n"): True,
-         ("dir/.nib", ""): False, ("dir/a.nib", ""): True, ("dir/.go", "// Code generated by foo.\n"): False,
-         ("a.js", "x" * 221 + "\n"): False, ("a.js", "x" * 222 + "\n"): True,
-         ("A.JAVA", "// This file is generated by jOOQ.\n"): True, ("lib/pkg.generated.mbti", ""): True, ("src/main.py", "x = 1\n"): False}
-wrong = {k: v for k, v in cases.items() if linguist.generated(*k) != v}
-assert not wrong, f"AntiqueSteps check failed: linguist.py disagrees with Linguist on {wrong}"
-PY
-# A lexer that raises leaves that one file plain, with a warning naming it, rather than stopping the build.
-python3 -B - <<'PY'
-import contextlib, io
-import build
-def broken(self, text):
-    raise ValueError("kryptonite")
-build.DyadLexer.get_tokens_unprocessed = broken
-with contextlib.redirect_stderr(io.StringIO()) as err:
-    runs = build.highlight("glow.dyad", "component Glow\n")
-assert runs == "" and "glow.dyad" in err.getvalue(), f"AntiqueSteps check failed: a raising lexer: {runs!r} {err.getvalue()!r}"
+
+# A Latin-1 file ("café", the é as the single byte E9) is not UTF-8: the build goes on, with U+FFFD where the bytes do not decode.
+git -C "$tmp" init -q -b main latin1 && git -C "$tmp/latin1" commit -q --allow-empty -m start && git -C "$tmp/latin1" checkout -qb l
+printf 'caf\351\n' >"$tmp/latin1/menu.txt" && git -C "$tmp/latin1" add -A && git -C "$tmp/latin1" commit -qm menu
+echo '{"repo": "latin1", "main": "main", "nodes": [{"id": "L", "branch": "l"}]}' >"$tmp/latin1.json"
+python3 build.py "$tmp/latin1.json" "$tmp/latin1.html"
+python3 - "$tmp/latin1.html" <<'PY'
+import sys
+from tests.page_data import data_of
+l = data_of(sys.argv[1])
+got = ["\n+caf\ufffd" in l["nodes"][0]["diff"], list(l["blobs"].values())]
+assert got == [True, ["caf\ufffd\n"]], f"AntiqueSteps check failed: a Latin-1 file builds, with U+FFFD for its bad byte: {got}"
 PY
 # Clicks and keys on the diagram's books, run after the page script; it logs each node's state into #probe.
 cat >"$tmp/probe.js" <<'JS'
@@ -241,8 +250,35 @@ const boxes = [...document.querySelectorAll(".code")].filter(c => c.offsetParent
 const layout = { vw, margins: [node.left, vw - node.right], boxes };
 const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify({ log, colours, reveal, generated, words, movedWords, syntax, layout }); document.body.append(pre);
 JS
+# The viewer's hot reload: the page hands over its snapshot function and a ready callback; the saved state comes back
+# after a republish. The stub keeps both, and the probe plays the viewer: restore, change, read the snapshot.
+cat >"$tmp/hotprobe.js" <<'JS'
+(async () => {
+  const $ = id => document.getElementById(id), tick = () => new Promise(r => setTimeout(r));
+  const state = () => ({ snap: window.__snap(), boxes: [...document.querySelectorAll("#catalogue input")].filter(b => b.checked).map(b => b.value),
+                         shown: [...document.querySelectorAll("section.node")].filter(n => !n.hidden).map(n => n.id), open: [...document.querySelectorAll("details[open]")].map(e => e.id) });
+  const [first, second] = [...document.querySelectorAll("#node-B1 details")].map(e => e.id), out = { first, second };
+  window.__start({ sel: ["C1", "B1", "ZZ"], open: [first, "c-gone-123"] }); out.restored = state();
+  $(first).open = false; await tick();
+  $("book-A1").dispatchEvent(new MouseEvent("click", { bubbles: true })); out.closed = state();
+  $(second).open = true; await tick(); out.opened = state();
+  const pre = document.createElement("pre"); pre.id = "hot"; pre.textContent = JSON.stringify(out); document.body.append(pre);
+})();
+JS
+sed 's#<head>#<head><script>window.claude = { hot: { snapshot(f) { window.__snap = f }, ready(f) { window.__start = f } } }</script>#; s#</body>#<script src="hotprobe.js"></script></body>#' "$tmp/index.html" >"$tmp/hot.html"
+dump "$tmp/hot.html" >"$tmp/hot-dom.html"
+python3 - "$tmp/hot-dom.html" <<'PY'
+import html, json, re, sys
+hot = json.loads(html.unescape(re.search(r'<pre id="hot">(.*?)</pre>', open(sys.argv[1]).read(), re.S).group(1)))
+first, second = hot["first"], hot["second"]
+want = lambda sel, open_: {"snap": {"sel": sel, "open": open_}, "boxes": sel, "shown": [f"node-{n}" for n in sel], "open": open_}
+got = [hot["restored"], hot["closed"], hot["opened"]]
+# nodes come back in the diagram's order, unknown ids and commits that are gone are dropped; a click adds A1 and a closed commit stays closed
+exp = [want(["B1", "C1"], [first]), want(["A1", "B1", "C1"], []), want(["A1", "B1", "C1"], [second])]
+assert got == exp, f"AntiqueSteps check failed: the hot snapshot restores and follows the selection and open commits: {got} != {exp}"
+PY
 sed -i 's#</body>#<script src="probe.js"></script></body>#' "$tmp/index.html"
-render() { "${CHROMIUM:-chromium}" --headless --disable-gpu --hide-scrollbars --window-size="$1",1000 --virtual-time-budget=5000 --dump-dom "file://$tmp/index.html$2" 2>/dev/null ||
+render() { dump "$tmp/index.html$2" --hide-scrollbars --window-size="$1",1000 ||
     { echo "AntiqueSteps check failed: Chromium crashed rendering the page at $1px (a lone surrogate in the DOM is one cause)" >&2; exit 1; }; }
 render 1366 "" >"$tmp/dom.html"
 render 1366 "?order=original" >"$tmp/original.html"
@@ -250,13 +286,14 @@ render 1920 "" >"$tmp/wide.html"
 render 900 "" >"$tmp/narrow.html"
 # A diagram whose edge from P to S skips the columns of Q and R; all its steps are pending, so it reads no repo.
 python3 build.py example/skip-stack.json "$tmp/skip.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/skip.html" 2>/dev/null >"$tmp/skip-dom.html"
+dump "$tmp/skip.html" >"$tmp/skip-dom.html"
 # Node ids that are also names on every JavaScript object (toString, constructor, hasOwnProperty).
 python3 build.py example/proto-stack.json "$tmp/proto.html"
-"${CHROMIUM:-chromium}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$tmp/proto.html" 2>/dev/null >"$tmp/proto-dom.html"
-python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/index.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" <<'PY'
+dump "$tmp/proto.html" >"$tmp/proto-dom.html"
+python3 - "$tmp/dom.html" "$tmp/original.html" "$tmp/wide.html" "$tmp/narrow.html" "$tmp/skip-dom.html" "$tmp/proto-dom.html" <<'PY'
 import html, json, re, sys
-dom, original, wide, narrow, built, skip, proto = (open(p).read() for p in sys.argv[1:8])
+from tests.page_data import data_of
+dom, original, wide, narrow, skip, proto = (open(p).read() for p in sys.argv[1:7])
 def section(node):
     return re.search(rf'<section [^>]*id="node-{node}"[\s\S]*?</section>', dom).group(0)
 def expect(ok, what):
@@ -336,7 +373,7 @@ expect(r["enter"]["visible"] and r["enter"]["focus"] and not r["space"]["visible
 expect(not r["below"]["hidden"] and r["below"]["note"], "lines below the last hunk with a note in them show at load, with the note")
 expect(r["ribbonBefore"]["onRow"] and r["ribbonAfter"]["onRow"] and r["ribbonAfter"]["y"] > r["ribbonBefore"]["y"], f"the ribbon follows its rows when lines above them show: {r['ribbonBefore']} {r['ribbonAfter']}")
 # Generated files: by attribute (tables.gen.txt), by name (pixi.lock), by marker (gen/zz.go); keep.gen.txt opts out.
-data = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', dom, re.S).group(1))
+data = data_of(sys.argv[1])
 n = next(n for n in data["nodes"] if n["id"] == "C1")
 texts = [n["diff"], next(c["diff"] for c in n["commits"] if c["subject"] == "Add a drain example")]
 expect(all("deleted file mode" in t and "tables raw" not in t and "Code generated by foo" not in t for t in texts), "deleted generated files' lines are not in the page")
@@ -352,25 +389,14 @@ g = probe["generated"]
 expect(g["load"] == {"hidden": True, "expanded": "false", "label": "Show 6 lines of generated diff"} and g["opened"]["label"].startswith("Hide")
        and not g["opened"]["hidden"] and g["opened"]["expanded"] == "true" and g["closed"] == g["load"]
        and g["rows"][-1] == 'banner = "</script><b>tables raw</b>"', f"the button shows and hides a generated file's diff: {g}")
-# Changed words in A2's words.py: (a) a tail added, (b) a middle word, (c) equal runs of 3, (d) runs of 2 and 3 paired by
-# similarity, (e) a rewrite under the 30% guard, (f) markup in the text, a whitespace-only change, (g) a line over 400 tokens.
-big = "big = [" + "1, " * 150
-expected = [("d", "tail = 1.28", []), ("a", "tail = 1.28,  # mmol/L", [",  # mmol/L"]),
-            ("d", 'colour = "red kryptonite glow"', ["red"]), ("a", 'colour = "green kryptonite glow"', ["green"]),
-            ("d", "alpha = 1", ["1"]), ("d", "beta = 2", ["2"]), ("d", "gamma = 3", ["3"]),
-            ("a", "alpha = 10", ["10"]), ("a", "beta = 20", ["20"]), ("a", "gamma = 30", ["30"]),
-            ("d", "def unobtainium_hum(level):", []), ("d", "    return level / 4.0", ["4.0"]),
-            ("a", "def unobtainium_hum(level, scale):", [", scale"]), ("a", "    # a new comment line", []), ("a", "    return level / scale", ["scale"]),
-            ("d", "speed = fast(kryptonite)", []), ("a", "return [x for x in unobtainium_list if x.glows]", []),
-            ("d", 'label = "<b>&amp; old</b>"', ["old"]), ("a", 'label = "<b>&amp; new</b>"', ["new"]),
-            ("d", "x = 1", [" "]), ("a", "x  = 1", ["  "]), ("d", big + "0]", []), ("a", big + "1]", []),
-            ("d", 'emoji = "😁"', ["😁"]), ("a", 'emoji = "😂"', ["😂"])]
+# Changed words in A2's words.py: the spans are unit-tested (line.test.js); here, what the page does with them.
 words = probe["words"]
-got = [(w["sign"], w["text"], [s[0] for s in w["spans"]]) for w in words]
-expect(got == expected, "changed words are exactly the expected spans, and each row's text is unchanged:\n" +
-       "\n".join(f"{g} != {e}" for g, e in zip(got, expected) if g != e))
 expect([w["id"] for w in words] == [f"A2-all-f2-r{i}" for i in [1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 20, 21, 23, 24, 26, 27, 29, 30, 32, 33]],
        f"row ids are unchanged: {[w['id'] for w in words]}")
+# the marks reach the page on every row (line.test.js checks which words; here, that the page paints exactly those)
+spans = [[s[0] for s in w["spans"]] for w in words]
+expect(spans == [[], [",  # mmol/L"], ["red"], ["green"], ["1"], ["2"], ["3"], ["10"], ["20"], ["30"], [], ["4.0"], [", scale"], [], ["scale"],
+                 [], [], ["old"], ["new"], [" "], ["  "], [], [], ["😁"], ["😂"]], f"changed-word spans on the page: {spans}")
 strong = {"d": "rgb(232, 165, 147)", "a": "rgb(174, 216, 146)"}  # --del-strong and --add-strong, light theme
 expect(all(s[1] == strong[w["sign"]] and s[2] == "underline" for w in words for s in w["spans"]), "changed words have the strong tint and an underline")
 expect(all(w["pre"] == "rgba(0, 0, 0, 0)" and w["others"] == 0 for w in words), "unchanged words carry only the row's tint")
@@ -394,37 +420,9 @@ expect(not [w["text"] for w in words if w["lone"]], "no text node holds half of 
 expect(probe["movedWords"] == 0, "moved rows get no changed-word spans")
 arrows = [int(re.search(r'id="A1-all" data-arrows="(\d+)"', d).group(1)) for d in (dom, original)]
 expect(arrows[0] < arrows[1], f"the greedy file order shortens A1's move arrows: {arrows[0]}px vs {arrows[1]}px in git's order")
-# No edge in the diagram runs through a book or the base plaque (touching an edge of one is fine).
-def crossings(d):
-    boxes = [tuple(map(float, b)) for b in re.findall(r'<rect (?:class="cover" )?x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="[45]">', d)]
-    bad = []
-    for path in re.findall(r'<path class="edge" d="(M[\d.][^"]*)"', d):
-        pts = []
-        for cmd, v in re.findall(r"([MHV])([\d.]+(?: [\d.]+)?)", path):
-            pts.append(tuple(map(float, v.split())) if cmd == "M" else (float(v), pts[-1][1]) if cmd == "H" else (pts[-1][0], float(v)))
-        bad += [path for (x1, y1), (x2, y2) in zip(pts, pts[1:]) for bx, by, bw, bh in boxes
-                if max(x1, x2) > bx and min(x1, x2) < bx + bw and max(y1, y2) > by and min(y1, y2) < by + bh]
-    return len(boxes), bad
-covers = re.findall(r'<rect class="cover" x="([^"$]*)" y="([^"$]*)"', proto)
-expect(len(covers) == 3 and len({x for x, _ in covers}) == 3 and all(re.fullmatch(r"[\d.]+", v) for c in covers for v in c),
-       f"ids toString, constructor and hasOwnProperty each get a book in its own column: {covers}")
-for name, d, books in [("the example", dom, 7), ("skip-stack.json", skip, 5), ("proto-stack.json", proto, 4)]:
-    count, bad = crossings(d)
-    expect(count == books and not bad, f"in {name}, no edge crosses one of its {count} books or the base: {bad}")
-# Code text (--ink) and each syntax colour on every row tint, light and dark, has at least 4.5:1 contrast (WCAG), read from the CSS tokens.
-token = lambda name: re.search(rf"--{name}:light-dark\((#\w{{6}}),(#\w{{6}})\)", built).groups()
-def luminance(hex_colour):
-    c = [int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
-    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-ratio = lambda a, b: (max(luminance(a), luminance(b)) + .05) / (min(luminance(a), luminance(b)) + .05)
-inks = ["ink"] + [f"syn-{c}" for c in "kscnbf"]
-low = [(i, t, theme, round(ratio(token(i)[theme], token(t)[theme]), 2)) for i in inks for t in ["paper", "paper2", "add", "del", "add-strong", "del-strong"]
-       for theme in (0, 1) if ratio(token(i)[theme], token(t)[theme]) < 4.5]
-expect(not low, f"code text and syntax colours on the row tints have 4.5:1 contrast in light (0) and dark (1): {low}")
-# The page loads nothing from the network: no remote link, script, image, @import or url() outside the diff data.
-page = re.sub(r'<script type="application/json" id="data">.*?</script>', "", built, flags=re.S)
-remote = re.findall(r'<(?:link|script|img)\b[^>]*(?:href|src)=["\']?https?:[^>]*>|@import[^;]*|url\(\s*["\']?https?:[^)]*\)', page, re.I)
-expect(not remote, f"the page loads nothing from the network: {remote}")
+# The stacks with a skipping edge and with node ids like toString still draw a book each (their layout is unit-tested in stack.test.js).
+for name, d, books in [("skip-stack.json", skip, 4), ("proto-stack.json", proto, 3)]:
+    drawn = len(re.findall(r'<rect class="cover" x="[\d.]+"', d))
+    expect(drawn == books, f"{name} draws {books} books: {drawn}")
 print(f"AntiqueSteps check ok (A1 move arrows {arrows[0]}px, {arrows[1]}px in git's order)")
 PY

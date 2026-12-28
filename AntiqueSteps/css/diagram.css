@@ -1,0 +1,16 @@
+#diagram{display:block;width:100%;min-width:640px;height:auto}
+.book .cover{fill:var(--idle);stroke:#0007;stroke-width:1}.book.ok .cover{fill:var(--ok)}.book.warn .cover{fill:var(--warn)}
+.book.idle .cover{stroke:var(--gilt);stroke-dasharray:5 4;stroke-width:1.5}
+.book .band{fill:url(#brass)}
+.book text,.base text{fill:var(--gilt);text-anchor:middle}
+.t1{font:700 19px var(--serif);font-variant-numeric:lining-nums}.t2{font:12px 'IBM Plex Mono',monospace}.t3{font:600 13px var(--serif);letter-spacing:.04em}
+.book.off>:not(.ring){opacity:.38;filter:grayscale(1)}
+.book{cursor:pointer}.book:focus-visible{outline:none}
+.ring{fill:none;stroke:none;stroke-width:3}.book:hover .ring{stroke:var(--soft)}.book:focus-visible .ring{stroke:var(--ink)}
+/* A pending step: an empty parchment outline of a book, labelled "pending", not a control. */
+.book.pending{cursor:default}.book.pending:hover .ring{stroke:none}
+.book.pending .cover{fill:var(--paper);stroke:var(--soft);stroke-dasharray:6 4;stroke-width:2}.book.pending .band{opacity:.35}.book.pending text{fill:var(--ink)}
+#catalogue li.pending{border-left:12px dashed var(--soft)}
+.plank{fill:url(#plank)}
+.base rect{fill:url(#brass);stroke:var(--brass-lo)}.base text{fill:#2b1d0e}
+.edge{stroke:var(--soft);stroke-width:2;fill:none}.arrow{fill:var(--soft)}
