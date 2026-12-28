@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build an AntiqueSteps page: `build.py stack.json out.html [--notes notes.json] [--nodes A1,B2]`.
+"""Build an AntiqueSteps page: `build.py stack.json out.html [--notes notes.json] [--node A1]`.
 Commits and diffs come from git (gitread.py); the diff parser and move finder are shared/diff.js, as in BrightFlow."""
 
 import argparse
@@ -57,7 +57,7 @@ def build(stack_path, out_path, notes_path=None, selected=None):
         n["commits"] = gitread.commits(repo, blobs, n["id"], n["branch"], bases)
     built = [n for n in stack["nodes"] if not n["pending"]]
     data = {"title": stack.get("title", "Branch stack"), "intro": stack.get("intro", ""), "main": stack["main"], "nodes": stack["nodes"],
-            "selected": selected or [n["id"] for n in built], "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
+            "selected": selected or next((n["id"] for n in built), None), "notes": json.loads(Path(notes_path).read_text()) if notes_path else [],
             "blobs": blobs, "syntax": {}}
     if syntax.pygments is None:
         print("build.py: Pygments is not installed, so the page has no syntax highlighting (pip install pygments)", file=sys.stderr)
@@ -75,6 +75,6 @@ if __name__ == "__main__":
     ap.add_argument("stack")
     ap.add_argument("out")
     ap.add_argument("--notes")
-    ap.add_argument("--nodes", help="comma-separated node ids selected at load; default all")
+    ap.add_argument("--node", help="the node id shown at load; default the first node with a branch")
     a = ap.parse_args()
-    build(a.stack, a.out, a.notes, a.nodes and a.nodes.split(","))
+    build(a.stack, a.out, a.notes, a.node)

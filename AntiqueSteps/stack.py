@@ -2,7 +2,7 @@ import re
 
 
 def validate(stack, selected=None):
-    """Refuse a stack.json or --nodes the build cannot use, before any git call. Raises SystemExit with the reason."""
+    """Refuse a stack.json or --node (one id, or None) the build cannot use, before any git call. Raises SystemExit with the reason."""
     # values starting with "-" would reach git as options
     if stack["repo"].startswith("-") or stack["main"].startswith("-"):
         raise SystemExit("repo and main must not start with '-'")
@@ -32,5 +32,7 @@ def validate(stack, selected=None):
             done.add(node_id)
     for n in stack["nodes"]:
         walk(n["id"], [])
-    if unknown := set(selected or []) - {n["id"] for n in stack["nodes"] if "branch" in n}:
-        raise SystemExit(f"--nodes has unknown or pending ids {unknown}")
+    if selected and "," in selected:
+        raise SystemExit(f"--node takes one node id, not a list ({selected!r}); the page shows one node at a time")
+    if selected and selected not in {n["id"] for n in stack["nodes"] if "branch" in n}:
+        raise SystemExit(f"--node has an unknown or pending id {selected!r}")
